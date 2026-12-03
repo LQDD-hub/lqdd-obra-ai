@@ -32,3 +32,21 @@ body{background-image:radial-gradient(ellipse at 12% 0%,#263d5a 0,transparent 36
 .brand-mark{object-fit:cover;object-position:50% 30%;border-radius:12px;background:#071321;border:1px solid #d5a34d}
 .hero-logo{width:min(100%,420px);height:auto;aspect-ratio:1478/1536;object-fit:contain;object-position:center;border:1px solid #9f793d;border-radius:16px;background:#071321;box-shadow:0 14px 36px #0008;margin-bottom:20px}
 @media(max-width:650px){.hero-logo{width:min(100%,340px);margin-bottom:18px}}
+
+
+/* Protección de interfaz: evitar selección y copia accidental de textos */
+html, body, .app-shell, .app-shell *{
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+/* Los campos de edición conservan selección para poder escribir y corregir */
+input, textarea, select, [contenteditable="true"], [contenteditable="true"] *{
+  -webkit-user-select:text;
+  user-select:text;
+  -webkit-touch-callout:default;
+}
+img, svg{
+  -webkit-user-drag:none;
+  user-drag:none;
+}
