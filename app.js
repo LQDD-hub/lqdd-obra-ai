@@ -175,6 +175,7 @@ async function saveFile(projectId,file){
   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
  });
 }
+async function deleteProjectFiles(projectId){const files=await getFiles(projectId);for(const file of files)await deleteFile(file.id)}
 async function getFiles(projectId){
  const db=await openDb();return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readonly'),request=tx.objectStore('files').index('projectId').getAll(projectId);
@@ -225,6 +226,8 @@ workspace.addEventListener('submit',event=>{
   if(q<=0||(['m²','m³','ml'].includes(unit)&&l<=0)||(['m²','m³'].includes(unit)&&w<=0)||(unit==='m³'&&h<=0)){alert('Introduce dimensiones mayores que cero para la unidad elegida.');return}
   const m={id:fd.get('id')||uid(),name:String(fd.get('name')).trim(),unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),updatedAt:new Date().toISOString()};
   const index=d.measurements.findIndex(x=>x.id===m.id);if(index>=0)d.measurements[index]=m;else d.measurements.push(m);
+  d.materials.filter(x=>x.measurementId===m.id).forEach(x=>{x.calculated=m.result*x.consumption*(1+x.waste/100)});
+  d.budget.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result;x.name=m.name;x.unit=m.unit});
   editingMeasurementId=null;if(persistData())renderModule();
  }
  if(form.id==='materialForm'){
@@ -252,7 +255,7 @@ workspace.addEventListener('click',event=>{
  if(action==='project-home'){showView('inicio');return}
  if(action==='delete-project'){
   const p=project();if(!p||!confirm('¿Eliminar el proyecto «'+p.name+'» y sus datos locales? Esta acción no se puede deshacer.'))return;
-  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();selectedProjectId=projects[0]?.id||null;showView('inicio');return;
+  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();deleteProjectFiles(p.id).catch(()=>{});selectedProjectId=projects[0]?.id||null;showView('inicio');return;
  }
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
  if(action==='edit-measurement'){editingMeasurementId=button.dataset.id;renderModule();return}
@@ -261,6 +264,7 @@ workspace.addEventListener('click',event=>{
   d.measurements=d.measurements.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return;
  }
  if(action==='delete-material'){d.materials=d.materials.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return}
+ if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(d.budget.some(x=>x.materialId===m.id)){alert('Este material ya está incorporado al presupuesto.');return}d.budget.push({id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice});persistData();renderModule();return}
  if(action==='delete-budget'){d.budget=d.budget.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;
