@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101b2b">
+  <meta name="description" content="LQDD OBRA AI: planos, mediciones y gestión de obras.">
+  <title>LQDD OBRA AI</title>
+  <link rel="icon" href="assets/lqdd-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="LQDD OBRA AI inicio">
+        <img src="assets/lqdd-mark.svg" alt="" class="brand-mark">
+        <span><strong>LQDD</strong><small>OBRA AI</small></span>
+      </a>
+      <div class="workspace-label">ESPACIO DE TRABAJO</div>
+      <nav class="nav" aria-label="Navegación principal">
+        <button class="nav-item active" data-view="inicio"><span>⌂</span> Inicio</button>
+        <button class="nav-item" data-view="planos"><span>▤</span> Planos</button>
+        <button class="nav-item" data-view="mediciones"><span>⌗</span> Mediciones</button>
+        <button class="nav-item" data-view="materiales"><span>▦</span> Materiales</button>
+        <button class="nav-item" data-view="presupuestos"><span>€</span> Presupuestos</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="ai-status"><i></i><span><b>Asistente IA</b><small>Preparado para ayudarte</small></span></div>
+        <div class="profile"><div class="avatar">L</div><span><b>LQDD-hub</b><small>Cuenta de trabajo</small></span></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-button" id="menuButton" aria-label="Abrir menú">☰</button>
+        <div class="breadcrumb">LQDD <span>/</span> <b id="crumb">Inicio</b></div>
+        <div class="top-actions"><span class="secure"><i></i> Proyecto privado</span><div class="avatar">L</div></div>
+      </header>
+      <section class="content">
+        <div class="welcome-row">
+          <div><p class="eyebrow">PLATAFORMA DE CONSTRUCCIÓN INTELIGENTE</p><h1 id="pageTitle">Tu obra, bajo control.</h1><p class="subheading">Organiza planos, mediciones y materiales desde un solo lugar.</p></div>
+          <button class="primary-button" id="newProject">＋ Nuevo proyecto</button>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-icon">▤</span><div><small>Proyectos</small><strong id="projectCount">0</strong><em>Espacio para tus obras</em></div></article>
+          <article class="stat-card"><span class="stat-icon">⌗</span><div><small>Mediciones</small><strong>—</strong><em>Próximamente</em></div></article>
+          <article class="stat-card"><span class="stat-icon">▦</span><div><small>Materiales</small><strong>—</strong><em>Próximamente</em></div></article>
+          <article class="stat-card"><span class="stat-icon">€</span><div><small>Presupuestos</small><strong>—</strong><em>Próximamente</em></div></article>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ÁREA DE TRABAJO</p><h2>Herramientas de obra</h2></div><span class="beta-tag">PRIMERA VERSIÓN</span></div>
+        <div class="tools-grid">
+          <button class="tool-card" data-view="planos"><span class="tool-symbol">▤</span><b>Planos y documentos</b><small>Prepara el espacio para tus archivos PDF y planos.</small><span class="card-link">Abrir sección →</span></button>
+          <button class="tool-card" data-view="mediciones"><span class="tool-symbol">⌗</span><b>Mediciones</b><small>Organiza superficies, longitudes y unidades de obra.</small><span class="card-link">Abrir sección →</span></button>
+          <button class="tool-card" data-view="materiales"><span class="tool-symbol">▦</span><b>Cálculo de materiales</b><small>Prepara los cálculos de cantidades y necesidades.</small><span class="card-link">Abrir sección →</span></button>
+          <button class="tool-card" data-view="presupuestos"><span class="tool-symbol">€</span><b>Presupuestos</b><small>Centraliza partidas, costes y resúmenes de obra.</small><span class="card-link">Abrir sección →</span></button>
+        </div>
+        <section class="assistant-panel">
+          <div class="assistant-mark"><img src="assets/lqdd-mark.svg" alt="Lobo geométrico LQDD"></div>
+          <div class="assistant-copy"><p class="eyebrow">INTELIGENCIA ARTIFICIAL</p><h2>Un asistente para tu trabajo en obra.</h2><p>Estamos preparando herramientas para interpretar planos y ayudarte con mediciones. Las cantidades siempre deberán poder revisarse y confirmarse.</p></div>
+          <span class="coming-soon">EN DESARROLLO</span>
+        </section>
+        <footer> LQDD OBRA AI <span>·</span> Construcción con precisión.</footer>
+      </section>
+    </main>
+  </div>
+  <dialog id="projectDialog" class="dialog">
+    <form method="dialog" id="projectForm">
+      <button class="dialog-close" aria-label="Cerrar">×</button>
+      <p class="eyebrow">NUEVA OBRA</p><h2>Crear proyecto</h2>
+      <label for="projectName">Nombre del proyecto</label><input id="projectName" name="projectName" placeholder="Ej. Reforma vivienda Málaga" required maxlength="80">
+      <label for="projectLocation">Ubicación <span>(opcional)</span></label><input id="projectLocation" name="projectLocation" placeholder="Municipio o dirección">
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelProject">Cancelar</button><button class="primary-button" type="submit">Crear proyecto</button></div>
+    </form>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>
