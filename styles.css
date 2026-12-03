@@ -7,3 +7,19 @@
 /* Identidad visual LQDD OBRA AI: azul noche, oro y naranja de obra */
 .hero-logo{display:block;width:min(100%,390px);height:auto;margin:0 0 20px;filter:drop-shadow(0 12px 24px #0007)}
 @media(max-width:650px){.hero-logo{width:min(100%,310px);margin-bottom:17px}}
+
+
+/* Refuerzo visual v3: aplicar el tema oscuro también en navegadores con CSS antiguo */
+:root{color-scheme:dark;--bg:#071321;--panel:#101e31;--panel2:#172a42;--gold:#f3c45f;--orange:#f28a32;--cyan:#f3a43b;--text:#f7f8fb;--muted:#aab8ca;--line:#30445e}
+html,body{background-color:#071321!important;color:#f7f8fb!important}
+body{background-image:radial-gradient(ellipse at 12% 0%,#263d5a 0,transparent 36%),radial-gradient(ellipse at 95% 35%,#3b2b1c 0,transparent 28%),linear-gradient(145deg,#071321,#0c1a2c 58%,#111d2e)!important}
+.app-shell,.main,.content{background:transparent!important}
+.sidebar{background:rgba(5,13,25,.97)!important}
+.topbar{background:rgba(7,19,33,.96)!important;color:#f7f8fb!important}
+.breadcrumb,.breadcrumb b{color:#f7f8fb!important}
+.stat-card,.tool-card{background:linear-gradient(145deg,#1b3049,#101e31)!important;border-color:#354c67!important;color:#f7f8fb!important;box-shadow:0 12px 28px #02081255!important}
+.stat-card small,.stat-card em,.tool-card small{color:#b4c1d1!important}
+.stat-card strong,.tool-card b{color:#fff!important}
+.assistant-panel{background:radial-gradient(ellipse at 90% 50%,#314e5c 0,transparent 45%),linear-gradient(110deg,#1b3049,#101c2d)!important}
+.dialog{background:#142338!important;color:#fff!important}
+@media(max-width:650px){.topbar{background:#071321!important}.content{background:transparent!important}}
