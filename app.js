@@ -23,8 +23,8 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, scopedProjectView=false;
-const SUPABASE_URL='https://ghsbkpetgsfixpjeuroa.supabase.co';
-const SUPABASE_KEY='sb_publishable_e7CAiA9eSMcxyh9wDOb78g_SqXQQsqh';
+const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
+const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
@@ -96,11 +96,6 @@ async function syncCloudToRemote(){
  if(!cloudUser||!cloudClient||cloudSyncBusy)return;
  cloudSyncBusy=true;
  try{
-  const {data:remoteRows,error:listError}=await cloudClient.from('lqdd_projects').select('id');
-  if(listError)throw listError;
-  const localIds=new Set(projects.map(p=>p.id));
-  const removed=(remoteRows||[]).filter(row=>!localIds.has(row.id)).map(row=>row.id);
-  if(removed.length){const {error:deleteError}=await cloudClient.from('lqdd_projects').delete().in('id',removed);if(deleteError)throw deleteError}
   for(const p of projects){
    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
    if(error)throw error;
