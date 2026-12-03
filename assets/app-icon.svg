@@ -1,11 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0b0"/><stop offset=".5" stop-color="#f4bd50"/><stop offset="1" stop-color="#d87927"/></linearGradient></defs>
-<rect width="512" height="512" rx="94" fill="#071321" stroke="#d99a37" stroke-width="8"/>
-<circle cx="256" cy="225" r="190" fill="none" stroke="#b98432" stroke-width="5"/>
-<g fill="none" stroke="url(#g)" stroke-width="20" stroke-linejoin="round" stroke-linecap="round">
-<path d="M160 220 130 65 220 145 256 105 292 145 382 65 352 220 320 320 256 375 192 320Z"/>
-<path d="M160 220 210 210 256 255 302 210 352 220M210 210 225 285 256 315 287 285 302 210"/>
-</g>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1b8"/><stop offset=".5" stop-color="#f4bd50"/><stop offset="1" stop-color="#d87927"/></linearGradient></defs>
+<rect width="512" height="512" rx="94" fill="#071321" stroke="#d99a37" stroke-width="8"/><circle cx="256" cy="220" r="190" fill="none" stroke="#b98432" stroke-width="5"/>
+<g fill="none" stroke="url(#g)" stroke-width="19" stroke-linejoin="round" stroke-linecap="round"><path d="M160 220 130 65 220 145 256 105 292 145 382 65 352 220 320 320 256 375 192 320Z"/><path d="M160 220 210 205 256 250 302 205 352 220M210 205 225 282 256 312 287 282 302 205"/></g>
 <g fill="none" stroke="#a9bacb" stroke-width="12"><path d="M355 255V370M355 255 430 220V370M355 295H430M355 330H430"/></g>
 <text x="256" y="465" text-anchor="middle" fill="#ffe29a" font-family="Arial,sans-serif" font-size="48" font-weight="900" letter-spacing="10">LQDD</text>
 </svg>
