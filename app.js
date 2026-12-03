@@ -95,6 +95,11 @@ async function syncCloudToRemote(){
  if(!cloudUser||!cloudClient||cloudSyncBusy)return;
  cloudSyncBusy=true;
  try{
+  const {data:remoteRows,error:listError}=await cloudClient.from('lqdd_projects').select('id');
+  if(listError)throw listError;
+  const localIds=new Set(projects.map(p=>p.id));
+  const removed=(remoteRows||[]).filter(row=>!localIds.has(row.id)).map(row=>row.id);
+  if(removed.length){const {error:deleteError}=await cloudClient.from('lqdd_projects').delete().in('id',removed);if(deleteError)throw deleteError}
   for(const p of projects){
    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
    if(error)throw error;
@@ -113,7 +118,7 @@ async function initCloud(){
   cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
   cloudUser=data.session?.user||null;
-  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(event==='SIGNED_IN'&&cloudUser)syncCloudFromRemote().catch(err=>{cloudStatus('Error de sincronización','error');console.error(err)});else if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
+  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
   if(cloudUser)await syncCloudFromRemote();else cloudStatus('Conectar cuenta','info');
  }catch(err){cloudStatus('Nube no disponible','error');console.error('LQDD cloud init:',err)}
 }
