@@ -151,7 +151,7 @@ function renderReports(){
 }
 function renderAssistant(){
  const d=dataFor();
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Asistente técnico de obra</h3><p>Comprobaciones locales sobre los datos que has guardado.</p></div><span class="beta-tag">MODO LOCAL</span></div><div class="assistant-explainer"><strong>Importante:</strong> la conexión a un modelo de inteligencia artificial externo todavía no está configurada. Esta versión no interpreta automáticamente planos ni inventa cotas. Sí puede revisar que tus registros estén completos.</div><button class="primary-button" data-action="run-checks">Revisar proyecto</button><div id="assistantResults" class="assistant-results">'+assistantChecks(d)+'</div></section>';
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Analizador de planos LQDD</h3><p>Prepara el flujo de análisis automático de planos.</p></div><span class="beta-tag">PRUEBAS GRATUITAS</span></div><div class="assistant-explainer"><strong>Modo de pruebas:</strong> esta versión no llama a ninguna API ni genera costes. La IA real todavía no está conectada. El ejemplo que puedes abrir es ficticio y no procede de tu plano.</div><div class="data-form"><label>Selecciona un plano para preparar la prueba<input id="demoPlanFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"></label><p id="demoPlanName" class="field-help">No se envía ni se analiza ningún archivo.</p><div class="form-actions"><button type="button" class="primary-button" data-action="show-analysis-demo">Ver ejemplo de resultado</button><button type="button" class="small-button" data-action="run-checks">Revisar datos del proyecto</button></div></div><div id="analysisDemo" class="assistant-results"></div><div id="assistantResults" class="assistant-results">'+assistantChecks(d)+'</div></section>';
 }
 function assistantChecks(d){
  const issues=[];
@@ -210,6 +210,7 @@ async function renderFiles(){
 }
 workspace.addEventListener('click',event=>{const nav=event.target.closest('[data-view]');if(nav){showView(nav.dataset.view)}});
 workspace.addEventListener('change',async event=>{
+ if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
   const files=[...event.target.files];for(const file of files){
    if(file.size>20*1024*1024){alert(file.name+' supera el límite de 20 MB.');continue}
@@ -277,6 +278,7 @@ workspace.addEventListener('click',event=>{
   exportCsv('LQDD-resumen-proyecto.csv',[['Tipo','Descripción','Unidad','Cantidad','Precio unitario','Importe'],...d.measurements.map(m=>['Medición',m.name,m.unit,m.result,'','']),...d.materials.map(m=>['Material',m.name,m.materialUnit,m.calculated,m.unitPrice,m.calculated*m.unitPrice]),...d.budget.map(b=>['Presupuesto',b.name,b.unit,b.quantity,b.unitPrice,b.quantity*b.unitPrice])]);return;
  }
  if(action==='run-checks'){$('#assistantResults').innerHTML=assistantChecks(d);return}
+ if(action==='show-analysis-demo'){const file=$('#demoPlanFile')?.files?.[0];if(!file){alert('Selecciona primero un plano PDF o una imagen.');return}if(file.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}const out=$('#analysisDemo');out.innerHTML='<div class="assistant-explainer"><strong>Ejemplo ilustrativo — NO es el análisis de tu archivo.</strong><br>El archivo «'+esc(file.name)+'» no se ha enviado ni interpretado. Estas cifras son inventadas para probar cómo se presentarán los resultados cuando conectemos la IA.</div><div class="analysis-demo-grid"><div><small>Superficie de ejemplo</small><strong>42,50 m²</strong></div><div><small>Longitud de ejemplo</small><strong>18,20 ml</strong></div><div><small>Volumen de ejemplo</small><strong>3,40 m³</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Elemento ficticio</th><th>Unidad</th><th>Cantidad</th><th>Confianza</th></tr></thead><tbody><tr><td>Tabique interior</td><td>m²</td><td>24,00</td><td>Ejemplo</td></tr><tr><td>Hueco de puerta</td><td>ud</td><td>2</td><td>Ejemplo</td></tr><tr><td>Solera</td><td>m³</td><td>3,40</td><td>Ejemplo</td></tr></tbody></table></div><p class="formula-note">En el análisis real se mostrarán las cotas detectadas, su ubicación, las fórmulas, el nivel de confianza y las dudas que haya que confirmar. No se aprobarán mediciones automáticamente.</p>';out.scrollIntoView({behavior:'smooth',block:'nearest'});return}
 });
 $('#installButton')?.addEventListener('click',async()=>{
  if(!installPrompt){alert('En Chrome, abre el menú ⋮ y elige «Instalar aplicación» o «Añadir a pantalla de inicio».');return}
