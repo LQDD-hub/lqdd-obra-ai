@@ -1,14 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LQDD lobo de obra">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0b0"/><stop offset=".48" stop-color="#f4bd50"/><stop offset="1" stop-color="#d87527"/></linearGradient></defs>
-<rect width="128" height="128" rx="25" fill="#071321" stroke="#d99a37" stroke-width="2.5"/>
-<circle cx="64" cy="58" r="51" fill="none" stroke="#9e702e" stroke-width="1.5" opacity=".8"/>
-<g fill="none" stroke="url(#g)" stroke-linejoin="round" stroke-linecap="round">
-<path stroke-width="5.8" d="M37 59 29 17 53 38 64 27 75 38 99 17 91 59 83 83 64 101 45 83Z"/>
-<path stroke-width="4.8" d="M37 59 49 51 59 57 64 64 69 57 79 51 91 59"/>
-<path stroke-width="4.4" d="M40 68 53 66 64 76 75 66 88 68M49 73 55 84 64 91 73 84 79 73"/>
-<path stroke-width="3.5" d="M64 39V63"/>
-</g>
-<g fill="#f7cf71"><path d="M48 61q7-7 13 1-7 7-13-1Z"/><path d="M80 61q-7-7-13 1 7 7 13-1Z"/></g>
-<path d="M57 87 64 82 71 87 68 94H60Z" fill="#071321" stroke="#e8aa3d" stroke-width="2.5"/>
-<g fill="none" stroke="#a9bacb" stroke-width="2.2" stroke-linejoin="round"><path d="M91 78V108M91 78 111 68V108M91 88H111M91 98H111"/><path d="M15 81 25 61 35 81M18 75H32" stroke="#e7ad45"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Símbolo LQDD OBRA AI">
+<rect width="512" height="512" rx="90" fill="#071321"/>
+<svg x="0" y="0" width="512" height="512" viewBox="245 0 990 990" preserveAspectRatio="xMidYMid slice"><image href="Logotipo%20obra%20ia.png" x="0" y="0" width="1478" height="1536"/></svg>
+<rect x="9" y="9" width="494" height="494" rx="79" fill="none" stroke="#e9b34d" stroke-width="8"/>
 </svg>

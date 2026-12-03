@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="LQDD OBRA AI">
+<defs><clipPath id="round"><rect x="0" y="0" width="512" height="512" rx="88"/></clipPath></defs>
+<rect width="512" height="512" rx="88" fill="#071321"/>
+<g clip-path="url(#round)"><svg x="0" y="0" width="512" height="512" viewBox="245 0 990 990" preserveAspectRatio="xMidYMid slice"><image href="Logotipo%20obra%20ia.png" x="0" y="0" width="1478" height="1536"/></svg></g>
+<rect x="9" y="9" width="494" height="494" rx="79" fill="none" stroke="#e9b34d" stroke-width="8"/>
+</svg>
