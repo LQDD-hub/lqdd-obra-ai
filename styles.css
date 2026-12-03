@@ -83,3 +83,70 @@ img, svg{
 .file-open,.file-delete{border:1px solid #52647a;border-radius:7px;background:#20344a;color:#fff;padding:7px 9px;font-size:10px;cursor:pointer}
 .file-delete{color:#ffb1a7}
 @media(max-width:650px){.project-workspace{padding:14px}.project-detail-heading{align-items:flex-start;flex-direction:column}.project-card{flex-wrap:wrap}.project-arrow{margin-left:54px}.file-row{align-items:flex-start;flex-direction:column}.file-actions{margin-left:44px}}
+
+
+/* Módulos operativos */
+.project-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0;padding:13px 15px;background:#102238;border:1px solid #354c67;border-radius:11px}
+.project-context label{font-size:11px;color:#aab8ca;font-weight:700}
+.project-context select{min-width:170px;max-width:100%;padding:9px 11px;border:1px solid #52647a;border-radius:7px;background:#091727;color:#fff;font:12px 'DM Sans'}
+.small-button,.table-action{border:1px solid #52647a;border-radius:7px;background:#20344a;color:#fff;padding:8px 11px;font:700 10px 'DM Sans';cursor:pointer}
+.small-button:hover,.table-action:hover{border-color:#e5b95f}
+.danger-button,.danger-text{color:#ffb1a7!important}
+.active-project-title{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px;margin:14px 0;background:linear-gradient(120deg,#1b3049,#101e31);border:1px solid #354c67;border-radius:12px}
+.active-project-title div{display:grid;gap:4px;min-width:0}
+.active-project-title small{font-size:9px;color:#f3c45f;letter-spacing:1px}
+.active-project-title strong{font:800 17px Manrope;overflow-wrap:anywhere}
+.active-project-title span{font-size:10px;color:#aab8ca}
+.module-tabs{display:flex;gap:7px;overflow-x:auto;padding:5px 0 13px;margin-bottom:12px}
+.module-tabs button{white-space:nowrap;border:1px solid #354c67;background:#12243a;color:#b8c5d5;border-radius:8px;padding:10px 13px;font:700 11px 'DM Sans';cursor:pointer}
+.module-tabs button.active{background:linear-gradient(120deg,#f0c66c,#ff8e3b);border-color:#e5b95f;color:#142238}
+.module-panel{margin:14px 0;padding:19px;background:linear-gradient(145deg,#17283c,#101d2e);border:1px solid #354c67;border-radius:13px;min-width:0}
+.panel-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:15px}
+.panel-heading h3{margin:0 0 6px;font:800 17px Manrope}
+.panel-heading p{margin:0;color:#aab8ca;font-size:11px;line-height:1.55}
+.secondary-heading{margin-top:24px;padding-top:18px;border-top:1px solid #354c67}
+.field-help,.formula-note{font-size:10px;line-height:1.6;color:#9eafc2}
+.formula-note{padding:10px 12px;border-left:2px solid #d5a34d;background:#0d1a2a;margin:13px 0}
+.data-form{display:grid;gap:12px}
+.data-form label{display:grid;gap:6px;color:#b9c6d6;font-size:11px;font-weight:700;min-width:0}
+.data-form input,.data-form select{width:100%;min-width:0;padding:11px 12px;border:1px solid #40536b;border-radius:8px;background:#0a1727;color:#fff;font:12px 'DM Sans'}
+.data-form input:focus,.data-form select:focus,.project-context select:focus{outline:2px solid #d5a34d;outline-offset:1px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.form-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.table-scroll{width:100%;overflow-x:auto}
+.data-table{width:100%;border-collapse:collapse;min-width:650px;font-size:11px}
+.data-table th,.data-table td{padding:11px 9px;border-bottom:1px solid #354c67;text-align:left;vertical-align:middle}
+.data-table th{color:#f3c45f;font-size:10px;white-space:nowrap}
+.data-table td{color:#dce4ee}
+.data-table td strong{color:#fff}
+.table-action{padding:6px 8px;font-size:9px}
+.import-list{display:grid;gap:8px}
+.import-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #354c67;border-radius:8px;font-size:11px;color:#dce4ee}
+.budget-total{font:800 23px Manrope;color:#f3c45f;white-space:nowrap}
+.report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}
+.report-kpis div{padding:12px;background:#0d1a2a;border:1px solid #354c67;border-radius:9px}
+.report-kpis small,.report-kpis strong{display:block}
+.report-kpis small{color:#aab8ca;font-size:9px}
+.report-kpis strong{font:800 17px Manrope;margin-top:5px;color:#f3c45f}
+.report-sheet h4{margin:20px 0 8px;color:#f3c45f;font:800 13px Manrope}
+.report-sheet ul{padding-left:20px;color:#dce4ee;font-size:11px;line-height:1.9}
+.assistant-explainer{padding:13px 15px;margin-bottom:14px;border:1px solid #735b32;background:#2c281e;border-radius:9px;color:#e8d5ae;font-size:11px;line-height:1.65}
+.assistant-results{margin-top:14px}
+.check-list{padding:13px 15px 13px 30px;background:#2b211e;border:1px solid #754a3c;border-radius:9px;color:#ffd2c5;font-size:11px;line-height:1.8}
+.check-ok{padding:13px 15px;background:#17352f;border:1px solid #39735d;border-radius:9px;color:#b8ecd7;font-size:11px}
+.no-project{padding:28px;text-align:center;border:1px dashed #52647a;border-radius:12px;background:#102238}
+.no-project h3{font:800 18px Manrope;margin:0 0 8px}
+.no-project p{font-size:12px;color:#aab8ca;line-height:1.6}
+.project-card{flex-wrap:wrap}
+.project-open{margin-left:54px;border:0;background:transparent;color:#f3c45f;font:800 10px 'DM Sans';cursor:pointer;padding:4px 0}
+@media(max-width:650px){
+ .module-panel{padding:14px}.form-grid{grid-template-columns:1fr 1fr}.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .active-project-title{align-items:flex-start;flex-direction:column}.project-context{align-items:flex-start}.project-context select{flex:1}
+ .panel-heading{flex-direction:column}.import-row{align-items:flex-start;flex-direction:column}.data-table{font-size:10px}
+}
+@media print{
+ body,html{background:#fff!important;color:#111!important}.sidebar,.topbar,.module-tabs,.project-context,.active-project-title,.no-print,.upload-button,.workspace-top{display:none!important}
+ .content{max-width:none;padding:0}.project-workspace,.module-panel,.report-sheet{background:#fff!important;color:#111!important;border:0!important;box-shadow:none!important}
+ .report-sheet *{color:#111!important}.report-sheet h4{color:#7a5417!important}.report-kpis div{background:#f5f5f5!important;border:1px solid #ddd!important}
+ .report-kpis strong{color:#111!important}.report-sheet ul{color:#111!important}
+}
