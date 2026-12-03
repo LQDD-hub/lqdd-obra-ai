@@ -54,7 +54,7 @@ function openCloudDialog(){
    submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
    try{
     const signup=submit.dataset.mode==='signup';
-    const result=signup?await cloudClient.auth.signUp({email,password}):await cloudClient.auth.signInWithPassword({email,password});
+    const result=signup?await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:'https://lqdd-hub.github.io/lqdd-obra-ai/'}}):await cloudClient.auth.signInWithPassword({email,password});
     if(result.error)throw result.error;
     if(signup&&!result.data.session){$('#cloudTitle').textContent='Confirma tu correo electrónico';$('#cloudMessage').textContent='¡Ya casi tienes tu cuenta LQDD! Hemos enviado un correo de confirmación a '+email+'. Revisa tu bandeja de entrada y la carpeta de spam. Abre el mensaje y pulsa el enlace para activar tu cuenta. Después vuelve aquí y pulsa «Ya tengo cuenta» para iniciar sesión.';$('#cloudSubmit').disabled=true;$('#cloudMode').hidden=true;return}
     cloudUser=result.data.user;dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
