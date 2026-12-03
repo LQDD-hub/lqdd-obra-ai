@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" role="img" aria-labelledby="t d">
+<title id="t">LQDD OBRA AI</title><desc id="d">Lobo geométrico dorado dibujado con líneas técnicas, planos y arquitectura.</desc>
+<defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe29a"/><stop offset=".48" stop-color="#f4b83f"/><stop offset="1" stop-color="#e8792f"/></linearGradient>
+ <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#aebdce"/></linearGradient>
+ <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#31506b" stroke-width="1" opacity=".48"/></pattern>
+</defs>
+<rect width="900" height="560" rx="28" fill="#071321"/>
+<rect x="18" y="18" width="864" height="524" rx="20" fill="url(#grid)" stroke="#d99a37" stroke-width="2" opacity=".98"/>
+<g fill="none" stroke="#d9a13f" stroke-width="2" opacity=".58"><circle cx="450" cy="214" r="172"/><path d="M450 18V390M35 214H865M85 65L815 365M815 65L85 365"/></g>
+<g fill="none" stroke="url(#gold)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M318 190 286 66 390 137 450 78 510 137 614 66 582 190"/>
+ <path d="M286 66 270 226 338 310 450 354 562 310 630 226 614 66"/>
+ <path d="M318 190 365 222 398 280 450 310 502 280 535 222 582 190"/>
+ <path d="M365 222 405 206 450 230 495 206 535 222"/>
+ <path d="M398 280 450 264 502 280"/>
+ <path d="M421 324 450 340 479 324"/>
+</g>
+<g fill="none" stroke="#f7d58a" stroke-width="4" stroke-linecap="round" opacity=".9">
+ <path d="M335 176 360 205 391 226M565 176 540 205 509 226M450 91V252"/>
+ <path d="M347 256 384 292 450 326 516 292 553 256"/>
+</g>
+<g fill="none" stroke="#e9b34e" stroke-width="4" opacity=".95">
+ <path d="M76 420H255L280 395H620L645 420H824"/>
+ <path d="M95 450H805M135 470H765"/>
+</g>
+<g fill="none" stroke="#b7c7d8" stroke-width="3" opacity=".8">
+ <path d="M690 145V330M690 145 830 205M690 190 830 250M730 162V330M770 180V330M810 197V330"/>
+ <path d="M675 330H845M675 280H845M675 230H845"/>
+ <path d="M80 330 210 265 250 330M80 330H250M110 315V330M150 295V330M190 275V330"/>
+</g>
+<g fill="none" stroke="#f0a33c" stroke-width="5" stroke-linecap="round"><path d="M730 100H850M790 100V145M745 100V118M835 100V118"/><path d="M745 118 735 133M835 118 845 133"/></g>
+<text x="450" y="435" text-anchor="middle" fill="url(#gold)" font-family="Arial,sans-serif" font-size="82" font-weight="900" letter-spacing="10">LQDD</text>
+<text x="450" y="500" text-anchor="middle" fill="url(#steel)" font-family="Arial,sans-serif" font-size="49" font-weight="800" letter-spacing="13">OBRA AI</text>
+<path d="M275 515H625" stroke="#e9a43b" stroke-width="3"/>
+</svg>
