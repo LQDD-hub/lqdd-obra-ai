@@ -28,7 +28,8 @@ const SUPABASE_KEY='sb_publishable_e7CAiA9eSMcxyh9wDOb78g_SqXQQsqh';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
- el.textContent=message;el.dataset.kind=kind;
+ const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
+ el.textContent=labels[message]||message;el.dataset.kind=kind;
 }
 function openCloudDialog(){
  let dialog=$('#cloudDialog');
@@ -143,9 +144,12 @@ function setHeader(view){
   $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   sidebar.classList.remove('open');
 }
-function showView(view){
+function showView(view,options={}){
   if(!MODULES[view])return;
   currentView=view;scopedProjectView=false;
+  if(!options.fromBack && view!=='inicio'){
+    try{history.pushState({lqddApp:true,view},'',location.pathname+location.search+'#lqdd-'+view)}catch{}
+  }
   if(view==='inicio'){showDashboard();setHeader(view);renderProjects();return}
   if(view==='proyectos'){dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderAllProjects();return}
   dashboardParts.forEach(el=>el.hidden=true);
@@ -154,12 +158,14 @@ function showView(view){
   renderModule();
 }
 $$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
-function keepAppHistory(){try{history.pushState({lqddGuard:true},'',location.href)}catch{}}
+function keepAppHistory(){
+ try{history.replaceState({lqddHome:true},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
+}
 keepAppHistory();
 window.addEventListener('popstate',()=>{
-  sidebar.classList.remove('open');
-  showView('inicio');
-  keepAppHistory();
+ sidebar.classList.remove('open');
+ showView('inicio',{fromBack:true});
+ keepAppHistory();
 });
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && sidebar.classList.contains('open')){
@@ -167,11 +173,7 @@ window.addEventListener('keydown',event=>{
     event.preventDefault();
   }
 });
-$('#menuButton')?.addEventListener('click',()=>{
-  const opening=!sidebar.classList.contains('open');
-  if(opening)keepAppHistory();
-  sidebar.classList.toggle('open');
-});
+$('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
 $('#newProject')?.addEventListener('click',()=>dialog.showModal());
