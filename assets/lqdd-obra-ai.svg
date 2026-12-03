@@ -1,53 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" role="img" aria-labelledby="title desc">
-<title id="title">LQDD OBRA AI</title><desc id="desc">Emblema de un lobo dorado con compás de dibujo, estructura arquitectónica, planos y casco de obra.</desc>
+<title id="title">LQDD OBRA AI</title><desc id="desc">Logotipo de LQDD OBRA AI con lobo geométrico dorado, compás, estructura arquitectónica, planos y casco de obra.</desc>
 <defs>
- <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0b0"/><stop offset=".32" stop-color="#ffd36a"/><stop offset=".68" stop-color="#e99a2e"/><stop offset="1" stop-color="#a95c1d"/></linearGradient>
- <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#8fa3b8"/></linearGradient>
- <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#31506b" stroke-width="1.2" opacity=".55"/></pattern>
- <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1b8"/><stop offset=".34" stop-color="#ffd36a"/><stop offset=".7" stop-color="#e99a2e"/><stop offset="1" stop-color="#a95c1d"/></linearGradient>
+ <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f8fbff"/><stop offset="1" stop-color="#8298ad"/></linearGradient>
+ <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#31506b" stroke-width="1" opacity=".58"/></pattern>
+ <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
-<rect width="1000" height="1000" rx="34" fill="#061321"/>
-<rect x="22" y="22" width="956" height="956" rx="26" fill="url(#grid)" stroke="#d99a37" stroke-width="3"/>
-<g fill="none" stroke="#dca342" opacity=".55"><circle cx="500" cy="370" r="315" stroke-width="4"/><circle cx="500" cy="370" r="285" stroke-width="1.5"/><path d="M500 30V780M35 370H965M90 95 910 645M910 95 90 645" stroke-width="1.5"/></g>
-<!-- Wolf head -->
-<g filter="url(#glow)" stroke="url(#gold)" stroke-linejoin="round" stroke-linecap="round" fill="none">
- <path stroke-width="18" d="M350 360 295 85 450 205 500 145 550 205 705 85 650 360"/>
- <path stroke-width="16" d="M295 85 270 390 355 560 500 660 645 560 730 390 705 85"/>
- <path stroke-width="13" d="M350 360 405 320 455 350 500 390 545 350 595 320 650 360"/>
- <path stroke-width="14" d="M355 420 410 390 465 425 500 455 535 425 590 390 645 420"/>
- <path stroke-width="12" d="M410 390 430 470 500 510 570 470 590 390"/>
- <path stroke-width="10" d="M465 425 500 405 535 425M455 540 500 565 545 540"/>
- <path stroke-width="8" d="M350 360 390 440 430 470M650 360 610 440 570 470"/>
+<rect width="1000" height="1000" rx="34" fill="#061321"/><rect x="22" y="22" width="956" height="956" rx="26" fill="url(#grid)" stroke="#d99a37" stroke-width="3"/>
+<g fill="none" stroke="#dca342" opacity=".5"><circle cx="500" cy="355" r="310" stroke-width="4"/><circle cx="500" cy="355" r="280" stroke-width="1.5"/><path d="M500 30V675M35 355H965M90 95 910 615M910 95 90 615" stroke-width="1.4"/></g>
+<!-- Lobo geométrico -->
+<g filter="url(#glow)" fill="none" stroke="url(#gold)" stroke-linejoin="round" stroke-linecap="round">
+ <path stroke-width="18" d="M355 335 300 65 455 190 500 135 545 190 700 65 645 335"/>
+ <path stroke-width="17" d="M300 65 275 365 350 535 500 645 650 535 725 365 700 65"/>
+ <path stroke-width="15" d="M350 335 405 295 455 330 500 370 545 330 595 295 650 335"/>
+ <path stroke-width="14" d="M350 400 410 370 465 405 500 435 535 405 590 370 650 400"/>
+ <path stroke-width="13" d="M410 370 430 455 500 495 570 455 590 370"/>
+ <path stroke-width="10" d="M455 535 500 565 545 535M500 205V370"/>
 </g>
-<g fill="none" stroke="#ffe6a0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
- <path d="M395 365 435 350 470 375M605 365 565 350 530 375"/>
- <path d="M410 420 455 445 485 465M590 420 545 445 515 465"/>
- <path d="M500 210V390M455 540 500 570 545 540"/>
-</g>
-<g fill="#ffc85c" stroke="#071321" stroke-width="4"><path d="M438 375Q465 350 490 385Q465 410 438 375Z"/><path d="M562 375Q535 350 510 385Q535 410 562 375Z"/></g>
-<path d="M470 520Q500 495 530 520L518 550H482Z" fill="#071321" stroke="url(#gold)" stroke-width="8"/>
-<!-- Drawing compass -->
-<g fill="none" stroke="url(#gold)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
- <circle cx="145" cy="295" r="35"/><path d="M145 330 75 625 145 560 215 625 145 330Z"/><path d="M90 560H200M145 260V210M95 625 75 680M195 625 215 680"/>
-</g>
-<circle cx="145" cy="295" r="12" fill="#071321" stroke="#f4bd50" stroke-width="7"/>
-<!-- Building frame -->
-<g fill="none" stroke="url(#silver)" stroke-width="9" stroke-linejoin="round">
- <path d="M760 355 900 275 900 620 760 690Z"/><path d="M760 355V690M805 330V667M850 302V644M900 275V620"/>
- <path d="M760 355 900 430M760 465 900 535M760 575 900 640"/>
- <path d="M745 380 900 292M745 485 900 397M745 590 900 502"/>
-</g>
-<g stroke="#f1b34a" stroke-width="7" fill="none"><path d="M735 250H915M770 250V305M880 250V305M770 305 755 325M880 305 895 325"/></g>
-<!-- Technical baseline and lettering -->
-<path d="M85 710H915M125 735H875" stroke="#e9a43b" stroke-width="5"/>
-<text x="500" y="805" text-anchor="middle" fill="url(#gold)" stroke="#6e421c" stroke-width="2" paint-order="stroke" font-family="Arial,sans-serif" font-size="118" font-weight="900" letter-spacing="12">LQDD</text>
-<text x="500" y="890" text-anchor="middle" fill="url(#silver)" font-family="Arial,sans-serif" font-size="67" font-weight="800" letter-spacing="18">OBRA AI</text>
-<path d="M280 915H720" stroke="#e9a43b" stroke-width="5"/>
-<!-- Hard hat and rolled plans -->
-<g transform="translate(610 675)">
- <path d="M0 55Q10 0 82 0Q154 0 165 55L177 83H-12Z" fill="url(#gold)" stroke="#7d4b1b" stroke-width="8"/>
- <path d="M48 13V68M82 0V68M116 13V68" stroke="#fff0b0" stroke-width="8" opacity=".85"/>
- <path d="M-20 82H185Q197 82 197 94Q197 106 185 106H-20Z" fill="#d58a2c" stroke="#7d4b1b" stroke-width="7"/>
-</g>
-<g fill="none" stroke="url(#silver)" stroke-width="13"><path d="M570 950H920Q945 950 945 970Q945 990 920 990H570Q545 990 545 970Q545 950 570 950Z"/></g>
+<g fill="none" stroke="#fff0bd" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M395 345 435 330 470 355M605 345 565 330 530 355M410 415 455 440 485 460M590 415 545 440 515 460"/></g>
+<g fill="#ffc85c" stroke="#071321" stroke-width="4"><path d="M438 355Q465 330 490 365Q465 390 438 355Z"/><path d="M562 355Q535 330 510 365Q535 390 562 355Z"/></g>
+<path d="M470 515Q500 490 530 515L518 545H482Z" fill="#071321" stroke="url(#gold)" stroke-width="8"/>
+<!-- Compás de delineante -->
+<g fill="none" stroke="url(#gold)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><circle cx="135" cy="300" r="34"/><path d="M135 334 70 620 135 550 200 620 135 334Z"/><path d="M82 555H188M135 265V205M70 620 58 660M200 620 212 660"/></g><circle cx="135" cy="300" r="12" fill="#071321" stroke="#f4bd50" stroke-width="7"/>
+<!-- Estructura arquitectónica -->
+<g fill="none" stroke="url(#steel)" stroke-width="9" stroke-linejoin="round"><path d="M785 320 920 245V590L785 665Z"/><path d="M785 320V665M830 295V640M875 270V615M920 245V590"/><path d="M785 320 920 395M785 430 920 505M785 540 920 615"/><path d="M770 350 920 265M770 455 920 370M770 560 920 475"/></g>
+<path d="M755 225H935M790 225V275M900 225V275" stroke="#e9a43b" stroke-width="7" fill="none"/>
+<!-- Nombre con espacio limpio -->
+<path d="M105 690H895" stroke="#e9a43b" stroke-width="5"/><text x="500" y="795" text-anchor="middle" fill="url(#gold)" stroke="#6e421c" stroke-width="2" paint-order="stroke" font-family="Arial,sans-serif" font-size="128" font-weight="900" letter-spacing="12">LQDD</text>
+<text x="500" y="875" text-anchor="middle" fill="url(#steel)" font-family="Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="18">OBRA AI</text><path d="M285 900H715" stroke="#e9a43b" stroke-width="5"/>
+<!-- Casco y planos en la base, sin tapar las letras -->
+<g transform="translate(735 770) scale(.72)"><path d="M0 75Q12 5 95 5Q178 5 190 75L205 108H-15Z" fill="url(#gold)" stroke="#7d4b1b" stroke-width="9"/><path d="M55 22V90M95 5V90M135 22V90" stroke="#fff0b0" stroke-width="9"/><path d="M-25 108H215Q230 108 230 123Q230 138 215 138H-25Z" fill="#d58a2c" stroke="#7d4b1b" stroke-width="8"/></g>
+<g transform="translate(60 895)" fill="none" stroke="url(#steel)" stroke-width="12"><path d="M0 20H205Q235 20 235 48Q235 76 205 76H0Q-28 76-28 48Q-28 20 0 20Z"/><path d="M0 0H190M15 38H215"/></g>
 </svg>
