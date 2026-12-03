@@ -13,7 +13,7 @@ if(!Array.isArray(projects))projects=[];
 projects=projects.map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)}));
 function saveProjects(){localStorage.setItem('lqdd-projects',JSON.stringify(projects))}
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
-function showDashboard(){workspace.hidden=true;dashboardParts.forEach(el=>el.hidden=false);content.classList.remove('project-detail-mode')}
+function showDashboard(){workspace.hidden=true;dashboardParts.forEach(el=>el.hidden=false);document.getElementById('savedProjects')?.removeAttribute('hidden');content.classList.remove('project-detail-mode')}
 function showView(view){if(!titles[view])return;showDashboard();document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));crumb.textContent=titles[view][0];pageTitle.textContent=titles[view][1];document.querySelector('.subheading').textContent=messages[view];sidebar.classList.remove('open')}
 navItems.forEach(item=>item.addEventListener('click',()=>showView(item.dataset.view)));
 document.getElementById('menuButton').addEventListener('click',()=>sidebar.classList.toggle('open'));
