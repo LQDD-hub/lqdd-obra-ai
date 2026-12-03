@@ -44,8 +44,17 @@ function setHeader(view){
   $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   sidebar.classList.remove('open');
 }
-function showView(view){
+let sectionHistoryActive=false;
+function showView(view,options={}){
   if(!MODULES[view])return;
+  if(view!=='inicio' && !options.fromPop && !sectionHistoryActive){
+    history.pushState({lqddSection:true},'',location.href);
+    sectionHistoryActive=true;
+  }
+  if(view==='inicio' && !options.fromPop && sectionHistoryActive){
+    history.replaceState({lqddHome:true},'',location.href);
+    sectionHistoryActive=false;
+  }
   currentView=view;scopedProjectView=false;
   if(view==='inicio'){showDashboard();setHeader(view);renderProjects();return}
   if(view==='proyectos'){dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderAllProjects();return}
@@ -54,7 +63,18 @@ function showView(view){
   workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);
   renderModule();
 }
-$$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+window.addEventListener('popstate',()=>{
+  sectionHistoryActive=false;
+  sidebar.classList.remove('open');
+  showView('inicio',{fromPop:true});
+});
+window.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && sidebar.classList.contains('open')){
+    sidebar.classList.remove('open');
+    event.preventDefault();
+  }
+});
 $('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
