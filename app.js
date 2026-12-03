@@ -23,12 +23,104 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, scopedProjectView=false;
+const SUPABASE_URL='https://ghsbkpetgsfixpjeuroa.supabase.co';
+const SUPABASE_KEY='sb_publishable_e7CAiA9eSMcxyh9wDOb78g_SqXQQsqh';
+let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
+function cloudStatus(message,kind='info'){
+ let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
+ el.textContent=message;el.dataset.kind=kind;
+}
+function openCloudDialog(){
+ let dialog=$('#cloudDialog');
+ if(!dialog){
+  dialog=document.createElement('dialog');dialog.id='cloudDialog';dialog.className='dialog cloud-dialog';
+  dialog.innerHTML='<form id="cloudForm"><button type="button" class="dialog-close" id="cloudClose" aria-label="Cerrar">×</button><p class="eyebrow">LQDD OBRA AI · NUBE</p><h2 id="cloudTitle">Tu cuenta LQDD</h2><p class="field-help">Inicia sesión o crea una cuenta para guardar tus proyectos en la nube y acceder desde otros dispositivos.</p><label>Correo electrónico<input id="cloudEmail" type="email" autocomplete="email" required></label><label>Contraseña<input id="cloudPassword" type="password" minlength="8" autocomplete="current-password" required></label><p id="cloudMessage" class="field-help" role="status"></p><div class="dialog-actions"><button type="button" class="secondary-button" id="cloudMode">Crear cuenta</button><button type="submit" class="primary-button" id="cloudSubmit">Entrar</button></div></form>';
+  document.body.append(dialog);
+  $('#cloudClose').addEventListener('click',()=>dialog.close());
+  $('#cloudMode').addEventListener('click',()=>{
+   const signup=$('#cloudSubmit').dataset.mode!=='signup';
+   $('#cloudSubmit').dataset.mode=signup?'signup':'login';
+   $('#cloudSubmit').textContent=signup?'Crear cuenta':'Entrar';
+   $('#cloudMode').textContent=signup?'Ya tengo cuenta':'Crear cuenta';
+   $('#cloudTitle').textContent=signup?'Crear cuenta LQDD':'Tu cuenta LQDD';
+   $('#cloudPassword').autocomplete=signup?'new-password':'current-password';
+   $('#cloudMessage').textContent='';
+  });
+  $('#cloudForm').addEventListener('submit',async e=>{
+   e.preventDefault();const email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value;
+   const submit=$('#cloudSubmit');submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
+   try{
+    const signup=submit.dataset.mode==='signup';
+    const result=signup?await cloudClient.auth.signUp({email,password}):await cloudClient.auth.signInWithPassword({email,password});
+    if(result.error)throw result.error;
+    if(signup&&!result.data.session){$('#cloudMessage').textContent='Cuenta creada. Revisa tu correo para confirmar la dirección y después inicia sesión.';return}
+    cloudUser=result.data.user;dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
+   }catch(err){$('#cloudMessage').textContent=err.message||'No se pudo conectar. Comprueba los datos.'}
+   finally{submit.disabled=false}
+  });
+ }
+ if(cloudUser){
+  $('#cloudTitle').textContent='Cuenta conectada';
+  $('#cloudMessage').textContent='Sesión activa: '+(cloudUser.email||'cuenta LQDD');
+  $('#cloudSubmit').textContent='Cerrar sesión';$('#cloudSubmit').dataset.mode='logout';
+  $('#cloudMode').hidden=true;
+  $('#cloudForm').onsubmit=async e=>{e.preventDefault();await cloudClient.auth.signOut();cloudUser=null;cloudStatus('Conectar cuenta','info');dialog.close()};
+ }else{
+  $('#cloudTitle').textContent='Tu cuenta LQDD';$('#cloudMessage').textContent='';
+  $('#cloudSubmit').textContent='Entrar';$('#cloudSubmit').dataset.mode='login';$('#cloudMode').hidden=false;
+  $('#cloudForm').onsubmit=null;
+ }
+ dialog.showModal();
+}
+async function syncCloudFromRemote(){
+ if(!cloudUser||!cloudClient)return;
+ cloudStatus('Sincronizando…','busy');
+ const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
+ if(error)throw error;
+ const remoteIds=new Set((remoteProjects||[]).map(p=>p.id));
+ const localOnly=projects.filter(p=>!remoteIds.has(p.id));
+ const merged=[...(remoteProjects||[]).map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
+ projects=merged;
+ const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*');
+ if(dataError)throw dataError;
+ (remoteData||[]).forEach(d=>{projectData[d.project_id]={measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]}});
+ persistProjects();persistData();selectedProjectId=selectedProjectId&&projects.some(p=>p.id===selectedProjectId)?selectedProjectId:projects[0]?.id||null;
+ for(const p of localOnly){const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError}
+ for(const p of localOnly){const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError}
+ renderProjects();if(currentView!=='inicio')renderModule();cloudStatus('Nube conectada','ok');
+}
+async function syncCloudToRemote(){
+ if(!cloudUser||!cloudClient||cloudSyncBusy)return;
+ cloudSyncBusy=true;
+ try{
+  for(const p of projects){
+   const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
+   if(error)throw error;
+   const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
+   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});
+   if(dataError)throw dataError;
+  }
+  cloudStatus('Nube sincronizada','ok');
+ }catch(err){cloudStatus('Error de sincronización','error');console.error('LQDD cloud sync:',err)}
+ finally{cloudSyncBusy=false}
+}
+function scheduleCloudSync(){clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(syncCloudToRemote,900)}
+async function initCloud(){
+ try{
+  if(!window.supabase?.createClient){cloudStatus('Nube no disponible','error');return}
+  cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
+  cloudUser=data.session?.user||null;
+  cloudClient.auth.onAuthStateChange((_event,session)=>{cloudUser=session?.user||null;if(cloudUser)syncCloudFromRemote().catch(err=>{cloudStatus('Error de sincronización','error');console.error(err)});else cloudStatus('Conectar cuenta','info')});
+  if(cloudUser)await syncCloudFromRemote();else cloudStatus('Conectar cuenta','info');
+ }catch(err){cloudStatus('Nube no disponible','error');console.error('LQDD cloud init:',err)}
+}
 let projectData={};
 try { const parsed=JSON.parse(localStorage.getItem(STORAGE_PROJECTS)||'[]'); projects=Array.isArray(parsed)?parsed:[]; } catch {}
 try { const parsed=JSON.parse(localStorage.getItem(STORAGE_DATA)||'{}'); projectData=parsed&&typeof parsed==='object'?parsed:{}; } catch {}
 projects=projects.map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)}));
-function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));return true}catch{return false}}
-function persistData(){try{localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
+function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));if(cloudUser)scheduleCloudSync();return true}catch{return false}}
+function persistData(){try{localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));if(cloudUser)scheduleCloudSync();return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
 function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
 function project(){return projects.find(p=>p.id===selectedProjectId)||null}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -343,6 +435,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 renderProjects();
+initCloud();
 document.addEventListener('copy',event=>event.preventDefault());
 document.addEventListener('cut',event=>event.preventDefault());
 document.addEventListener('contextmenu',event=>event.preventDefault());
