@@ -50,3 +50,36 @@ img, svg{
   -webkit-user-drag:none;
   user-drag:none;
 }
+
+/* Gestión funcional de proyectos y archivos */
+.project-workspace{margin:24px 0;padding:22px;background:linear-gradient(145deg,#17283c,#101d2e);border:1px solid #354c67;border-radius:16px}
+.project-workspace[hidden],.saved-projects[hidden],[hidden]{display:none!important}
+.project-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.project-card{display:flex;align-items:center;gap:12px;text-align:left;padding:16px;background:#0d1a2a;border:1px solid #354c67;border-radius:12px;color:#fff;cursor:pointer;min-width:0}
+.project-card:hover{border-color:#e5b95f;transform:translateY(-2px)}
+.project-card-icon,.upload-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:11px;background:#2a3d50;color:#f3c45f;font-size:25px}
+.project-card-copy{display:grid;gap:4px;min-width:0;flex:1}
+.project-card-copy strong{overflow-wrap:anywhere;font-size:13px}
+.project-card-copy small,.project-detail-heading p,.upload-help{color:#aab8ca;font-size:11px}
+.project-arrow{font-size:10px;color:#f3c45f;white-space:nowrap}
+.empty-projects{padding:18px;color:#aab8ca;font-size:12px;background:#0d1a2a;border:1px dashed #40536b;border-radius:10px}
+.back-project{border:1px solid #40536b;background:#20344a;color:#fff;border-radius:8px;padding:10px 13px;cursor:pointer}
+.project-detail-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:22px 0}
+.project-detail-heading h2{margin:0;font:800 24px Manrope;overflow-wrap:anywhere}
+.upload-panel{padding:24px;text-align:center;border:1px dashed #b58b45;border-radius:14px;background:#0d1a2a}
+.upload-panel .upload-icon{margin:0 auto 12px;font-size:28px}
+.upload-panel h3,.file-section h3{margin:0 0 8px;font:750 17px Manrope}
+.upload-panel p{color:#aab8ca;font-size:12px}
+.upload-button{display:inline-block;margin:12px 0;padding:13px 18px;border-radius:9px;background:linear-gradient(115deg,#f0c66c,#ff8e3b);color:#152237;font-weight:800;font-size:12px;cursor:pointer}
+.upload-help{display:block}
+.file-section{margin-top:24px}
+.file-list{display:grid;gap:9px}
+.file-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:#0d1a2a;border:1px solid #354c67;border-radius:10px}
+.file-info{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:3px 10px;min-width:0}
+.file-info strong{font-size:12px;overflow-wrap:anywhere}
+.file-info small{grid-column:2;color:#9eafc2;font-size:10px}
+.file-type-icon{grid-row:span 2;display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:#263b50;color:#f3c45f;font-size:10px;font-weight:900}
+.file-actions{display:flex;gap:6px;flex:none}
+.file-open,.file-delete{border:1px solid #52647a;border-radius:7px;background:#20344a;color:#fff;padding:7px 9px;font-size:10px;cursor:pointer}
+.file-delete{color:#ffb1a7}
+@media(max-width:650px){.project-workspace{padding:14px}.project-detail-heading{align-items:flex-start;flex-direction:column}.project-card{flex-wrap:wrap}.project-arrow{margin-left:54px}.file-row{align-items:flex-start;flex-direction:column}.file-actions{margin-left:44px}}
