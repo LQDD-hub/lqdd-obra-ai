@@ -207,6 +207,7 @@ async function renderFiles(){
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
+workspace.addEventListener('click',event=>{const nav=event.target.closest('[data-view]');if(nav){showView(nav.dataset.view)}});
 workspace.addEventListener('change',async event=>{
  if(event.target.id==='projectFiles'){
   const files=[...event.target.files];for(const file of files){
