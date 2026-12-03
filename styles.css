@@ -150,3 +150,6 @@ img, svg{
  .report-sheet *{color:#111!important}.report-sheet h4{color:#7a5417!important}.report-kpis div{background:#f5f5f5!important;border:1px solid #ddd!important}
  .report-kpis strong{color:#111!important}.report-sheet ul{color:#111!important}
 }
+
+/* Analizador de planos: interfaz de prueba sin llamadas de pago */
+.analysis-demo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}.analysis-demo-grid div{padding:13px;background:#0d1a2a;border:1px solid #735b32;border-radius:9px}.analysis-demo-grid small,.analysis-demo-grid strong{display:block}.analysis-demo-grid small{font-size:9px;color:#aab8ca}.analysis-demo-grid strong{font:800 19px Manrope;color:#f3c45f;margin-top:6px}#analysisDemo{scroll-margin:20px}@media(max-width:520px){.analysis-demo-grid{grid-template-columns:1fr}}
