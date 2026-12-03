@@ -153,3 +153,15 @@ img, svg{
 
 /* Analizador de planos: interfaz de prueba sin llamadas de pago */
 .analysis-demo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}.analysis-demo-grid div{padding:13px;background:#0d1a2a;border:1px solid #735b32;border-radius:9px}.analysis-demo-grid small,.analysis-demo-grid strong{display:block}.analysis-demo-grid small{font-size:9px;color:#aab8ca}.analysis-demo-grid strong{font:800 19px Manrope;color:#f3c45f;margin-top:6px}#analysisDemo{scroll-margin:20px}@media(max-width:520px){.analysis-demo-grid{grid-template-columns:1fr}}
+
+/* Vista general multiobra */
+.project-overview-card{padding:17px;margin-bottom:12px;background:#0d1a2a;border:1px solid #354c67;border-radius:12px}
+.project-overview-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.project-overview-head small{font-size:9px;letter-spacing:1px;color:#f3c45f}
+.project-overview-head h3{margin:5px 0;font:800 16px Manrope}
+.project-overview-head span{font-size:10px;color:#aab8ca}
+.project-overview-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #354c67}
+.project-overview-stats span{font-size:10px;color:#aab8ca}
+.project-overview-stats b{display:block;color:#f3c45f;font-size:13px;margin-bottom:3px}
+.all-projects-list{display:grid;gap:10px}
+@media(max-width:600px){.project-overview-head{align-items:flex-start;flex-direction:column}.project-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
