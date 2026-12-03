@@ -47,8 +47,10 @@ function openCloudDialog(){
    $('#cloudMessage').textContent='';
   });
   $('#cloudForm').addEventListener('submit',async e=>{
-   e.preventDefault();const email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value;
-   const submit=$('#cloudSubmit');submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
+   e.preventDefault();const submit=$('#cloudSubmit');
+   if(submit.dataset.mode==='logout'){await cloudClient.auth.signOut();cloudUser=null;cloudStatus('Conectar cuenta','info');dialog.close();return}
+   const email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value;
+   submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
    try{
     const signup=submit.dataset.mode==='signup';
     const result=signup?await cloudClient.auth.signUp({email,password}):await cloudClient.auth.signInWithPassword({email,password});
@@ -64,11 +66,11 @@ function openCloudDialog(){
   $('#cloudMessage').textContent='Sesión activa: '+(cloudUser.email||'cuenta LQDD');
   $('#cloudSubmit').textContent='Cerrar sesión';$('#cloudSubmit').dataset.mode='logout';
   $('#cloudMode').hidden=true;
-  $('#cloudForm').onsubmit=async e=>{e.preventDefault();await cloudClient.auth.signOut();cloudUser=null;cloudStatus('Conectar cuenta','info');dialog.close()};
+  $('#cloudSubmit').dataset.mode='logout';
  }else{
   $('#cloudTitle').textContent='Tu cuenta LQDD';$('#cloudMessage').textContent='';
   $('#cloudSubmit').textContent='Entrar';$('#cloudSubmit').dataset.mode='login';$('#cloudMode').hidden=false;
-  $('#cloudForm').onsubmit=null;
+  $('#cloudSubmit').dataset.mode='login';
  }
  dialog.showModal();
 }
@@ -111,7 +113,7 @@ async function initCloud(){
   cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
   cloudUser=data.session?.user||null;
-  cloudClient.auth.onAuthStateChange((_event,session)=>{cloudUser=session?.user||null;if(cloudUser)syncCloudFromRemote().catch(err=>{cloudStatus('Error de sincronización','error');console.error(err)});else cloudStatus('Conectar cuenta','info')});
+  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(event==='SIGNED_IN'&&cloudUser)syncCloudFromRemote().catch(err=>{cloudStatus('Error de sincronización','error');console.error(err)});else if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
   if(cloudUser)await syncCloudFromRemote();else cloudStatus('Conectar cuenta','info');
  }catch(err){cloudStatus('Nube no disponible','error');console.error('LQDD cloud init:',err)}
 }
