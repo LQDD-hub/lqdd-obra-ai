@@ -56,9 +56,9 @@ function openCloudDialog(){
     const signup=submit.dataset.mode==='signup';
     const result=signup?await cloudClient.auth.signUp({email,password}):await cloudClient.auth.signInWithPassword({email,password});
     if(result.error)throw result.error;
-    if(signup&&!result.data.session){$('#cloudMessage').textContent='Cuenta creada. Revisa tu correo para confirmar la dirección y después inicia sesión.';return}
+    if(signup&&!result.data.session){$('#cloudTitle').textContent='Confirma tu correo electrónico';$('#cloudMessage').textContent='¡Ya casi tienes tu cuenta LQDD! Hemos enviado un correo de confirmación a '+email+'. Revisa tu bandeja de entrada y la carpeta de spam. Abre el mensaje y pulsa el enlace para activar tu cuenta. Después vuelve aquí y pulsa «Ya tengo cuenta» para iniciar sesión.';$('#cloudSubmit').disabled=true;$('#cloudMode').hidden=true;return}
     cloudUser=result.data.user;dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
-   }catch(err){$('#cloudMessage').textContent=err.message||'No se pudo conectar. Comprueba los datos.'}
+   }catch(err){const message=String(err.message||'');if(/For security purposes|after \\d+ seconds|rate limit/i.test(message)){$('#cloudMessage').textContent='Por seguridad, espera unos segundos antes de volver a intentarlo. No pulses el botón repetidamente. Si ya solicitaste el registro, revisa también tu correo y la carpeta de spam.';}else if(/already registered|user already exists/i.test(message)){$('#cloudMessage').textContent='Este correo ya tiene una cuenta LQDD. Pulsa «Ya tengo cuenta» e inicia sesión.';}else if(/invalid login credentials/i.test(message)){$('#cloudMessage').textContent='El correo o la contraseña no son correctos. Comprueba los datos o crea una cuenta si todavía no tienes una.';}else{$('#cloudMessage').textContent='No se pudo completar la operación. '+message;}}
    finally{submit.disabled=false}
   });
  }
