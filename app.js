@@ -75,7 +75,11 @@ window.addEventListener('keydown',event=>{
     event.preventDefault();
   }
 });
-$('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
+$('#menuButton')?.addEventListener('click',()=>{
+  const opening=!sidebar.classList.contains('open');
+  if(opening)history.pushState({lqddMenu:true},'',location.href);
+  sidebar.classList.toggle('open');
+});
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
 $('#newProject')?.addEventListener('click',()=>dialog.showModal());
