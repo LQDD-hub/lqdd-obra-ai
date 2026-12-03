@@ -12,6 +12,7 @@ const installButton = $('#installButton');
 const dashboardParts = $$('.welcome-row,.stats-grid,.section-heading,.tools-grid,.assistant-panel,footer');
 const MODULES = {
   inicio: ['Inicio','Tu obra, bajo control.'],
+  proyectos: ['Proyectos','Todos tus proyectos en un solo lugar'],
   planos: ['Planos','Planos y documentos de obra'],
   mediciones: ['Mediciones','Mediciones de obra'],
   materiales: ['Materiales','Cálculo de materiales'],
@@ -47,6 +48,7 @@ function showView(view){
   if(!MODULES[view])return;
   currentView=view;
   if(view==='inicio'){showDashboard();setHeader(view);renderProjects();return}
+  if(view==='proyectos'){dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderAllProjects();return}
   dashboardParts.forEach(el=>el.hidden=true);
   $('#savedProjects')?.setAttribute('hidden','');
   workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);
@@ -96,6 +98,37 @@ function renderProjects(){
   });
   section.append(grid);
 }
+function renderAllProjects(){
+ const cards=projects.map(p=>{
+  const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
+  const total=(d.budget||[]).reduce((sum,b)=>sum+num(b.quantity)*num(b.unitPrice),0);
+  return '<article class="project-overview-card"><div class="project-overview-head"><div><small>PROYECTO</small><h3>'+esc(p.name)+'</h3><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="primary-button" data-action="open-project" data-project-id="'+esc(p.id)+'">Abrir proyecto</button></div><div class="project-overview-stats"><span><b>'+(d.measurements||[]).length+'</b> mediciones</span><span><b>'+(d.materials||[]).length+'</b> materiales</span><span><b>'+(d.budget||[]).length+'</b> partidas</span><span><b>'+fmt(total)+' €</b> presupuesto</span></div></article>';
+ }).join('');
+ workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">CARTERA DE OBRAS</p><h2>Todos tus proyectos</h2></div><button class="primary-button" data-action="new-project">＋ Nuevo proyecto</button></div>'+(cards?'<div class="all-projects-list">'+cards+'</div>':'<div class="no-project"><h3>Aún no tienes proyectos</h3><p>Crea tu primera obra para empezar a guardar planos, mediciones, materiales y presupuestos.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>');
+}
+function allProjectRows(type){
+ const rows=[];
+ projects.forEach(p=>{
+  const d=projectData[p.id]||{};
+  (d[type]||[]).forEach(item=>rows.push({project:p,item}));
+ });
+ return rows;
+}
+function globalModule(view){
+ const labels={mediciones:'mediciones',materiales:'materiales',presupuestos:'partidas de presupuesto'};
+ const rows=allProjectRows(view==='mediciones'?'measurements':view==='materiales'?'materials':'budget');
+ if(view==='mediciones'){
+  const body=rows.map(({project:p,item:m})=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(m.name)+'</td><td>'+esc(m.unit)+'</td><td>'+fmt(m.result)+'</td><td><button class="table-action" data-action="open-project-section" data-project-id="'+esc(p.id)+'" data-section="mediciones">Abrir</button></td></tr>').join('');
+  return '<section class="module-panel"><div class="panel-heading"><div><h3>Mediciones de todas las obras</h3><p>'+rows.length+' registros en '+projects.length+' proyectos.</p></div><button class="small-button" data-action="export-global" data-kind="mediciones">Exportar CSV</button></div>'+(body?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Proyecto</th><th>Partida</th><th>Unidad</th><th>Resultado</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones en ningún proyecto.</p>')+'</section>';
+ }
+ if(view==='materiales'){
+  const body=rows.map(({project:p,item:m})=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(m.name)+'</td><td>'+fmt(m.calculated)+' '+esc(m.materialUnit)+'</td><td>'+fmt(m.unitPrice)+' €</td><td>'+fmt(m.calculated*m.unitPrice)+' €</td><td><button class="table-action" data-action="open-project-section" data-project-id="'+esc(p.id)+'" data-section="materiales">Abrir</button></td></tr>').join('');
+  return '<section class="module-panel"><div class="panel-heading"><div><h3>Materiales de todas las obras</h3><p>'+rows.length+' cálculos guardados.</p></div><button class="small-button" data-action="export-global" data-kind="materiales">Exportar CSV</button></div>'+(body?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Proyecto</th><th>Material</th><th>Cantidad</th><th>Precio unitario</th><th>Coste</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay materiales calculados en ningún proyecto.</p>')+'</section>';
+ }
+ const body=rows.map(({project:p,item:b})=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(b.name)+'</td><td>'+esc(b.unit)+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice)+' €</td><td><strong>'+fmt(b.quantity*b.unitPrice)+' €</strong></td><td><button class="table-action" data-action="open-project-section" data-project-id="'+esc(p.id)+'" data-section="presupuestos">Abrir</button></td></tr>').join('');
+ const total=rows.reduce((sum,r)=>sum+num(r.item.quantity)*num(r.item.unitPrice),0);
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Presupuestos de todas las obras</h3><p>'+rows.length+' partidas · Total conjunto '+fmt(total)+' €</p></div><button class="small-button" data-action="export-global" data-kind="presupuestos">Exportar CSV</button></div>'+(body?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Proyecto</th><th>Partida</th><th>Unidad</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay partidas de presupuesto en ningún proyecto.</p>')+'</section>';
+}
 function projectSelect(){
   if(!projects.length)return '<div class="no-project"><h3>Primero crea tu proyecto</h3><p>Los planos, mediciones, materiales y presupuestos quedarán organizados dentro de cada obra.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>';
   return '<div class="project-context"><label for="activeProject">Proyecto activo</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><button class="small-button" data-action="project-home">Resumen del proyecto</button></div>';
@@ -104,6 +137,10 @@ function moduleTabs(){
  return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuestos'],['informes','Informes'],['asistente','Asistente']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
 }
 function renderModule(){
+  if(['mediciones','materiales','presupuestos'].includes(currentView)){
+   workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">VISTA GENERAL · TODAS LAS OBRAS</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+globalModule(currentView);
+   return;
+  }
   let html='<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+projectSelect();
   if(projects.length){
     if(!selectedProjectId||!projects.some(p=>p.id===selectedProjectId))selectedProjectId=projects[0].id;
@@ -251,7 +288,7 @@ function exportCsv(filename,rows){
  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 workspace.addEventListener('click',event=>{
- const button=event.target.closest('[data-action]');if(!button)return;const action=button.dataset.action,d=dataFor();
+ const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
  if(action==='new-project'){dialog.showModal();return}
  if(action==='project-home'){showView('inicio');return}
  if(action==='delete-project'){
