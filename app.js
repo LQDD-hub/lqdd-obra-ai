@@ -1,61 +1,284 @@
-const navItems=document.querySelectorAll('[data-view]');
-const crumb=document.getElementById('crumb');
-const pageTitle=document.getElementById('pageTitle');
-const sidebar=document.getElementById('sidebar');
-const content=document.querySelector('.content');
-const workspace=document.getElementById('projectWorkspace');
-const dashboardParts=[...document.querySelectorAll('.welcome-row,.stats-grid,.section-heading,.tools-grid,.assistant-panel,footer')];
-const titles={inicio:['Inicio','Tu obra, bajo control.'],planos:['Planos','Planos y documentos'],mediciones:['Mediciones','Mediciones de obra'],materiales:['Materiales','Cálculo de materiales'],presupuestos:['Presupuestos','Presupuestos de obra']};
-const messages={inicio:'Planos, mediciones y materiales organizados en un solo lugar.',planos:'Aquí puedes organizar los archivos PDF e imágenes de tus proyectos.',mediciones:'Aquí construiremos las mediciones por partidas, unidades y dimensiones.',materiales:'Aquí calcularemos cantidades de materiales a partir de mediciones revisadas.',presupuestos:'Aquí prepararemos partidas, precios y resúmenes de presupuesto.'};
-let projects=[];
-try{projects=JSON.parse(localStorage.getItem('lqdd-projects')||'[]')}catch{projects=[]}
-if(!Array.isArray(projects))projects=[];
+/* LQDD OBRA AI — gestión local de proyectos, planos, mediciones, materiales e informes */
+(() => {
+'use strict';
+const $ = (selector, root=document) => root.querySelector(selector);
+const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
+const workspace = $('#projectWorkspace');
+const content = $('.content');
+const sidebar = $('#sidebar');
+const crumb = $('#crumb');
+const pageTitle = $('#pageTitle');
+const installButton = $('#installButton');
+const dashboardParts = $$('.welcome-row,.stats-grid,.section-heading,.tools-grid,.assistant-panel,footer');
+const MODULES = {
+  inicio: ['Inicio','Tu obra, bajo control.'],
+  planos: ['Planos','Planos y documentos de obra'],
+  mediciones: ['Mediciones','Mediciones de obra'],
+  materiales: ['Materiales','Cálculo de materiales'],
+  presupuestos: ['Presupuestos','Presupuestos de obra'],
+  informes: ['Informes','Resumen y documentación de obra'],
+  asistente: ['Asistente','Asistente técnico de obra']
+};
+const STORAGE_PROJECTS='lqdd-projects';
+const STORAGE_DATA='lqdd-project-data-v1';
+let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null;
+let projectData={};
+try { const parsed=JSON.parse(localStorage.getItem(STORAGE_PROJECTS)||'[]'); projects=Array.isArray(parsed)?parsed:[]; } catch {}
+try { const parsed=JSON.parse(localStorage.getItem(STORAGE_DATA)||'{}'); projectData=parsed&&typeof parsed==='object'?parsed:{}; } catch {}
 projects=projects.map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)}));
-function saveProjects(){localStorage.setItem('lqdd-projects',JSON.stringify(projects))}
-function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
-function showDashboard(){workspace.hidden=true;dashboardParts.forEach(el=>el.hidden=false);document.getElementById('savedProjects')?.removeAttribute('hidden');content.classList.remove('project-detail-mode')}
-function showView(view){if(!titles[view])return;showDashboard();document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));crumb.textContent=titles[view][0];pageTitle.textContent=titles[view][1];document.querySelector('.subheading').textContent=messages[view];sidebar.classList.remove('open')}
-navItems.forEach(item=>item.addEventListener('click',()=>showView(item.dataset.view)));
-document.getElementById('menuButton').addEventListener('click',()=>sidebar.classList.toggle('open'));
-const dialog=document.getElementById('projectDialog');
-const form=document.getElementById('projectForm');
-document.getElementById('newProject').addEventListener('click',()=>dialog.showModal());
-document.getElementById('cancelProject').addEventListener('click',()=>dialog.close());
+function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));return true}catch{return false}}
+function persistData(){try{localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
+function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
+function project(){return projects.find(p=>p.id===selectedProjectId)||null}
+function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function num(value){const n=Number(String(value??'').replace(',','.'));return Number.isFinite(n)?n:0}
+function fmt(value,digits=2){return num(value).toLocaleString('es-ES',{minimumFractionDigits:0,maximumFractionDigits:digits})}
+function uid(){return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
+function showDashboard(){
+  workspace.hidden=true;dashboardParts.forEach(el=>el.hidden=false);
+  $('#savedProjects')?.removeAttribute('hidden');content.classList.remove('project-detail-mode');
+}
+function setHeader(view){
+  const item=MODULES[view]||MODULES.inicio;crumb.textContent=item[0];pageTitle.textContent=item[1];
+  $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  sidebar.classList.remove('open');
+}
+function showView(view){
+  if(!MODULES[view])return;
+  currentView=view;
+  if(view==='inicio'){showDashboard();setHeader(view);renderProjects();return}
+  dashboardParts.forEach(el=>el.hidden=true);
+  $('#savedProjects')?.setAttribute('hidden','');
+  workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);
+  renderModule();
+}
+$$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+$('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
+$('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
+const dialog=$('#projectDialog'), projectForm=$('#projectForm');
+$('#newProject')?.addEventListener('click',()=>dialog.showModal());
+$('#cancelProject')?.addEventListener('click',()=>dialog.close());
+function createProject(name,location){
+  const p={id:uid(),name:name.trim(),location:location.trim(),createdAt:new Date().toISOString()};
+  projects.unshift(p);
+  if(!persistProjects()){projects.shift();alert('No se pudo guardar el proyecto. Revisa el espacio disponible.');return}
+  selectedProjectId=p.id;renderProjects();return p;
+}
+projectForm?.addEventListener('submit',event=>{
+  event.preventDefault();const name=$('#projectName').value.trim(),location=$('#projectLocation').value.trim();
+  if(!name){alert('Escribe el nombre del proyecto.');return}
+  const p=createProject(name,location);if(!p)return;
+  projectForm.reset();dialog.close();showView('planos');
+});
 function renderProjects(){
- document.getElementById('projectCount').textContent=projects.length;
- let section=document.getElementById('savedProjects');
- if(!section){section=document.createElement('section');section.id='savedProjects';section.className='saved-projects';const heading=document.createElement('div');heading.className='section-heading';heading.innerHTML='<div><p class="eyebrow">TUS OBRAS</p><h2>Proyectos recientes</h2></div>';section.append(heading);document.querySelector('.stats-grid').after(section)}
- const old=section.querySelector('.project-grid');if(old)old.remove();
- const grid=document.createElement('div');grid.className='project-grid';
- if(!projects.length){const empty=document.createElement('p');empty.className='empty-projects';empty.textContent='Todavía no tienes proyectos. Pulsa «Nuevo proyecto» para crear tu primera obra.';grid.append(empty)}
- projects.forEach(project=>{const card=document.createElement('button');card.type='button';card.className='project-card';card.dataset.openProject=project.id;card.innerHTML='<span class="project-card-icon">▦</span><span class="project-card-copy"><strong>'+escapeHtml(project.name)+'</strong><small>'+escapeHtml(project.location||'Ubicación no indicada')+'</small><small>Creado: '+new Date(project.createdAt||Date.now()).toLocaleDateString('es-ES')+'</small></span><span class="project-arrow">Abrir proyecto →</span>';grid.append(card)});
- section.append(grid);
+  $('#projectCount').textContent=projects.length;
+  const stats=$$('.stat-card');
+  if(stats[1])stats[1].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.measurements?.length||0),0),0);
+  if(stats[1])stats[1].querySelector('em').textContent='Registros de medición';
+  if(stats[2])stats[2].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.materials?.length||0),0),0);
+  if(stats[2])stats[2].querySelector('em').textContent='Cálculos guardados';
+  if(stats[3])stats[3].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.budget?.length||0),0),0);
+  if(stats[3])stats[3].querySelector('em').textContent='Partidas de presupuesto';
+  let section=$('#savedProjects');
+  if(!section){section=document.createElement('section');section.id='savedProjects';section.className='saved-projects';$('.stats-grid').after(section)}
+  section.innerHTML='<div class="section-heading"><div><p class="eyebrow">TUS OBRAS</p><h2>Proyectos recientes</h2></div><span class="beta-tag">'+projects.length+' PROYECTOS</span></div>';
+  if(!projects.length){section.insertAdjacentHTML('beforeend','<p class="empty-projects">Todavía no tienes proyectos. Pulsa «Nuevo proyecto» para crear tu primera obra.</p>');return}
+  const grid=document.createElement('div');grid.className='project-grid';
+  projects.forEach(p=>{
+    const card=document.createElement('article');card.className='project-card';
+    const title=document.createElement('strong');title.textContent=p.name;
+    const loc=document.createElement('small');loc.textContent=p.location||'Ubicación no indicada';
+    const date=document.createElement('small');date.textContent='Creado: '+new Date(p.createdAt||Date.now()).toLocaleDateString('es-ES');
+    const copy=document.createElement('div');copy.className='project-card-copy';copy.append(title,loc,date);
+    const icon=document.createElement('span');icon.className='project-card-icon';icon.textContent='▦';
+    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>{selectedProjectId=p.id;showView('planos')});
+    card.append(icon,copy,open);grid.append(card);
+  });
+  section.append(grid);
 }
-function openProject(id){
- const project=projects.find(p=>p.id===id);if(!project)return;
- dashboardParts.forEach(el=>el.hidden=true);
- document.getElementById('savedProjects')?.setAttribute('hidden','');
- workspace.hidden=false;content.classList.add('project-detail-mode');
- crumb.textContent='Proyectos';pageTitle.textContent=project.name;
- workspace.innerHTML='<button type="button" class="back-project" id="backProjects">← Volver a proyectos</button><div class="project-detail-heading"><div><p class="eyebrow">ESPACIO DE TRABAJO</p><h2>'+escapeHtml(project.name)+'</h2><p>'+escapeHtml(project.location||'Ubicación no indicada')+'</p></div><span class="beta-tag">PROYECTO LOCAL</span></div><section class="upload-panel"><div class="upload-icon">⇧</div><h3>Planos y documentos</h3><p>Sube planos en PDF, PNG o JPG para guardarlos dentro de este proyecto.</p><label class="upload-button" for="projectFiles">＋ Seleccionar archivos</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><small class="upload-help">Los archivos se guardan en este dispositivo. Tamaño máximo: 20 MB por archivo.</small></section><section class="file-section"><h3>Archivos del proyecto</h3><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando archivos…</p></div></section>';
- document.getElementById('backProjects').addEventListener('click',()=>{showDashboard();document.getElementById('savedProjects')?.removeAttribute('hidden');crumb.textContent='Inicio';pageTitle.textContent='Tu obra, bajo control.';renderProjects()});
- document.getElementById('projectFiles').addEventListener('change',async event=>{const files=[...event.target.files];for(const file of files){if(file.size>20*1024*1024){alert(file.name+' supera el límite de 20 MB.');continue}if(!/^(application\/pdf|image\/(png|jpeg))$/.test(file.type)){alert('Formato no admitido: '+file.name);continue}try{await saveProjectFile(id,file)}catch(error){alert('No se pudo guardar '+file.name+'. Comprueba el espacio disponible del dispositivo.')}}event.target.value='';renderProjectFiles(id)});
- renderProjectFiles(id);
+function projectSelect(){
+  if(!projects.length)return '<div class="no-project"><h3>Primero crea tu proyecto</h3><p>Los planos, mediciones, materiales y presupuestos quedarán organizados dentro de cada obra.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>';
+  return '<div class="project-context"><label for="activeProject">Proyecto activo</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><button class="small-button" data-action="project-home">Resumen del proyecto</button></div>';
 }
-document.addEventListener('click',event=>{const card=event.target.closest('[data-open-project]');if(card)openProject(card.dataset.openProject)});
-form.addEventListener('submit',event=>{event.preventDefault();const name=document.getElementById('projectName').value.trim();const location=document.getElementById('projectLocation').value.trim();if(!name)return;const project={id:'project-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),name,location,createdAt:new Date().toISOString()};projects.unshift(project);try{saveProjects()}catch(error){alert('No se pudo guardar el proyecto en este dispositivo.');projects.shift();return}renderProjects();form.reset();dialog.close();openProject(project.id)});
-function openDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('lqdd-obra-ai-db',1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('files')){const store=db.createObjectStore('files',{keyPath:'id',autoIncrement:true});store.createIndex('projectId','projectId',{unique:false})}};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
-async function saveProjectFile(projectId,file){const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').add({projectId,name:file.name,type:file.type,size:file.size,addedAt:new Date().toISOString(),blob:file});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
-async function getProjectFiles(projectId){const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readonly');const request=tx.objectStore('files').index('projectId').getAll(projectId);request.onsuccess=()=>{db.close();resolve(request.result||[])};request.onerror=()=>{db.close();reject(request.error)}})}
-async function deleteProjectFile(fileId,projectId){const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(Number(fileId));tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}}).then(()=>renderProjectFiles(projectId))}
-async function renderProjectFiles(projectId){const list=document.getElementById('projectFileList');if(!list)return;try{const files=await getProjectFiles(projectId);list.innerHTML='';if(!files.length){list.innerHTML='<p class="empty-projects">Todavía no has subido ningún plano o documento.</p>';return}files.forEach(file=>{const row=document.createElement('div');row.className='file-row';const info=document.createElement('div');info.className='file-info';const icon=document.createElement('span');icon.className='file-type-icon';icon.textContent=file.type==='application/pdf'?'PDF':'IMG';const name=document.createElement('strong');name.textContent=file.name;const meta=document.createElement('small');meta.textContent=(file.size/1024/1024).toFixed(2)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES');info.append(icon,name,meta);const actions=document.createElement('div');actions.className='file-actions';const open=document.createElement('button');open.type='button';open.className='file-open';open.textContent='Ver';open.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob);window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000)});const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',()=>{if(confirm('¿Eliminar '+file.name+' de este proyecto?'))deleteProjectFile(file.id,projectId)});actions.append(open,remove);row.append(info,actions);list.append(row)})}catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador.</p>'}}
-renderProjects();
-let installPrompt=null;const installButton=document.getElementById('installButton');
+function moduleTabs(){
+ return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuestos'],['informes','Informes'],['asistente','Asistente']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
+}
+function renderModule(){
+  let html='<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+projectSelect();
+  if(projects.length){
+    if(!selectedProjectId||!projects.some(p=>p.id===selectedProjectId))selectedProjectId=projects[0].id;
+    const p=project();html+='<div class="active-project-title"><div><small>TRABAJANDO EN</small><strong>'+esc(p.name)+'</strong><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div>'+moduleTabs();
+    if(currentView==='planos')html+=renderPlans();
+    if(currentView==='mediciones')html+=renderMeasurements();
+    if(currentView==='materiales')html+=renderMaterials();
+    if(currentView==='presupuestos')html+=renderBudget();
+    if(currentView==='informes')html+=renderReports();
+    if(currentView==='asistente')html+=renderAssistant();
+  }
+  workspace.innerHTML=html;
+  if(projects.length){
+    $('#activeProject',workspace)?.addEventListener('change',e=>{selectedProjectId=e.target.value;renderModule()});
+  }
+}
+function renderPlans(){
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Sube y conserva los documentos de esta obra.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los documentos se guardan en este dispositivo y en este navegador.</p><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div></section>';
+}
+function renderMeasurements(){
+ const d=dataFor();const editing=d.measurements.find(m=>m.id===editingMeasurementId);
+ const rows=d.measurements.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+fmt(m.length)+' × '+fmt(m.width)+' × '+fmt(m.height)+'</td><td><strong>'+fmt(m.result)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Introduce las dimensiones reales del plano o de la obra. El resultado se calcula con la fórmula indicada.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Descripción<input name="name" required maxlength="100" placeholder="Ej. Tabique salón"></label><label>Unidad<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><p class="formula-note">m² = longitud × anchura × repeticiones · m³ = longitud × anchura × altura × repeticiones · ml = longitud × repeticiones · ud = repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'Añadir medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones. Añade la primera con las dimensiones conocidas.</p>')+'</section>';
+}
+function measurementResult(unit,l,w,h,q){
+ if(unit==='m²')return l*w*q;
+ if(unit==='m³')return l*w*h*q;
+ if(unit==='ml')return l*q;
+ return q;
+}
+function renderMaterials(){
+ const d=dataFor();
+ const opts=d.measurements.map(m=>'<option value="'+m.id+'">'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('');
+ const rows=d.materials.map(m=>{const base=d.measurements.find(x=>x.id===m.measurementId);const total=m.calculated;return '<tr><td>'+esc(m.name)+'</td><td>'+esc(base?.name||'Medición eliminada')+'</td><td>'+fmt(m.consumption)+' '+esc(m.materialUnit)+' / '+esc(base?.unit||'—')+'</td><td>'+fmt(m.waste)+' %</td><td><strong>'+fmt(total)+' '+esc(m.materialUnit)+'</strong></td><td>'+fmt(m.unitPrice)+' €</td><td>'+fmt(total*m.unitPrice)+' €</td><td><button class="table-action danger-text" data-action="delete-material" data-id="'+m.id+'">Borrar</button></td></tr>'}).join('');
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de materiales</h3><p>Define el consumo por unidad de medición. No aplicamos rendimientos supuestos sin que los confirmes.</p></div></div>'+(d.measurements.length?'<form id="materialForm" class="data-form"><label>Material<input name="name" required maxlength="80" placeholder="Ej. Mortero, ladrillo, pintura"></label><label>Vincular a medición<select name="measurementId" required>'+opts+'</select></label><div class="form-grid"><label>Consumo por unidad<input name="consumption" type="number" min="0" step="0.0001" required placeholder="Ej. 0,025"></label><label>Unidad del material<input name="materialUnit" required maxlength="20" placeholder="sacos, kg, m³, litros..."></label><label>Merma (%)<input name="waste" type="number" min="0" max="100" step="0.1" value="0" required></label><label>Precio por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="0"></label></div><p class="formula-note">Cantidad = medición vinculada × consumo por unidad × (1 + merma / 100). Comprueba siempre la ficha técnica del fabricante.</p><button class="primary-button" type="submit">Calcular y guardar material</button></form>':'<p class="empty-projects">Primero añade mediciones. Después podrás vincular cada material a una cantidad medida.</p>')+'</section><section class="module-panel"><div class="panel-heading"><div><h3>Materiales calculados</h3><p>Los resultados usan únicamente tus consumos y mermas introducidos.</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Material</th><th>Medición</th><th>Consumo</th><th>Merma</th><th>Cantidad</th><th>€/ud</th><th>Coste</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has calculado materiales.</p>')+'</section>';
+}
+function renderBudget(){
+ const d=dataFor();const rows=d.budget.map(b=>'<tr><td>'+esc(b.name)+'</td><td>'+esc(b.unit)+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice)+' €</td><td><strong>'+fmt(b.quantity*b.unitPrice)+' €</strong></td><td><button class="table-action danger-text" data-action="delete-budget" data-id="'+b.id+'">Borrar</button></td></tr>').join('');
+ const total=d.budget.reduce((s,b)=>s+b.quantity*b.unitPrice,0);
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva partida de presupuesto</h3><p>Introduce precios reales o incorpora una medición existente.</p></div><span class="beta-tag">SIN PRECIOS AUTOMÁTICOS</span></div><form id="budgetForm" class="data-form"><label>Descripción de la partida<input name="name" required maxlength="120" placeholder="Ej. Ejecución de tabique cerámico"></label><div class="form-grid"><label>Unidad<input name="unit" required maxlength="15" placeholder="m², m³, ml, ud"></label><label>Medición / cantidad<input name="quantity" type="number" min="0" step="0.001" required placeholder="0"></label><label>Precio unitario (€)<input name="unitPrice" type="number" min="0" step="0.01" required placeholder="0,00"></label></div><button class="primary-button" type="submit">Añadir partida</button></form><div class="panel-heading secondary-heading"><div><h3>Importar desde mediciones</h3><p>Incorpora una medición y después asigna su precio unitario.</p></div></div>'+(d.measurements.length?'<div class="import-list">'+d.measurements.map(m=>'<div class="import-row"><span>'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</span><button class="small-button" data-action="import-measurement" data-id="'+m.id+'">Añadir al presupuesto</button></div>').join('')+'</div>':'<p class="empty-projects">No hay mediciones para importar.</p>')+'</section><section class="module-panel"><div class="panel-heading"><div><h3>Resumen económico</h3><p>'+d.budget.length+' partidas</p></div><strong class="budget-total">'+fmt(total)+' €</strong></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Añade partidas para calcular el presupuesto.</p>')+'<p class="formula-note">Importe = cantidad × precio unitario. No se aplica IVA, gastos generales ni beneficio industrial automáticamente.</p></section>';
+}
+function renderReports(){
+ const d=dataFor(),p=project(),total=d.budget.reduce((s,b)=>s+b.quantity*b.unitPrice,0);
+ return '<section class="module-panel report-sheet" id="printReport"><div class="panel-heading"><div><p class="eyebrow">LQDD OBRA AI</p><h3>Informe del proyecto</h3><p>'+esc(p.name)+' · '+esc(p.location||'Ubicación no indicada')+'</p></div><span class="beta-tag">RESUMEN ACTUAL</span></div><div class="report-kpis"><div><small>Mediciones</small><strong>'+d.measurements.length+'</strong></div><div><small>Materiales</small><strong>'+d.materials.length+'</strong></div><div><small>Partidas</small><strong>'+d.budget.length+'</strong></div><div><small>Presupuesto</small><strong>'+fmt(total)+' €</strong></div></div><h4>Mediciones</h4>'+(d.measurements.length?'<ul>'+d.measurements.map(m=>'<li>'+esc(m.name)+': '+fmt(m.result)+' '+esc(m.unit)+'</li>').join('')+'</ul>':'<p>Sin mediciones registradas.</p>')+'<h4>Materiales</h4>'+(d.materials.length?'<ul>'+d.materials.map(m=>'<li>'+esc(m.name)+': '+fmt(m.calculated)+' '+esc(m.materialUnit)+'</li>').join('')+'</ul>':'<p>Sin cálculos de materiales.</p>')+'<h4>Presupuesto</h4>'+(d.budget.length?'<ul>'+d.budget.map(b=>'<li>'+esc(b.name)+': '+fmt(b.quantity*b.unitPrice)+' €</li>').join('')+'</ul>':'<p>Sin partidas de presupuesto.</p>')+'<p class="formula-note">Este informe refleja los datos introducidos por el usuario. Revisa las mediciones, rendimientos y precios antes de utilizarlo como documento contractual o de ejecución.</p><div class="form-actions no-print"><button class="primary-button" data-action="print-report">Imprimir / Guardar PDF</button><button class="small-button" data-action="export-project">Exportar datos CSV</button></div></section>';
+}
+function renderAssistant(){
+ const d=dataFor();
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Asistente técnico de obra</h3><p>Comprobaciones locales sobre los datos que has guardado.</p></div><span class="beta-tag">MODO LOCAL</span></div><div class="assistant-explainer"><strong>Importante:</strong> la conexión a un modelo de inteligencia artificial externo todavía no está configurada. Esta versión no interpreta automáticamente planos ni inventa cotas. Sí puede revisar que tus registros estén completos.</div><button class="primary-button" data-action="run-checks">Revisar proyecto</button><div id="assistantResults" class="assistant-results">'+assistantChecks(d)+'</div></section>';
+}
+function assistantChecks(d){
+ const issues=[];
+ if(!d.measurements.length)issues.push('No hay mediciones registradas.');
+ d.measurements.forEach(m=>{if(m.result<=0)issues.push('La medición «'+m.name+'» da cero o un valor no válido. Comprueba sus dimensiones.');if(m.unit==='m³'&&(!m.height||m.height<=0))issues.push('La medición «'+m.name+'» necesita altura o espesor para calcular volumen.')});
+ d.materials.forEach(m=>{if(!d.measurements.some(x=>x.id===m.measurementId))issues.push('El material «'+m.name+'» está vinculado a una medición eliminada.')});
+ if(!issues.length)return '<p class="check-ok">No se han detectado incoherencias básicas en los datos guardados. Esto no sustituye una revisión técnica.</p>';
+ return '<ul class="check-list">'+issues.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+}
+async function openDb(){
+ return new Promise((resolve,reject)=>{
+  if(!('indexedDB'in window)){reject(new Error('IndexedDB no disponible'));return}
+  const request=indexedDB.open('lqdd-obra-ai-db',2);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('files')){const store=db.createObjectStore('files',{keyPath:'id',autoIncrement:true});store.createIndex('projectId','projectId',{unique:false})}};
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+ });
+}
+async function saveFile(projectId,file){
+ const db=await openDb();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('files','readwrite');tx.objectStore('files').add({projectId,name:file.name,type:file.type,size:file.size,addedAt:new Date().toISOString(),blob:file});
+  tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
+ });
+}
+async function getFiles(projectId){
+ const db=await openDb();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('files','readonly'),request=tx.objectStore('files').index('projectId').getAll(projectId);
+  request.onsuccess=()=>{db.close();resolve(request.result||[])};request.onerror=()=>{db.close();reject(request.error)};
+ });
+}
+async function deleteFile(id){
+ const db=await openDb();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(Number(id));
+  tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
+ });
+}
+async function renderFiles(){
+ const list=$('#projectFileList');if(!list||!selectedProjectId)return;
+ try{
+  const files=await getFiles(selectedProjectId);list.innerHTML='';
+  if(!files.length){list.innerHTML='<p class="empty-projects">Todavía no has subido ningún plano o documento.</p>';return}
+  files.forEach(file=>{
+   const row=document.createElement('div');row.className='file-row';
+   const info=document.createElement('div');info.className='file-info';
+   const icon=document.createElement('span');icon.className='file-type-icon';icon.textContent=file.type==='application/pdf'?'PDF':'IMG';
+   const name=document.createElement('strong');name.textContent=file.name;
+   const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES');
+   info.append(icon,name,meta);
+   const actions=document.createElement('div');actions.className='file-actions';
+   const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Ver';view.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob);const opened=window.open(url,'_blank');if(!opened){const a=document.createElement('a');a.href=url;a.download=file.name;a.click()}setTimeout(()=>URL.revokeObjectURL(url),120000)});
+   const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
+   const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){await deleteFile(file.id);renderFiles()}});
+   actions.append(view,download,remove);row.append(info,actions);list.append(row);
+  });
+ }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
+}
+workspace.addEventListener('change',async event=>{
+ if(event.target.id==='projectFiles'){
+  const files=[...event.target.files];for(const file of files){
+   if(file.size>20*1024*1024){alert(file.name+' supera el límite de 20 MB.');continue}
+   if(!['application/pdf','image/png','image/jpeg'].includes(file.type)){alert('Formato no admitido: '+file.name);continue}
+   try{await saveFile(selectedProjectId,file)}catch{alert('No se pudo guardar '+file.name+'. Comprueba el almacenamiento del dispositivo.')}
+  }event.target.value='';renderFiles();
+ }
+});
+workspace.addEventListener('submit',event=>{
+ const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();
+ const d=dataFor();if(!d)return;const fd=new FormData(form);
+ if(form.id==='measurementForm'){
+  const unit=String(fd.get('unit')),l=num(fd.get('length')),w=num(fd.get('width')),h=num(fd.get('height')),q=num(fd.get('quantity'));
+  if(q<=0||(['m²','m³','ml'].includes(unit)&&l<=0)||(['m²','m³'].includes(unit)&&w<=0)||(unit==='m³'&&h<=0)){alert('Introduce dimensiones mayores que cero para la unidad elegida.');return}
+  const m={id:fd.get('id')||uid(),name:String(fd.get('name')).trim(),unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),updatedAt:new Date().toISOString()};
+  const index=d.measurements.findIndex(x=>x.id===m.id);if(index>=0)d.measurements[index]=m;else d.measurements.push(m);
+  editingMeasurementId=null;if(persistData())renderModule();
+ }
+ if(form.id==='materialForm'){
+  const measurement=d.measurements.find(x=>x.id===fd.get('measurementId'));
+  if(!measurement){alert('Selecciona una medición válida.');return}
+  const consumption=num(fd.get('consumption')),waste=num(fd.get('waste')),unitPrice=num(fd.get('unitPrice'));
+  if(consumption<=0||waste<0||waste>100||unitPrice<0){alert('Revisa el consumo, la merma y el precio.');return}
+  const m={id:uid(),name:String(fd.get('name')).trim(),measurementId:measurement.id,consumption,materialUnit:String(fd.get('materialUnit')).trim(),waste,unitPrice,calculated:measurement.result*consumption*(1+waste/100)};
+  d.materials.push(m);if(persistData())renderModule();
+ }
+ if(form.id==='budgetForm'){
+  const quantity=num(fd.get('quantity')),unitPrice=num(fd.get('unitPrice'));if(quantity<0||unitPrice<0){alert('La cantidad y el precio no pueden ser negativos.');return}
+  d.budget.push({id:uid(),name:String(fd.get('name')).trim(),unit:String(fd.get('unit')).trim(),quantity,unitPrice});
+  if(persistData())renderModule();
+ }
+});
+function exportCsv(filename,rows){
+ const csv=rows.map(row=>row.map(value=>'"'+String(value??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+workspace.addEventListener('click',event=>{
+ const button=event.target.closest('[data-action]');if(!button)return;const action=button.dataset.action,d=dataFor();
+ if(action==='new-project'){dialog.showModal();return}
+ if(action==='project-home'){showView('inicio');return}
+ if(action==='delete-project'){
+  const p=project();if(!p||!confirm('¿Eliminar el proyecto «'+p.name+'» y sus datos locales? Esta acción no se puede deshacer.'))return;
+  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();selectedProjectId=projects[0]?.id||null;showView('inicio');return;
+ }
+ if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
+ if(action==='edit-measurement'){editingMeasurementId=button.dataset.id;renderModule();return}
+ if(action==='delete-measurement'){
+  if(!confirm('¿Borrar esta medición? Los materiales vinculados conservarán sus datos, pero aparecerán como medición eliminada.'))return;
+  d.measurements=d.measurements.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return;
+ }
+ if(action==='delete-material'){d.materials=d.materials.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return}
+ if(action==='delete-budget'){d.budget=d.budget.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return}
+ if(action==='import-measurement'){
+  const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;
+  if(d.budget.some(x=>x.measurementId===m.id)){alert('Esta medición ya está importada al presupuesto.');return}
+  d.budget.push({id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0});persistData();renderModule();return;
+ }
+ if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
+ if(action==='print-report'){window.print();return}
+ if(action==='export-project'){
+  exportCsv('LQDD-resumen-proyecto.csv',[['Tipo','Descripción','Unidad','Cantidad','Precio unitario','Importe'],...d.measurements.map(m=>['Medición',m.name,m.unit,m.result,'','']),...d.materials.map(m=>['Material',m.name,m.materialUnit,m.calculated,m.unitPrice,m.calculated*m.unitPrice]),...d.budget.map(b=>['Presupuesto',b.name,b.unit,b.quantity,b.unitPrice,b.quantity*b.unitPrice])]);return;
+ }
+ if(action==='run-checks'){$('#assistantResults').innerHTML=assistantChecks(d);return}
+});
+$('#installButton')?.addEventListener('click',async()=>{
+ if(!installPrompt){alert('En Chrome, abre el menú ⋮ y elige «Instalar aplicación» o «Añadir a pantalla de inicio».');return}
+ await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true;
+});
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installButton.hidden=false});
-installButton.addEventListener('click',async()=>{if(!installPrompt){alert('En Chrome, abre el menú ⋮ y elige «Instalar aplicación» o «Añadir a pantalla de inicio».');return}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(error=>console.info('Service worker no disponible',error)))}
-const editableTarget=target=>target instanceof Element&&Boolean(target.closest('input,textarea,select,[contenteditable="true"]'));
-document.addEventListener('contextmenu',event=>{if(!editableTarget(event.target))event.preventDefault()});
-document.addEventListener('copy',event=>{if(!editableTarget(document.activeElement)){const selection=window.getSelection?.();if(selection&&selection.toString())event.preventDefault()}});
-document.addEventListener('dragstart',event=>{if(!editableTarget(event.target))event.preventDefault()});
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+renderProjects();
+})();
