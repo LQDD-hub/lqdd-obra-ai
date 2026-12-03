@@ -23,3 +23,20 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 installButton.addEventListener('click',async()=>{if(!installPrompt){alert('En Chrome, abre el menú ⋮ y elige «Instalar aplicación» o «Añadir a pantalla de inicio».');return}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true});
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(error=>console.info('Service worker no disponible',error)))}
+
+
+// Evita el menú contextual y la copia de contenido estático de la interfaz.
+// Los campos editables mantienen su comportamiento normal.
+const editableTarget = (target) => target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+document.addEventListener('contextmenu', (event) => {
+  if (!editableTarget(event.target)) event.preventDefault();
+});
+document.addEventListener('copy', (event) => {
+  if (!editableTarget(document.activeElement)) {
+    const selection = window.getSelection?.();
+    if (selection && selection.toString()) event.preventDefault();
+  }
+});
+document.addEventListener('dragstart', (event) => {
+  if (!editableTarget(event.target)) event.preventDefault();
+});
