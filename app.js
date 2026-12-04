@@ -340,6 +340,20 @@ async function deleteFile(id){
  });
 }
 let planAnalysisBusy=false;
+function renderPlanAnalysis(name,analysis){
+ const {extracted='',pagesRead=0,usedOcr=false}=analysis;
+ const clean=extracted.trim(),dimensions=extractDimensionCandidates(clean),out=$('#planAnalysis');
+ if(!out)return;
+ out.innerHTML='<div class="panel-heading"><div><h3>Resultado de lectura: '+esc(name)+'</h3><p>'+pagesRead+' páginas revisadas · '+(usedOcr?'OCR local':'texto digital del PDF')+'</p></div><span class="beta-tag">LECTURA GRATUITA</span></div><div class="assistant-explainer"><strong>Importante:</strong> esto extrae texto y posibles cotas; todavía no reconoce con fiabilidad paredes, huecos ni escala gráfica. Las cifras no se convierten en mediciones automáticamente. Comprueba cada cota en el plano.</div><h4 class="analysis-subtitle">Posibles cotas encontradas ('+dimensions.length+')</h4>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="empty-projects">No se han identificado cotas con unidades claras. Puede que el plano sea una imagen de baja resolución o que las medidas no estén escritas como texto.</p>')+'<h4 class="analysis-subtitle">Texto extraído del plano</h4><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre><p class="field-help">El texto mostrado se limita a 14.000 caracteres. No se ha modificado ni guardado ninguna medición.</p><p class="field-help">Análisis guardado en este dispositivo. Puedes volver a consultarlo sin repetir el reconocimiento.</p>';
+ out.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function saveFileAnalysis(id,analysis){
+ const db=await openDb();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),request=store.get(Number(id));
+  request.onsuccess=()=>{if(request.result){request.result.analysis=analysis;store.put(request.result)}};
+  tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
+ });
+}
 function extractDimensionCandidates(text){
  const matches=[...text.matchAll(/\b\d{1,4}(?:[.,]\d{1,3})?\s*(?:mm|cm|m)\b|\b\d{1,4}(?:[.,]\d{1,3})?\s*[x×]\s*\d{1,4}(?:[.,]\d{1,3})?\s*(?:mm|cm|m)?/gi)].map(m=>m[0].replace(/\s+/g,' ').trim());
  return [...new Set(matches)].slice(0,100);
@@ -350,10 +364,11 @@ async function loadPdfJs(){
  return mod;
 }
 async function loadOcr(){return await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js')}
-async function analyzePlanFile(id,name,blob){
- const out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
+async function analyzePlanFile(file){
+ const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
+ if(file.analysis){renderPlanAnalysis(name,file.analysis);return}
  if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
- planAnalysisBusy=true;out.innerHTML='<div class="assistant-explainer">Analizando «'+esc(name)+'» en este dispositivo. Puede tardar un poco según el tamaño del plano.</div>';
+ planAnalysisBusy=true;out.innerHTML='<div class="assistant-explainer">Analizando «'+esc(name)+'» por primera vez. El reconocimiento puede tardar; guardaremos el resultado para que no tengas que repetirlo.</div>';
  try{
   let extracted='',pagesRead=0,usedOcr=false;
   if(blob.type==='application/pdf'||/\.pdf$/i.test(name)){
@@ -379,9 +394,10 @@ async function analyzePlanFile(id,name,blob){
    usedOcr=true;const ocr=await loadOcr();const worker=await ocr.createWorker('spa');
    try{const result=await worker.recognize(blob);extracted=result.data.text;pagesRead=1}finally{await worker.terminate()}
   }
-  const clean=extracted.trim(),dimensions=extractDimensionCandidates(clean);
-  out.innerHTML='<div class="panel-heading"><div><h3>Resultado de lectura: '+esc(name)+'</h3><p>'+pagesRead+' páginas revisadas · '+(usedOcr?'OCR local':'texto digital del PDF')+'</p></div><span class="beta-tag">LECTURA GRATUITA</span></div><div class="assistant-explainer"><strong>Importante:</strong> esto extrae texto y posibles cotas; todavía no reconoce con fiabilidad paredes, huecos ni escala gráfica. Las cifras no se convierten en mediciones automáticamente. Comprueba cada cota en el plano.</div><h4 class="analysis-subtitle">Posibles cotas encontradas ('+dimensions.length+')</h4>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="empty-projects">No se han identificado cotas con unidades claras. Puede que el plano sea una imagen de baja resolución o que las medidas no estén escritas como texto.</p>')+'<h4 class="analysis-subtitle">Texto extraído del plano</h4><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre><p class="field-help">El texto mostrado se limita a 14.000 caracteres. No se ha modificado ni guardado ninguna medición.</p>';
-  out.scrollIntoView({behavior:'smooth',block:'start'});
+  const analysis={extracted:extracted.trim(),pagesRead,usedOcr,analyzedAt:new Date().toISOString()};
+  await saveFileAnalysis(id,analysis);
+  file.analysis=analysis;
+  renderPlanAnalysis(name,analysis);
  }catch(error){out.innerHTML='<div class="check-list">No se pudo leer este archivo. Comprueba que el PDF no esté protegido y que tengas conexión para cargar las bibliotecas gratuitas de lectura. Detalle: '+esc(error.message||String(error))+'</div>'}
  finally{planAnalysisBusy=false}
 }
@@ -398,7 +414,7 @@ async function renderFiles(){
    const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
-    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent='Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file.id,file.name,file.blob));
+    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent='Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
    const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Ver';view.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob);const opened=window.open(url,'_blank');if(!opened){const a=document.createElement('a');a.href=url;a.download=file.name;a.click()}setTimeout(()=>URL.revokeObjectURL(url),120000)});
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){await deleteFile(file.id);renderFiles()}});
