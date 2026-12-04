@@ -282,18 +282,26 @@ function renderMeasurements(){
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique del salón, largo 4 metros y alto 2,50 metros"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Rellenar medidas</button></div><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 function parseMeasurementSpeech(value){
- const raw=String(value||'').toLowerCase().replace(/,/g,'.');
+ let raw=String(value||'').toLowerCase().replace(/,/g,'.').replace(/(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)?\\s+y\\s+medio\\b/g,'$1.5').replace(/(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)?\\s+y\\s+media\\b/g,'$1.5');
  const words={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,quince:15,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100};
- const text=raw.replace(/\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento)\b/g,w=>String(words[w]));
+ raw=raw.replace(/\\b(un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento)\\b/g,w=>String(words[w]));
+ const text=raw;
  const get=labels=>{const m=text.match(new RegExp('(?:'+labels+')[\\s:=]*(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)?','i'));return m?Number(m[1]):0};
  let length=get('largo|longitud'),width=get('ancho|anchura'),height=get('alto|altura|espesor'),quantity=get('repeticiones|veces|unidades');
- const nums=[...text.matchAll(/(\d+(?:\.\d+)?)\s*(?:metros?|m)\b/g)].map(m=>Number(m[1]));
- if(!length&&nums.length)length=nums[0];if(!width&&nums.length>1)width=nums[1];if(!height&&nums.length>2)height=nums[2];
- const unit=/m3|m³|c[uú]bicos?|volumen/.test(text)?'m³':/lineales?|metros? lineales?|ml\b/.test(text)?'ml':/unidades?|uds?|piezas?/.test(text)?'ud':'m²';
+ const reverse=(labels)=>{const m=text.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labels+')\\b','i'));return m?Number(m[1]):0};
+ if(!length)length=reverse('largo|longitud');
+ if(!width)width=reverse('ancho|anchura');
+ if(!height)height=reverse('alto|altura|espesor');
+ const nums=[...text.matchAll(/(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)\\b/g)].map(m=>Number(m[1]));
+ if(!length&&nums.length)length=nums[0];
+ if(!width&&nums.length>1)width=nums[1];
+ if(!height&&nums.length>2)height=nums[2];
+ const unit=/m3|m³|c[uú]bicos?|volumen/.test(text)?'m³':/lineales?|metros? lineales?|ml\\b/.test(text)?'ml':/unidades?|uds?|piezas?/.test(text)?'ud':'m²';
  if(unit==='m²'&&height&&!width)width=height;
- let name=text.replace(/(?:largo|longitud|ancho|anchura|alto|altura|espesor|repeticiones|veces|unidades?)\s*(?:de|:)?\s*\d+(?:\.\d+)?\s*(?:metros?|m)?/g,' ').replace(/\d+(?:\.\d+)?\s*(?:metros?|m)\b/g,' ').replace(/\b(metros?|metro|largo|ancho|alto|de|y|por|con|la|el)\b/g,' ').replace(/\s+/g,' ').trim();
- name=name.replace(/^(medir|mide|calcula|superficie|volumen)\s+/,'').trim();
- return {name,length,width,height,quantity:quantity||1,unit};
+ if(!quantity)quantity=1;
+ let name=text.replace(/(?:largo|longitud|ancho|anchura|alto|altura|espesor|repeticiones|veces|unidades?)\\s*(?:de|:)?\\s*\\d+(?:\\.\\d+)?\\s*(?:metros?|m)?/g,' ').replace(/\\d+(?:\\.\\d+)?\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:largo|longitud|ancho|anchura|alto|altura|espesor)\\b/g,' ').replace(/\\d+(?:\\.\\d+)?\\s*(?:metros?|m)\\b/g,' ').replace(/\\b(metros?|metro|largo|ancho|alto|de|y|por|con|la|el|medio|media)\\b/g,' ').replace(/\\s+/g,' ').trim();
+ name=name.replace(/^(medir|mide|calcula|superficie|volumen)\\s+/,'').trim();
+ return {name,length,width,height,quantity,unit};
 }
 function applyMeasurementSpeech(){
  const form=document.getElementById('measurementForm');if(!form)return;const p=parseMeasurementSpeech(form.elements.namedItem('voiceText').value);
