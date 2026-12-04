@@ -184,3 +184,5 @@ img, svg{
 .data-form textarea[name="voiceText"]::placeholder{color:#8fa1b7}
 .live-total{margin:12px 0;padding:13px 15px;border:1px solid #80652e;background:#2c281e;border-radius:9px;color:#ffe0a0;font:800 15px Manrope}
 @media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions button{padding:10px 8px;font-size:12px}}
+
+.dimension-chips button.dimension-chip{border:1px solid rgba(255,190,75,.45);background:rgba(255,170,55,.12);color:inherit;border-radius:999px;padding:.45rem .7rem;font:inherit;cursor:pointer}.dimension-chips button.dimension-chip:active{transform:scale(.98)}#planReviewForm{margin-top:1rem}
