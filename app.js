@@ -364,7 +364,20 @@ async function loadPdfJs(){
  mod.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs';
  return mod;
 }
-async function loadOcr(){return await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js')}
+async function loadOcr(){
+ if(window.Tesseract?.createWorker)return window.Tesseract;
+ if(window.__lqddOcrLoading)return window.__lqddOcrLoading;
+ window.__lqddOcrLoading=new Promise((resolve,reject)=>{
+  const existing=document.querySelector('script[data-lqdd-ocr="true"]');
+  const script=existing||document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  script.async=true;script.dataset.lqddOcr='true';
+  script.onload=()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(new Error('La biblioteca OCR se cargó, pero no expuso createWorker.'));
+  script.onerror=()=>reject(new Error('No se pudo descargar el motor OCR. Comprueba la conexión e inténtalo de nuevo.'));
+  if(!existing)document.head.appendChild(script);
+ });
+ try{return await window.__lqddOcrLoading}finally{window.__lqddOcrLoading=null}
+}
 async function analyzePlanFile(file){
  const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
  if(file.analysis){renderPlanAnalysis(name,file.analysis);return}
