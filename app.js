@@ -365,17 +365,14 @@ async function loadPdfJs(){
  return mod;
 }
 async function loadOcr(){
- if(window.Tesseract?.createWorker)return window.Tesseract;
  if(window.__lqddOcrLoading)return window.__lqddOcrLoading;
- window.__lqddOcrLoading=new Promise((resolve,reject)=>{
-  const existing=document.querySelector('script[data-lqdd-ocr="true"]');
-  const script=existing||document.createElement('script');
-  script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-  script.async=true;script.dataset.lqddOcr='true';
-  script.onload=()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(new Error('La biblioteca OCR se cargó, pero no expuso createWorker.'));
-  script.onerror=()=>reject(new Error('No se pudo descargar el motor OCR. Comprueba la conexión e inténtalo de nuevo.'));
-  if(!existing)document.head.appendChild(script);
- });
+ window.__lqddOcrLoading=(async()=>{
+  const mod=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js');
+  const candidates=[mod,mod.default,mod.Tesseract,mod.default?.Tesseract];
+  const api=candidates.find(candidate=>typeof candidate?.createWorker==='function');
+  if(!api)throw new Error('La biblioteca OCR se descargó, pero no se encontró createWorker. Exportaciones: '+Object.keys(mod).join(', '));
+  return api;
+ })();
  try{return await window.__lqddOcrLoading}finally{window.__lqddOcrLoading=null}
 }
 async function analyzePlanFile(file){
