@@ -200,3 +200,5 @@ img, svg{
 .project-workspace{scroll-margin-top:90px}
 @media(max-width:850px){.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-hero{grid-template-columns:1fr;padding:25px}.home-hero-art{display:none}}
 @media(max-width:520px){.home-hero{padding:22px 19px;border-radius:17px}.home-hero h1{font-size:32px}.home-actions>*{flex:1}.tools-grid{grid-template-columns:1fr;gap:10px}.tool-card{min-height:150px;padding:17px}.workflow-note{align-items:flex-start;flex-direction:column}.home-workflow .section-heading h2{font-size:23px}.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.material-quick-calc{margin:14px 0 20px;padding:16px;border:1px solid #80652e;background:linear-gradient(145deg,#282719,#142338);border-radius:12px}.material-quick-calc h4{margin:0 0 7px;color:#f3c45f;font:800 16px Manrope}.material-quick-calc p{margin:0 0 13px;color:#c3ceda;font-size:12px;line-height:1.55}.material-quick-calc .secondary-button{margin-top:12px}.material-quick-calc .live-total{margin-bottom:0}
