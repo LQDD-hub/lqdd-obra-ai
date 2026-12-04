@@ -312,10 +312,11 @@ function measurementResult(unit,l,w,h,q){
  return q;
 }
 function renderMaterials(){
- const d=dataFor();
- const rows=d.materials.map(m=>{const qty=Number(m.quantity??m.calculated??0),unit=m.materialUnit||'ud',price=Number(m.unitPrice||0),waste=Number(m.waste||0);return '<tr><td>'+esc(m.name)+'</td><td>'+fmt(qty)+' '+esc(unit)+'</td><td>'+fmt(waste)+' %</td><td>'+fmt(price)+' €</td><td><strong>'+fmt(qty*price)+' €</strong></td><td><button class="table-action danger-text" data-action="delete-material" data-id="'+m.id+'">Borrar</button></td></tr>'}).join('');
- const total=d.materials.reduce((sum,m)=>sum+Number(m.quantity??m.calculated??0)*Number(m.unitPrice||0),0);
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Alta libre de materiales</h3><p>Añade cualquier material sin crear antes una medición. El coste se calcula directamente.</p></div><strong class="budget-total">'+fmt(total)+' €</strong></div><form id="materialForm" class="data-form"><label>Dictado o descripción rápida<textarea name="voiceText" rows="2" placeholder="Ej. Cemento, 30 sacos, a 7,20 euros cada saco"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-material">🎙 Dictar con voz</button><button type="button" class="small-button" data-action="parse-material">Rellenar campos</button></div><div class="form-grid"><label>Material<input name="name" required maxlength="100" placeholder="Ej. Cemento gris"></label><label>Cantidad<input name="quantity" type="number" min="0" step="0.001" required placeholder="30"></label><label>Unidad<input name="materialUnit" required maxlength="20" placeholder="sacos, kg, m², ud..."></label><label>Precio por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" required placeholder="7,20"></label><label>Merma (%)<input name="waste" type="number" min="0" max="100" step="0.1" value="0"></label></div><div class="live-total" id="materialLiveTotal">Coste estimado: 0,00 €</div><p class="formula-note">Cantidad final = cantidad × (1 + merma / 100). Importe = cantidad final × precio unitario.</p><button class="primary-button" type="submit">＋ Guardar material y calcular</button></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Materiales de esta obra</h3><p>'+d.materials.length+' materiales guardados.</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Material</th><th>Cantidad</th><th>Merma</th><th>€/ud</th><th>Coste</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has añadido materiales.</p>')+'</section>';
+ const d=dataFor(),measurements=d.measurements||[];
+ const rows=d.materials.map(m=>{const qty=Number(m.calculated??m.quantity??0),unit=m.materialUnit||'ud',price=Number(m.unitPrice||0),waste=Number(m.waste||0),linked=measurements.find(x=>x.id===m.measurementId);return '<tr><td>'+esc(m.name)+'</td><td>'+fmt(qty)+' '+esc(unit)+'</td><td>'+fmt(waste)+' %</td><td>'+fmt(price)+' €</td><td><strong>'+fmt(qty*price)+' €</strong></td><td>'+ (linked?'Vinculado a: '+esc(linked.name):'Material libre')+'</td><td><button class="table-action" data-action="import-material-budget" data-id="'+m.id+'">Al presupuesto</button> <button class="table-action danger-text" data-action="delete-material" data-id="'+m.id+'">Borrar</button></td></tr>'}).join('');
+ const total=d.materials.reduce((sum,m)=>sum+Number(m.calculated??m.quantity??0)*Number(m.unitPrice||0),0);
+ const opts=measurements.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('');
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Materiales necesarios para esta obra</h3><p>Vincula cada material a una medición y calcula cuánto necesitas.</p></div><strong class="budget-total">'+fmt(total)+' €</strong></div><form id="materialForm" class="data-form"><label>Medición de origen (opcional)<select name="measurementId"><option value="">Material independiente, sin medición</option>'+opts+'</select></label><label>Dicta el material<textarea name="voiceText" rows="2" placeholder="Ej. Mortero, necesito 18 kilos por cada metro cuadrado"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-material">🎙 Dictar con voz</button><button type="button" class="small-button" data-action="parse-material">Rellenar campos</button></div><div class="form-grid"><label>Material<input name="name" required maxlength="100" placeholder="Ej. Mortero de cemento"></label><label>Unidad del material<input name="materialUnit" required maxlength="20" placeholder="kg, sacos, ud, m²..."></label><label>Consumo por unidad de medición<input name="consumption" type="number" min="0" step="0.001" value="1" placeholder="1"></label><label>Cantidad manual (si no vinculas medición)<input name="quantity" type="number" min="0" step="0.001" placeholder="30"></label><label>Precio por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="0" placeholder="7,20"></label><label>Merma (%)<input name="waste" type="number" min="0" max="100" step="0.1" value="5"></label></div><div class="live-total" id="materialLiveTotal">Selecciona una medición o introduce una cantidad.</div><p class="formula-note">Cantidad necesaria = resultado de la medición × consumo por unidad × (1 + merma / 100). El consumo lo defines según la ficha técnica o el rendimiento real del material.</p><button class="primary-button" type="submit">＋ Guardar material vinculado</button></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Materiales de esta obra</h3><p>'+d.materials.length+' materiales guardados.</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Material</th><th>Cantidad necesaria</th><th>Merma</th><th>€/ud</th><th>Coste</th><th>Origen</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has añadido materiales. Primero crea una medición o introduce un material independiente.</p>')+'</section>';
 }
 function renderBudget(){
  const d=dataFor(),rows=d.budget.map(b=>'<tr><td>'+esc(b.name)+'</td><td>'+esc(b.unit)+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice)+' €</td><td><strong>'+fmt(b.quantity*b.unitPrice)+' €</strong></td><td><button class="table-action danger-text" data-action="delete-budget" data-id="'+b.id+'">Borrar</button></td></tr>').join('');
@@ -347,6 +348,12 @@ function applyQuickEntry(formId){
  const mapping=formId==='materialForm'?{name:parsed.name,quantity:parsed.quantity,materialUnit:parsed.unit,unitPrice:parsed.unitPrice}:{name:parsed.name,quantity:parsed.quantity,unit:parsed.unit,unitPrice:parsed.unitPrice};
  Object.entries(mapping).forEach(([key,value])=>{const input=form.elements.namedItem(key);if(input&&value)input.value=value});
  updateLiveTotal(formId);
+}
+function updateMaterialLinkedTotal(){
+ const form=document.getElementById('materialForm');if(!form)return;
+ const d=dataFor(),measurement=d?.measurements.find(m=>m.id===form.elements.namedItem('measurementId').value),cons=num(form.elements.namedItem('consumption').value),manual=num(form.elements.namedItem('quantity').value),waste=num(form.elements.namedItem('waste').value),price=num(form.elements.namedItem('unitPrice').value);
+ const base=measurement?measurement.result*cons:manual,total=base*(1+waste/100),out=document.getElementById('materialLiveTotal');
+ if(out)out.textContent=(measurement?'Necesitas '+fmt(total)+' '+(form.elements.namedItem('materialUnit').value||'unidades')+' para «'+measurement.name+'» · ':'Cantidad estimada: ')+fmt(total)+' · Coste: '+fmt(total*price)+' €';
 }
 function updateLiveTotal(formId){
  const form=document.getElementById(formId);if(!form)return;
@@ -501,8 +508,8 @@ async function renderFiles(){
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
 workspace.addEventListener('click',event=>{const nav=event.target.closest('[data-view]');if(nav){showView(nav.dataset.view)}});
-workspace.addEventListener('input',event=>{const mf=event.target.closest('#measurementForm');if(mf&&['length','width','height','quantity','unit'].includes(event.target.name))updateMeasurementTotal();const form=event.target.closest('#materialForm,#budgetForm');if(form&&['quantity','unitPrice','waste'].includes(event.target.name))updateLiveTotal(form.id)});
-workspace.addEventListener('change',async event=>{
+workspace.addEventListener('input',event=>{const mf=event.target.closest('#measurementForm');if(mf&&['length','width','height','quantity','unit'].includes(event.target.name))updateMeasurementTotal();const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id)});
+workspace.addEventListener('change',async event=>{if(event.target.closest('#materialForm')&&event.target.name==='measurementId')updateMaterialLinkedTotal();
  if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
   const files=[...event.target.files];for(const file of files){
@@ -520,15 +527,19 @@ workspace.addEventListener('submit',event=>{
   if(q<=0||(['m²','m³','ml'].includes(unit)&&l<=0)||(['m²','m³'].includes(unit)&&w<=0)||(unit==='m³'&&h<=0)){alert('Introduce dimensiones mayores que cero para la unidad elegida.');return}
   const m={id:fd.get('id')||uid(),name:String(fd.get('name')).trim(),unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),updatedAt:new Date().toISOString()};
   const index=d.measurements.findIndex(x=>x.id===m.id);if(index>=0)d.measurements[index]=m;else d.measurements.push(m);
-  d.materials.filter(x=>x.measurementId===m.id).forEach(x=>{x.calculated=m.result*x.consumption*(1+x.waste/100)});
+  d.materials.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result*x.consumption;x.calculated=x.quantity*(1+x.waste/100)});
   d.budget.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result;x.name=m.name;x.unit=m.unit});
   editingMeasurementId=null;if(persistData())renderModule();
  }
  if(form.id==='materialForm'){
   const quantity=num(fd.get('quantity')),waste=num(fd.get('waste')),unitPrice=num(fd.get('unitPrice'));
   if(!String(fd.get('name')||'').trim()||!String(fd.get('materialUnit')||'').trim()||quantity<=0||waste<0||waste>100||unitPrice<0){alert('Revisa el material, la cantidad, la unidad, la merma y el precio.');return}
-  const calculated=quantity*(1+waste/100);
-  d.materials.push({id:uid(),name:String(fd.get('name')).trim(),quantity,materialUnit:String(fd.get('materialUnit')).trim(),waste,unitPrice,calculated,calculationMode:'manual'});
+  const measurementId=String(fd.get('measurementId')||''),measurement=d.measurements.find(m=>m.id===measurementId),consumption=num(fd.get('consumption'));
+  if(measurementId&&!measurement){alert('La medición seleccionada ya no existe.');return}
+  if(measurementId&&consumption<=0){alert('Indica el consumo de material por cada unidad de medición.');return}
+  if(!measurementId&&quantity<=0){alert('Sin medición vinculada, introduce una cantidad manual mayor que cero.');return}
+  const baseQuantity=measurement?measurement.result*consumption:quantity,calculated=baseQuantity*(1+waste/100);
+  d.materials.push({id:uid(),name:String(fd.get('name')).trim(),quantity:baseQuantity,materialUnit:String(fd.get('materialUnit')).trim(),waste,unitPrice,calculated,measurementId:measurementId||null,consumption:measurement?consumption:0,calculationMode:measurement?'linked':'manual'});
   if(persistData())renderModule();
  }
  if(form.id==='budgetForm'){
