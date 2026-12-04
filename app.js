@@ -293,9 +293,9 @@ function parseMeasurementSpeech(value){
  text=text.replace(/\b(veinti[a-z]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinte|dieciseis|diecisiete|dieciocho|diecinueve|quince|catorce|trece|doce|once|diez|nueve|ocho|siete|seis|cinco|cuatro|tres|dos|uno|una|un)\b/g,w=>String(wordValue(w)));
  text=text.replace(/(\d)\s*,\s*(\d)/g,'$1.$2').replace(/(\d+(?:\.\d+)?)\s*(?:metros?|m)\b/g,'$1');
  const get=labels=>{const m=text.match(new RegExp('(?:'+labels+')\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)','i'));return m?Number(m[1]):0};
- let length=get('largo|longitud'),width=get('ancho|anchura'),height=get('alto|altura|espesor');
+ let length=get('largo|longitud'),width=get('ancho|anchura'),height=get('espesor|profundidad|fondo');
  const reverse=labels=>{const m=text.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*(?:de\\s*)?(?:'+labels+')\\b','i'));return m?Number(m[1]):0};
- if(!length)length=reverse('largo|longitud');if(!width)width=reverse('ancho|anchura');if(!height)height=reverse('alto|altura|espesor');
+ if(!length)length=reverse('largo|longitud');if(!width)width=reverse('ancho|anchura|alto|altura');if(!height)height=reverse('espesor|profundidad|fondo');
  const nums=[...text.matchAll(/\b\d+(?:\.\d+)?\b/g)].map(m=>Number(m[0])).filter(n=>Number.isFinite(n));
  if(!length&&nums.length)length=nums[0];if(!width&&nums.length>1)width=nums[1];if(!height&&nums.length>2)height=nums[2];
  const unit=/m3|cubico|volumen/.test(text)?'m³':/lineal|\\bml\\b/.test(text)?'ml':/unidades|piezas/.test(text)?'ud':'m²';
