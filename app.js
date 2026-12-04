@@ -141,7 +141,7 @@ function setHeader(view){
 }
 function showView(view,options={}){
   if(!MODULES[view])return;
-  currentView=view;scopedProjectView=false;
+  currentView=view;scopedProjectView=['mediciones','materiales','presupuestos'].includes(view);
   if(!options.fromBack && view!=='inicio'){
     try{history.pushState({lqddApp:true,view},'',location.pathname+location.search+'#lqdd-'+view)}catch{}
   }
@@ -256,7 +256,8 @@ function renderModule(){
    $('#globalProjectSelect',workspace)?.addEventListener('change',e=>{selectedProjectId=e.target.value;renderModule()});
    return;
   }
-  let html='<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+projectSelect();
+  let html='<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2><p class="field-help">Todo lo que añadas aquí queda vinculado al proyecto seleccionado.</p></div></div>'+projectSelect();
+  if(!projects.length){workspace.innerHTML=html+'<section class="module-panel"><h3>Empieza creando tu primera obra</h3><p>Después podrás guardar sus planos, mediciones, materiales y presupuestos en el mismo proyecto.</p><button class="primary-button" id="emptyCreateProject">＋ Crear proyecto</button></section>';$('#emptyCreateProject')?.addEventListener('click',()=>$('#projectDialog').showModal());return;}
   if(projects.length){
     if(!selectedProjectId||!projects.some(p=>p.id===selectedProjectId))selectedProjectId=projects[0].id;
     const p=project();html+='<div class="active-project-title"><div><small>TRABAJANDO EN</small><strong>'+esc(p.name)+'</strong><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div>'+moduleTabs();
