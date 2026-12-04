@@ -501,7 +501,20 @@ $('#installButton')?.addEventListener('click',async()=>{
 });
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;installButton.hidden=false});
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
+ try{
+  const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  await registration.update();
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(reloaded)return;reloaded=true;
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v26'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v26');
+    window.location.reload();
+   }
+  });
+ }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
+});
 renderProjects();
 initCloud();
 document.addEventListener('copy',event=>event.preventDefault());
