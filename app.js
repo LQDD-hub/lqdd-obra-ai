@@ -349,17 +349,47 @@ function parseQuickEntry(value){
  name=name.replace(/\b(cada|uno|una|el|la|por|a|precio|unitario|euros?)\b/g,' ').replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'');
  return {name,quantity:q?q[1].replace(',','.'): '',unit:q?q[2]:'',unitPrice:p?p[1].replace(',','.'):''};
 }
+let activeVoiceRecognition=null;
+let activeVoiceFormId=null;
+let voiceFinalText='';
 function startVoiceEntry(formId){
  const form=document.getElementById(formId),field=form?.elements.namedItem('voiceText');if(!field)return;
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){field.focus();alert('El dictado integrado no está disponible. Pulsa el micrófono del teclado Android para dictar en este campo.');return}
- try{const recognition=new Speech();recognition.lang='es-ES';recognition.continuous=false;recognition.interimResults=false;const button=form.querySelector('[data-action^="voice-"]');if(button){button.textContent='🎙 Escuchando…';button.disabled=true}
- recognition.onresult=event=>{field.value=event.results[0][0].transcript;if(formId==='measurementForm')applyMeasurementSpeech();else applyQuickEntry(formId)};
- recognition.onerror=event=>{if(event.error!=='no-speech')alert('No se pudo reconocer la voz: '+event.error+'. Prueba el micrófono del teclado Android.')}
- recognition.onend=()=>{if(button){button.textContent='🎙 Dictar con voz';button.disabled=false}};
- recognition.start();
- }catch(error){field.focus();alert('No se pudo iniciar el micrófono. Comprueba los permisos del navegador.')}
+ if(activeVoiceRecognition){if(activeVoiceFormId===formId){activeVoiceRecognition.stop();return}activeVoiceRecognition.stop()}
+ try{
+  const recognition=new Speech();activeVoiceRecognition=recognition;activeVoiceFormId=formId;voiceFinalText=field.value.trim();
+  recognition.lang='es-ES';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  const button=form.querySelector('[data-action^="voice-"]');
+  const stopButton=form.querySelector('[data-action^="voice-"]');
+  if(button){button.textContent='■ Parar y rellenar';button.disabled=false;button.classList.add('recording')}
+  field.placeholder='Escuchando… habla con calma. Pulsa «Parar y rellenar» cuando termines.';
+  field.dataset.voiceInterim='';
+  recognition.onresult=event=>{
+   let interim='';
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const transcript=event.results[i][0].transcript;
+    if(event.results[i].isFinal)voiceFinalText+=(voiceFinalText?' ':'')+transcript;
+    else interim+=transcript;
+   }
+   field.value=(voiceFinalText+(interim?' '+interim:'')).trim();
+   field.dataset.voiceInterim=interim;
+  };
+  recognition.onerror=event=>{
+   if(event.error==='not-allowed'||event.error==='service-not-allowed')alert('No hay permiso para usar el micrófono. Revisa los permisos del navegador.');
+   else if(event.error!=='no-speech'&&event.error!=='aborted')alert('Problema con el reconocimiento de voz: '+event.error);
+  };
+  recognition.onend=()=>{
+   if(activeVoiceRecognition!==recognition)return;
+   const finalText=field.value.trim();activeVoiceRecognition=null;activeVoiceFormId=null;
+   if(button){button.textContent='🎙 Dictar con voz';button.classList.remove('recording')}
+   field.placeholder='Puedes dictar una descripción completa y después revisar los campos.';
+   if(finalText){field.value=finalText;if(formId==='measurementForm')applyMeasurementSpeech();else applyQuickEntry(formId)}
+  };
+  recognition.start();field.focus();
+ }catch(error){activeVoiceRecognition=null;activeVoiceFormId=null;field.focus();alert('No se pudo iniciar el micrófono. Comprueba los permisos del navegador.')}
 }
+
 function applyQuickEntry(formId){
  const form=document.getElementById(formId);if(!form)return;const speech=String(form.elements.namedItem('voiceText').value||'').toLowerCase().replace(/,/g,'.'),parsed=parseQuickEntry(speech);
  const mapping=formId==='materialForm'?{name:parsed.name,quantity:parsed.quantity,materialUnit:parsed.unit,unitPrice:parsed.unitPrice}:{name:parsed.name,quantity:parsed.quantity,unit:parsed.unit,unitPrice:parsed.unitPrice};
