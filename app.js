@@ -300,7 +300,7 @@ function parseMeasurementSpeech(value){
  if(!length&&nums.length)length=nums[0];if(!width&&nums.length>1)width=nums[1];if(!height&&nums.length>2)height=nums[2];
  const unit=/m3|cubico|volumen/.test(text)?'m³':/lineal|\\bml\\b/.test(text)?'ml':/unidades|piezas/.test(text)?'ud':'m²';
  if(unit==='m²'&&height&&!width)width=height;
- const name=original.replace(/\b(cuatro|cinco|tres|dos|uno|una|un|seis|siete|ocho|nueve|diez|con|por|metros?|metro|m|largo|longitud|ancho|anchura|alto|altura|de|y)\b/g,' ').replace(/\s+/g,' ').trim();
+ const name=original.replace(/\b(cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veinti[a-z]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|con|por|metros?|metro|m|largo|longitud|ancho|anchura|alto|altura|de|y)\b/g,' ').replace(/\s+/g,' ').trim();
  return {name:name||'Medición dictada',length,width,height,quantity:1,unit};
 }
 function applyMeasurementSpeech(){
