@@ -176,3 +176,11 @@ img, svg{
 .dimension-chips span{padding:8px 11px;background:#102b38;border:1px solid #3c766b;border-radius:8px;color:#b9f1d8;font:700 12px 'DM Sans'}
 .extracted-plan-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;padding:13px;background:#091727;border:1px solid #354c67;border-radius:9px;color:#dce4ee;font:11px/1.65 ui-monospace,monospace;-webkit-user-select:text;user-select:text}
 .file-actions{flex-wrap:wrap}
+
+/* Entrada rápida y dictado en materiales y presupuestos */
+.voice-actions{display:flex;flex-wrap:wrap;gap:9px;margin:-3px 0 14px}
+.voice-actions button{min-height:42px}
+.data-form textarea[name="voiceText"]{width:100%;min-height:68px;padding:12px;border:1px solid #405772;border-radius:9px;background:#0d1a2a;color:#f4f7fb;font:500 13px 'DM Sans',sans-serif;resize:vertical}
+.data-form textarea[name="voiceText"]::placeholder{color:#8fa1b7}
+.live-total{margin:12px 0;padding:13px 15px;border:1px solid #80652e;background:#2c281e;border-radius:9px;color:#ffe0a0;font:800 15px Manrope}
+@media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions button{padding:10px 8px;font-size:12px}}
