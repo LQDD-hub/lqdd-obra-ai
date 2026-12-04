@@ -344,10 +344,14 @@ function startVoiceEntry(formId){
  }catch(error){field.focus();alert('No se pudo iniciar el micrófono. Comprueba los permisos del navegador.')}
 }
 function applyQuickEntry(formId){
- const form=document.getElementById(formId);if(!form)return;const parsed=parseQuickEntry(form.elements.namedItem('voiceText').value);
+ const form=document.getElementById(formId);if(!form)return;const speech=String(form.elements.namedItem('voiceText').value||'').toLowerCase().replace(/,/g,'.'),parsed=parseQuickEntry(speech);
  const mapping=formId==='materialForm'?{name:parsed.name,quantity:parsed.quantity,materialUnit:parsed.unit,unitPrice:parsed.unitPrice}:{name:parsed.name,quantity:parsed.quantity,unit:parsed.unit,unitPrice:parsed.unitPrice};
  Object.entries(mapping).forEach(([key,value])=>{const input=form.elements.namedItem(key);if(input&&value)input.value=value});
- updateLiveTotal(formId);
+ if(formId==='materialForm'){
+  const rate=speech.match(/(\d+(?:\.\d+)?)\s*(kg|kilos?|g|gramos?|sacos?|litros?|l|uds?|unidades?)\s*(?:por|\/|cada)\s*(?:cada\s*)?(?:m²|m2|metro cuadrado|metro cuadrada|m³|m3|metro cubico|metro cúbico|ml|metro lineal)/i);
+  if(rate){const c=form.elements.namedItem('consumption');if(c)c.value=rate[1];const unit=form.elements.namedItem('materialUnit');if(unit)unit.value=rate[2]}
+  updateMaterialLinkedTotal();
+ }else updateLiveTotal(formId);
 }
 function updateMaterialLinkedTotal(){
  const form=document.getElementById('materialForm');if(!form)return;
