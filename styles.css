@@ -202,3 +202,5 @@ img, svg{
 @media(max-width:520px){.home-hero{padding:22px 19px;border-radius:17px}.home-hero h1{font-size:32px}.home-actions>*{flex:1}.tools-grid{grid-template-columns:1fr;gap:10px}.tool-card{min-height:150px;padding:17px}.workflow-note{align-items:flex-start;flex-direction:column}.home-workflow .section-heading h2{font-size:23px}.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .material-quick-calc{margin:14px 0 20px;padding:16px;border:1px solid #80652e;background:linear-gradient(145deg,#282719,#142338);border-radius:12px}.material-quick-calc h4{margin:0 0 7px;color:#f3c45f;font:800 16px Manrope}.material-quick-calc p{margin:0 0 13px;color:#c3ceda;font-size:12px;line-height:1.55}.material-quick-calc .secondary-button{margin-top:12px}.material-quick-calc .live-total{margin-bottom:0}
+
+.voice-actions button.recording{background:#9e332b!important;color:#fff!important;border-color:#e66!important;animation:voicePulse 1.3s ease-in-out infinite}.voice-actions button.recording:before{content:'● ';color:#fff}@keyframes voicePulse{50%{box-shadow:0 0 0 5px #d94b4b30}}
