@@ -167,3 +167,12 @@ img, svg{
 @media(max-width:600px){.project-overview-head{align-items:flex-start;flex-direction:column}.project-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .cloud-status{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:90;border:1px solid #53677f;background:#13243a;color:#f4f7fb;border-radius:999px;padding:10px 15px;font:700 12px 'DM Sans',sans-serif;box-shadow:0 8px 24px #0006}.cloud-status[data-kind="ok"]{border-color:#68d5a1;color:#9be7bf}.cloud-status[data-kind="error"]{border-color:#ff8a36;color:#ffc18f}.cloud-dialog{max-width:440px;width:calc(100% - 28px)}.cloud-dialog form{display:flex;flex-direction:column;gap:12px}.cloud-dialog input{width:100%;margin-top:6px}.cloud-dialog .dialog-actions{display:flex;gap:10px;flex-wrap:wrap}.cloud-dialog .dialog-actions button{flex:1;min-width:120px}
+
+/* Lectura gratuita de planos */
+.plan-analysis{margin-top:22px;padding-top:18px;border-top:1px solid #354c67}
+.plan-analysis:empty{display:none}
+.analysis-subtitle{margin:20px 0 10px;color:#f3c45f;font:800 13px Manrope}
+.dimension-chips{display:flex;flex-wrap:wrap;gap:8px}
+.dimension-chips span{padding:8px 11px;background:#102b38;border:1px solid #3c766b;border-radius:8px;color:#b9f1d8;font:700 12px 'DM Sans'}
+.extracted-plan-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;padding:13px;background:#091727;border:1px solid #354c67;border-radius:9px;color:#dce4ee;font:11px/1.65 ui-monospace,monospace;-webkit-user-select:text;user-select:text}
+.file-actions{flex-wrap:wrap}
