@@ -336,7 +336,7 @@ function startVoiceEntry(formId){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){field.focus();alert('El dictado integrado no está disponible. Pulsa el micrófono del teclado Android para dictar en este campo.');return}
  try{const recognition=new Speech();recognition.lang='es-ES';recognition.continuous=false;recognition.interimResults=false;const button=form.querySelector('[data-action^="voice-"]');if(button){button.textContent='🎙 Escuchando…';button.disabled=true}
- recognition.onresult=event=>{field.value=event.results[0][0].transcript;applyQuickEntry(formId)};
+ recognition.onresult=event=>{field.value=event.results[0][0].transcript;if(formId==='measurementForm')applyMeasurementSpeech();else applyQuickEntry(formId)};
  recognition.onerror=event=>{if(event.error!=='no-speech')alert('No se pudo reconocer la voz: '+event.error+'. Prueba el micrófono del teclado Android.')}
  recognition.onend=()=>{if(button){button.textContent='🎙 Dictar con voz';button.disabled=false}};
  recognition.start();
