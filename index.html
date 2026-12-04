@@ -41,28 +41,33 @@
         <div class="top-actions"><span class="secure"><i></i> Entorno de trabajo</span><button class="install-button" id="installButton" hidden>＋ Instalar app</button><div class="avatar">L</div></div>
       </header>
       <section class="content">
-        <div class="welcome-row">
-          <div><img class="hero-logo" src="assets/Logotipo%20obra%20ia.png" alt="Logotipo original LQDD OBRA AI con lobo dorado, compás, estructura, planos y casco"><p class="eyebrow">PLATAFORMA DE CONSTRUCCIÓN INTELIGENTE</p><h1 id="pageTitle">Tu obra, <em>bajo control.</em></h1><p class="subheading">Planos, mediciones y materiales organizados en un solo lugar.</p></div>
-          <button class="primary-button" id="newProject">＋ Nuevo proyecto</button>
-        </div>
+        <section class="home-hero">
+          <div class="home-hero-copy">
+            <p class="eyebrow">LQDD OBRA AI · TU AYUDANTE DE OBRA</p>
+            <h1 id="pageTitle">Tu obra, <em>bajo control.</em></h1>
+            <p class="subheading">De los planos al presupuesto. Todo conectado, sin complicaciones.</p>
+            <div class="home-actions"><button class="primary-button" id="newProject">＋ Crear nueva obra</button><button class="secondary-button" data-view="planos">Abrir planos</button></div>
+          </div>
+          <div class="home-hero-art"><img class="hero-logo" src="assets/Logotipo%20obra%20ia.png" alt="LQDD OBRA AI"></div>
+        </section>
         <div class="stats-grid">
-          <article class="stat-card"><span class="stat-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h11l3 3v15H5z"/><path d="M16 3v4h4M8 11h8M8 15h8M8 19h5"/></svg></span><div><small>Proyectos</small><strong id="projectCount">0</strong><em>Tus obras activas</em></div></article>
-          <article class="stat-card"><span class="stat-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7h18v10H3z"/><path d="M7 7v4M11 7v2M15 7v4M19 7v2"/></svg></span><div><small>Mediciones</small><strong>—</strong><em>Módulo en desarrollo</em></div></article>
-          <article class="stat-card"><span class="stat-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><div><small>Materiales</small><strong>—</strong><em>Módulo en desarrollo</em></div></article>
-          <article class="stat-card"><span class="stat-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5c-.7-.7-1.6-1-2.8-1-2.1 0-3.5 1.7-3.5 4.5s1.4 4.5 3.5 4.5c1.2 0 2.1-.3 2.8-1M7 10.5h7M7 13.5h7"/></svg></span><div><small>Presupuestos</small><strong>—</strong><em>Módulo en desarrollo</em></div></article>
+          <article class="stat-card"><span class="stat-icon">▦</span><div><small>Proyectos</small><strong id="projectCount">0</strong><em>Tus obras</em></div></article>
+          <article class="stat-card"><span class="stat-icon">⌁</span><div><small>Mediciones</small><strong>0</strong><em>Superficies y unidades</em></div></article>
+          <article class="stat-card"><span class="stat-icon">▤</span><div><small>Materiales</small><strong>0</strong><em>Necesidades calculadas</em></div></article>
+          <article class="stat-card"><span class="stat-icon">€</span><div><small>Presupuesto</small><strong>0 €</strong><em>Coste de tus obras</em></div></article>
         </div>
         <section id="projectWorkspace" class="project-workspace" hidden aria-live="polite"></section>
-        <div class="section-heading"><div><p class="eyebrow">ÁREA DE TRABAJO</p><h2>Herramientas de obra</h2></div><span class="beta-tag">VERSIÓN BETA</span></div>
-        <div class="tools-grid">
-          <button class="tool-card" data-view="planos"><span class="tool-symbol"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h11l3 3v15H5z"/><path d="M16 3v4h4M8 11h8M8 15h8M8 19h5"/></svg></span><b>Planos y documentos</b><small>Prepara y organiza los archivos PDF y planos de tu proyecto.</small><span class="card-link">Abrir sección →</span></button>
-          <button class="tool-card" data-view="mediciones"><span class="tool-symbol"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20 20 4"/><path d="m7 17 2 2M11 13l2 2M15 9l2 2"/><path d="M5 5h4M5 5v4M19 19h-4M19 19v-4"/></svg></span><b>Mediciones</b><small>Organiza superficies, longitudes y unidades de obra.</small><span class="card-link">Abrir sección →</span></button>
-          <button class="tool-card" data-view="materiales"><span class="tool-symbol"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5M3 13l9 5 9-5M3 8v8l9 5 9-5V8"/></svg></span><b>Cálculo de materiales</b><small>Prepara cantidades y necesidades de materiales.</small><span class="card-link">Abrir sección →</span></button>
-          <button class="tool-card" data-view="presupuestos"><span class="tool-symbol"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5c-.7-.7-1.6-1-2.8-1-2.1 0-3.5 1.7-3.5 4.5s1.4 4.5 3.5 4.5c1.2 0 2.1-.3 2.8-1M7 10.5h7M7 13.5h7"/></svg></span><b>Presupuestos</b><small>Centraliza partidas, costes y resúmenes de obra.</small><span class="card-link">Abrir sección →</span></button>
-        </div>
-        <section class="assistant-panel">
-          <div class="assistant-mark"><img src="assets/lqdd-mark.svg" alt="Lobo geométrico LQDD"></div>
-          <div class="assistant-copy"><p class="eyebrow">INTELIGENCIA ARTIFICIAL</p><h2>Tu futuro asistente técnico de obra.</h2><p>Estamos preparando herramientas para interpretar planos y ayudarte con mediciones. Toda cantidad calculada deberá poder revisarse y confirmarse antes de utilizarla.</p></div>
-          <span class="coming-soon">EN DESARROLLO</span>
+        <section class="home-workflow">
+          <div class="section-heading"><div><p class="eyebrow">ÁREA DE TRABAJO</p><h2>¿Qué necesitas hacer?</h2><p class="subheading">Entra directamente en la tarea. Cada dato quedará guardado en su obra.</p></div></div>
+          <div class="tools-grid">
+            <button class="tool-card" data-view="planos"><span class="tool-symbol">▧</span><b>Leer un plano</b><small>Sube PDF o fotografía, revisa las estancias y sus cotas.</small><span class="card-link">Abrir planos →</span></button>
+            <button class="tool-card" data-view="mediciones"><span class="tool-symbol">⌁</span><b>Dictar medición</b><small>Di «tabique, cuatro cincuenta por dos setenta» y calcula los m².</small><span class="card-link">Medir ahora →</span></button>
+            <button class="tool-card" data-view="materiales"><span class="tool-symbol">▤</span><b>Calcular materiales</b><small>Añade cualquier material y relaciónalo con una medición.</small><span class="card-link">Añadir material →</span></button>
+            <button class="tool-card" data-view="presupuestos"><span class="tool-symbol">€</span><b>Hacer presupuesto</b><small>Introduce partidas, cantidades, precios y calcula el total.</small><span class="card-link">Crear presupuesto →</span></button>
+            <button class="tool-card" data-view="informes"><span class="tool-symbol">▤</span><b>Informes de obra</b><small>Consulta y exporta la información de tu proyecto.</small><span class="card-link">Ver informes →</span></button>
+            <button class="tool-card" data-view="proyectos"><span class="tool-symbol">▦</span><b>Mis proyectos</b><small>Organiza todas tus obras desde un solo sitio.</small><span class="card-link">Ver proyectos →</span></button>
+          </div>
+          <div class="workflow-note"><strong>Un flujo, todo conectado.</strong><span>Plano → Medición → Material → Presupuesto → Informe</span></div>
         </section>
         <footer>LQDD OBRA AI <span>·</span> Construcción con precisión.</footer>
       </section>
