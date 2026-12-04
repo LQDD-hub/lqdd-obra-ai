@@ -434,6 +434,14 @@ async function loadOcr(){
  });
  try{return await window.__lqddOcrLoading}finally{window.__lqddOcrLoading=null}
 }
+async function createSpanishOcrWorker(){
+ const api=await loadOcr();
+ return api.createWorker('spa',1,{
+  workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+  langPath:'https://tessdata.projectnaptha.com/4.0.0',
+  corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1'
+ });
+}
 async function analyzePlanFile(file){
  const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
  if(file.analysis){renderPlanAnalysis(name,file.analysis);return}
@@ -449,7 +457,7 @@ async function analyzePlanFile(file){
     extracted+='\n[PÁGINA '+pageNo+']\n'+content.items.map(item=>item.str||'').join(' ');pagesRead++;
    }
    if(extracted.replace(/\s/g,'').length<35){
-    usedOcr=true;const ocr=await loadOcr();const worker=await ocr.createWorker('spa');
+    usedOcr=true;const worker=await createSpanishOcrWorker();
     try{
      const ocrPages=Math.min(pdf.numPages,5);
      for(let pageNo=1;pageNo<=ocrPages;pageNo++){
