@@ -269,6 +269,7 @@ function renderModule(){
   workspace.innerHTML=html;
   if(projects.length){
     $('#activeProject',workspace)?.addEventListener('change',e=>{selectedProjectId=e.target.value;renderModule()});
+    if(currentView==='planos')renderFiles();
   }
 }
 function renderPlans(){
