@@ -422,14 +422,16 @@ async function loadPdfJs(){
  return mod;
 }
 async function loadOcr(){
+ if(window.Tesseract?.createWorker)return window.Tesseract;
  if(window.__lqddOcrLoading)return window.__lqddOcrLoading;
- window.__lqddOcrLoading=(async()=>{
-  const mod=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js');
-  const candidates=[mod,mod.default,mod.Tesseract,mod.default?.Tesseract];
-  const api=candidates.find(candidate=>typeof candidate?.createWorker==='function');
-  if(!api)throw new Error('La biblioteca OCR se descargó, pero no se encontró createWorker. Exportaciones: '+Object.keys(mod).join(', '));
-  return api;
- })();
+ window.__lqddOcrLoading=new Promise((resolve,reject)=>{
+  const existing=document.querySelector('script[data-lqdd-tesseract]');
+  if(existing){existing.addEventListener('load',()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(new Error('Tesseract se cargó sin la función createWorker.')),{once:true});existing.addEventListener('error',()=>reject(new Error('No se pudo descargar el motor OCR. Comprueba la conexión.')),{once:true});return}
+  const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';script.async=true;script.dataset.lqddTesseract='true';
+  script.onload=()=>window.Tesseract?.createWorker?resolve(window.Tesseract):reject(new Error('El motor OCR no ha expuesto createWorker. Recarga la aplicación y vuelve a intentarlo.'));
+  script.onerror=()=>reject(new Error('No se pudo descargar el motor OCR. Comprueba la conexión.'));
+  document.head.append(script);
+ });
  try{return await window.__lqddOcrLoading}finally{window.__lqddOcrLoading=null}
 }
 async function analyzePlanFile(file){
@@ -573,13 +575,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=31',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v26'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v26');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v31'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v31');
     window.location.reload();
    }
   });
