@@ -858,7 +858,7 @@ workspace.addEventListener('click',async event=>{
   if(price>0)d.budget.push({id:uid(),materialId:material.id,name:'Suministro de '+name,unit:unitLabel,quantity:calculated,unitPrice:price});
   form.elements.namedItem('measurementId').value=sourceMeasurement?.id||'';
   form.elements.namedItem('name').value=name;form.elements.namedItem('materialUnit').value=unitLabel;form.elements.namedItem('consumption').value=rate;form.elements.namedItem('quantity').value=calculated;form.elements.namedItem('unitPrice').value=price;form.elements.namedItem('waste').value=waste;
-  const out=$('#catalogCalcResult');if(out)out.textContent=fmt(amount)+' '+unitName+' × '+fmt(rate)+' '+unitLabel+'/'+unitName+' + '+fmt(waste)+' % = '+fmt(calculated)+' '+unitLabel+(price>0?' · Coste estimado: '+fmt(calculated*price)+' €':'')+'. Medición y material guardados y vinculados a esta obra.';
+  const out=$('#catalogCalcResult');if(out)out.textContent=fmt(amount)+' '+unitName+' × '+fmt(rate)+' '+unitLabel+'/'+unitName+' + '+fmt(waste)+' % = '+fmt(calculated)+' '+unitLabel+(price>0?' · Coste estimado: '+fmt(calculated*price)+' €':'')+'. '+(sourceMeasurement?'Material guardado y vinculado a «'+sourceMeasurement.name+'».':'Material guardado de forma independiente en esta obra.');
   persistData();renderModule();return;
  }
  if(action==='voice-measurement'){startVoiceEntry('measurementForm');return}
