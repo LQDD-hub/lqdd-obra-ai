@@ -247,3 +247,16 @@ img, svg{
 
 /* Editor integrado de planos */
 .lqdd-editor{margin:16px 0;padding:16px;border:1px solid #52715f;border-radius:15px;background:#10251f;color:#f4f8f6}.lqdd-editor[hidden]{display:none}.lqdd-editor-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lqdd-editor-head h3{margin:3px 0 6px;font:800 18px Manrope}.lqdd-editor-tools{display:flex;gap:8px;flex-wrap:wrap;margin:13px 0}.lqdd-editor-tools button{min-height:40px}.lqdd-editor-list{display:grid;gap:7px;margin:12px 0}.lqdd-editor-room{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid #365c4e;border-radius:10px;background:#17352c}.lqdd-editor-room span{display:grid;gap:3px}.lqdd-editor-room small{color:#b4d2c4;font-size:12px}.lqdd-editor-room button{border:1px solid #9a5c4c;background:#3a2524;color:#ffd2c9;border-radius:8px;padding:7px 10px}.lqdd-editor [data-kind=error]{color:#ffb6a7}#planViewerStage{position:relative}#lqddPlanOverlay{position:absolute;z-index:3;pointer-events:auto;touch-action:pan-x pan-y;cursor:crosshair}@media(max-width:560px){.lqdd-editor{padding:12px}.lqdd-editor-head{flex-direction:column}.lqdd-editor-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.lqdd-editor-tools button{padding:9px 7px;font-size:12px}}
+
+/* Editor geométrico: controles accesibles en móvil */
+.lqdd-editor{margin:1rem 0;padding:1rem;border:1px solid rgba(148,178,205,.38);border-radius:1.2rem;background:rgba(8,22,39,.96);color:#eaf1f8}
+.lqdd-editor[hidden]{display:none!important}
+.lqdd-editor-tools{display:flex;flex-wrap:wrap;gap:.55rem;margin:1rem 0}
+.lqdd-editor-tools button{min-height:42px;touch-action:manipulation}
+.lqdd-editor-list{display:grid;gap:.5rem;margin-top:.8rem}
+.lqdd-editor-room{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.65rem;border:1px solid rgba(148,178,205,.25);border-radius:.7rem}
+.lqdd-editor-room span{flex:1;min-width:130px;display:grid;gap:.2rem}
+.lqdd-editor-room small{color:#aab9ca}
+#lqddPlanOverlay{position:absolute;z-index:4;touch-action:none;cursor:crosshair;max-width:none}
+.plan-viewer-stage{position:relative;overflow:auto}
+@media(max-width:600px){.lqdd-editor{padding:.75rem}.lqdd-editor-tools button{flex:1 1 calc(50% - .55rem);font-size:.88rem}.lqdd-editor-room button{font-size:.82rem}}
