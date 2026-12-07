@@ -21,7 +21,7 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
-let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='planos', laborDraft=null, labourEditingId=null;
+let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
@@ -186,6 +186,7 @@ window.addEventListener('popstate',event=>{
  sidebar.classList.remove('open');
  const previousView=event.state?.view;
  const target=event.state?.lqddApp&&MODULES[previousView]?previousView:'inicio';
+ if(target==='obra'&&event.state?.workTab){currentView='obra';activeWorkTab=event.state.workTab;scopedProjectView=true;workspace.hidden=false;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');content.classList.add('project-detail-mode');setHeader('obra');renderModule();window.scrollTo(0,0);return}
  showView(target,{fromBack:true});
  // Mantiene una entrada raíz dentro de la app: el botón Atrás no debe cerrar la PWA.
  if(target==='inicio'){
@@ -305,9 +306,12 @@ function renderModule(){
   }
 }
 function renderWorkArea(){
- const tabs=[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales y calculadora'],['presupuestos','Presupuesto'],['informes','Informe']];
- let body=activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():activeWorkTab==='presupuestos'?renderBudget():renderReports();
- return '<nav class="work-area-tabs" aria-label="Secciones del área de trabajo">'+tabs.map(([id,label])=>'<button type="button" data-action="workspace-tab" data-tab="'+id+'" class="'+(activeWorkTab===id?'active':'')+'">'+label+'</button>').join('')+'</nav>'+body;
+ const d=dataFor(),budget=d.budget.filter(x=>x.type!=='labor'&&!x.materialId),total=budget.reduce((s,x)=>s+num(x.quantity)*num(x.unitPrice),0);
+ const cards=[['planos','▧','Planos','Consultar planos y estancias'],['mediciones','↔','Mediciones','Medir y dictar dimensiones'],['materiales','▤','Calculadora de materiales','Ladrillo, Pladur, cemento y más'],['presupuestos','€','Presupuestos','Partidas y costes de la obra'],['informes','▤','Informes','Resumen y documentación']];
+ if(activeWorkTab==='resumen')return '<section class="work-home"><div class="work-home-heading"><p class="eyebrow">TU OBRA · ÁREA DE TRABAJO</p><h2>¿Qué necesitas hacer?</h2><p class="field-help">Elige una sección. Todo queda organizado dentro de esta obra.</p></div><div class="work-shortcut-grid">'+cards.map(([id,icon,label,desc])=>'<button type="button" class="work-shortcut" data-action="workspace-tab" data-tab="'+id+'"><span class="work-shortcut-icon">'+icon+'</span><strong>'+label+'</strong><small>'+desc+'</small><b>Abrir →</b></button>').join('')+'</div><section class="work-overview"><h3>Resumen de esta obra</h3><div class="work-overview-stats"><div><strong>'+d.measurements.length+'</strong><span>Mediciones</span></div><div><strong>'+d.materials.length+'</strong><span>Cálculos de materiales</span></div><div><strong>'+budget.length+'</strong><span>Partidas de presupuesto</span></div><div><strong>'+fmt(total)+' €</strong><span>Total de presupuesto</span></div></div></section></section>';
+ const labels={planos:'Planos',mediciones:'Mediciones',materiales:'Calculadora de materiales',presupuestos:'Presupuestos',informes:'Informes'};
+ const body=activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():activeWorkTab==='presupuestos'?renderBudget():renderReports();
+ return '<div class="work-section-heading"><button type="button" class="small-button" data-action="workspace-home">← Área de trabajo</button><div><p class="eyebrow">ÁREA DE TRABAJO</p><h2>'+labels[activeWorkTab]+'</h2></div></div>'+body;
 }
 const LABOUR_CATEGORIES=[
  ['alicatado','Colocación de azulejo / alicatado','m²'],
@@ -963,8 +967,9 @@ function exportCsv(filename,rows){
 workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
  if(action==='new-project'){dialog.showModal();return}
- if(action==='project-home'){showView('inicio');return}
- if(action==='workspace-tab'){const next=button.dataset.tab||'planos';if(activeWorkTab==='mediciones'&&next!=='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales'&&next!=='materiales')advancedMaterialDraft=null;activeWorkTab=next;renderModule();if(next==='planos')renderFiles();return}
+ if(action==='project-home'){activeWorkTab='resumen';showView('obra');return}
+ if(action==='workspace-home'){if(activeWorkTab==='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales')advancedMaterialDraft=null;activeWorkTab='resumen';try{history.pushState({lqddApp:true,view:'obra',workTab:'resumen'},'',location.pathname+location.search+'#lqdd-obra')}catch{}renderModule();window.scrollTo(0,0);return}
+ if(action==='workspace-tab'){const next=button.dataset.tab||'resumen';if(activeWorkTab==='mediciones'&&next!=='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales'&&next!=='materiales')advancedMaterialDraft=null;activeWorkTab=next;try{history.pushState({lqddApp:true,view:'obra',workTab:next},'',location.pathname+location.search+'#lqdd-obra-'+next)}catch{}renderModule();if(next==='planos')renderFiles();window.scrollTo(0,0);return}
  if(action==='voice-labour'){startVoiceEntry('labourForm');return}
  if(action==='parse-labour'){applyLabourSpeech();laborDraft=null;return}
  if(action==='calculate-labour'){
