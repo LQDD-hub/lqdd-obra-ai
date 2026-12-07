@@ -886,7 +886,9 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
- if(action==='view-measurement'){viewingMeasurementId=button.dataset.id;renderModule();return}\n if(action==='close-measurement-detail'){viewingMeasurementId=null;renderModule();return}\n if(action==='edit-measurement'){editingMeasurementId=button.dataset.id;viewingMeasurementId=null;renderModule();return}
+ if(action==='view-measurement'){viewingMeasurementId=button.dataset.id;renderModule();return}
+ if(action==='close-measurement-detail'){viewingMeasurementId=null;renderModule();return}
+ if(action==='edit-measurement'){editingMeasurementId=button.dataset.id;viewingMeasurementId=null;renderModule();return}
  if(action==='delete-measurement'){
   if(!confirm('¿Borrar esta medición? Los materiales vinculados conservarán sus datos, pero aparecerán como medición eliminada.'))return;
   d.measurements=d.measurements.filter(x=>x.id!==button.dataset.id);persistData();renderModule();return;
