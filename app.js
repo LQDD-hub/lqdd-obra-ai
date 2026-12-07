@@ -340,8 +340,8 @@ function normalizeConstructionSpeech(value){
   return n===null?whole:String(n);
  });
  // «cuatro metros y medio» sin convertir el medio en una unidad independiente.
- t=t.replace(/(\\d+(?:\\.\\d+)?)\\s+metros?\\s+y\\s+medio\\b/g,'$1.5 m');
- return t.replace(/\\s+/g,' ');
+ t=t.replace(/(\d+(?:\.\d+)?)\s+metros?\s+y\s+medio\b/g,'$1.5 m');
+ return t.replace(/\s+/g,' ');
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
