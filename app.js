@@ -917,7 +917,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
    if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v59'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v59);
+    sessionStorage.setItem('lqdd-sw-reloaded','v59');
     window.location.reload();
    }
   });
