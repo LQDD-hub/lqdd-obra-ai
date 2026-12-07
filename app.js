@@ -486,13 +486,13 @@ function classifyPlanText(text){
  }
  const clauses=flat.split(/\s*[•·]\s*|(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
  for(const clause of clauses){
-  const doorCount=clause.match(/\b(\d+)\s+puertas?\b/i);
-  const windowCount=clause.match(/\b(\d+)\s+ventanas?\b/i);
-  const wallCount=clause.match(/\b(\d+)\s+tabiques?\b/i);
-  if(doorCount)addUnique(openings,doorCount[1]+' puertas mencionadas en el texto; no localizadas gráficamente');
-  if(windowCount)addUnique(openings,windowCount[1]+' ventanas mencionadas en el texto; no localizadas gráficamente');
-  if(/\b(puerta|ventana)\b/i.test(clause)&&!doorCount&&!windowCount)addUnique(openings,clause);
-  if(wallCount)addUnique(walls,wallCount[1]+' tabiques mencionados en el texto; no medidos gráficamente');
+  const countWords={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+  const countIn=(word)=>{const m=clause.match(new RegExp('\\\\b(\\\\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\\\\s+'+word+'\\\\b','i'));return m?(countWords[m[1].toLowerCase()]||Number(m[1])):null};
+  const doorCount=countIn('puertas?'),windowCount=countIn('ventanas?'),wallCount=countIn('tabiques?');
+  if(doorCount)addUnique(openings,doorCount+' puertas mencionadas en el texto; no localizadas gráficamente');
+  if(windowCount)addUnique(openings,windowCount+' ventanas mencionadas en el texto; no localizadas gráficamente');
+  if(/\\b(puerta|ventana)\\b/i.test(clause)&&!doorCount&&!windowCount)addUnique(openings,clause);
+  if(wallCount)addUnique(walls,wallCount+' tabiques mencionados en el texto; no medidos gráficamente');
   if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!wallCount)addUnique(walls,clause);
  }
  return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
@@ -734,13 +734,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=44',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=45',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v44'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v44');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v45'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v45');
     window.location.reload();
    }
   });
