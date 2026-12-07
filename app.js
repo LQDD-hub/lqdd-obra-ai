@@ -297,15 +297,19 @@ function renderMeasurements(){
 function normalizeConstructionSpeech(value){
  const ones={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
  const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):(Number.isFinite(Number(w))?Number(w):null));
- let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
  const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|\\d+';
- t=t.replace(new RegExp('\\b('+words+')\\s+metros?\\s+(?:y\\s+|con\\s+)?('+words+')\\s*(?:centimetros?|cm)?\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0')+' m');
- t=t.replace(new RegExp('\\b('+words+')\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0'));
- t=t.replace(new RegExp('\\b('+words+')\\b','g'),w=>val(w)===null?w:String(val(w)));
+ // Reconoce decimales dictados completos: «cuatro metros con setenta y ocho».
+ const verbalDecimal=new RegExp('\\\\b('+words+')\\\\s+metros?\\\\s+(?:(?:y|con)\\\\s+)?('+words+')(?:\\\\s+y\\\\s+('+words+'))?\\\\s*(?:centimetros?|cm)?\\\\b','g');
+ t=t.replace(verbalDecimal,(_,a,b,c)=>{const whole=val(a),fraction=val(b)+(c?val(c):0);return whole+'.'+String(fraction).padStart(2,'0')+' m'});
+ // También admite «cuatro con setenta y ocho» sin repetir la unidad.
+ const verbalDecimalShort=new RegExp('\\\\b('+words+')\\\\s+con\\\\s+('+words+')(?:\\\\s+y\\\\s+('+words+'))?\\\\b','g');
+ t=t.replace(verbalDecimalShort,(_,a,b,c)=>{const whole=val(a),fraction=val(b)+(c?val(c):0);return whole+'.'+String(fraction).padStart(2,'0')});
+ t=t.replace(new RegExp('\\\\b('+words+')\\\\b','g'),w=>val(w)===null?w:String(val(w)));
  // El dictado suele separar los decimales: «tres veinte de largo» o «3 metros 20 de alto».
- t=t.replace(/\b(\d{1,2})\s+metros?\s+(?:y\s+|con\s+)?(\d{1,2})\s*(?=(?:de\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0')+' m');
- t=t.replace(/\b(\d{1,2})\s+(\d{1,2})\s+(?=(?:de\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0'));
- return t.replace(/(\d)\s*,\s*(\d)/g,'$1.$2').replace(/\s+/g,' ');
+ t=t.replace(/\\b(\\d{1,2})\\s+metros?\\s+(?:y\\s+|con\\s+)?(\\d{1,2})\\s*(?=(?:de\\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0')+' m');
+ t=t.replace(/\\b(\\d{1,2})\\s+(\\d{1,2})\\s+(?=(?:de\\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0'));
+ return t.replace(/(\\d)\\s*,\\s*(\\d)/g,'$1.$2').replace(/\\s+/g,' ');
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
