@@ -134,7 +134,24 @@ try { const parsed=JSON.parse(localStorage.getItem(STORAGE_DATA)||'{}'); project
 projects=projects.map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)}));
 function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));if(cloudUser)scheduleCloudSync();return true}catch{return false}}
 function persistData(){try{localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));if(cloudUser)scheduleCloudSync();return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
-window.LQDDImportPlanMeasurements=(items,sourceName)=>{const d=dataFor();if(!d||!Array.isArray(items)||!items.length)return {ok:false,message:'Abre un proyecto y selecciona al menos una estancia.'};const imported=[];for(const item of items){const area=Number(item.area),perimeter=Number(item.perimeter);if(!(area>0)||!(perimeter>0))continue;const m={id:uid(),name:String(item.name||'Estancia del plano').slice(0,100),unit:'m²',length:perimeter,width:0,height:0,quantity:1,result:area,sourcePlan:String(sourceName||'Plano editado'),verifiedDimension:'Superficie calculada a partir del contorno rectificado y escala calibrada; perímetro '+perimeter.toFixed(2)+' m',reviewed:true,updatedAt:new Date().toISOString()};d.measurements.push(m);imported.push(m)}if(!imported.length)return {ok:false,message:'No hay estancias con escala y superficie válidas.'};const saved=persistData();if(saved)renderModule();return {ok:saved, count:imported.length, message:saved?imported.length+' estancia(s) incorporadas a Mediciones.':'No se pudieron guardar las mediciones.'};};
+window.LQDDImportPlanMeasurements=(items,sourceName)=>{
+ const d=dataFor();
+ if(!d||!Array.isArray(items)||!items.length)return {ok:false,message:'Abre un proyecto y selecciona elementos del plano.'};
+ const imported=[];
+ for(const item of items){
+  const category=String(item.category||'estancia'),area=Number(item.area)||0,perimeter=Number(item.perimeter)||0,line=Number(item.length)||0;
+  let unit=String(item.unit||'m²'),result=area,name=String(item.name||'Elemento del plano');
+  if(category==='wall'||category==='dimension'){unit='ml';result=line;}
+  else if(category==='door'||category==='window'){unit='ud';result=1;}
+  else if(!(area>0)){continue;}
+  if(!(result>0))continue;
+  const m={id:uid(),name:name.slice(0,100),category,unit,length:category==='estancia'?perimeter:line,width:0,height:0,quantity:1,result,area,perimeter,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Trazado manual o contorno revisado sobre el plano y escala calibrada. Verificar cotas y geometría antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
+  d.measurements.push(m);imported.push(m);
+ }
+ if(!imported.length)return {ok:false,message:'No hay elementos con dimensiones válidas para importar.'};
+ const saved=persistData();if(saved)renderModule();
+ return {ok:saved,count:imported.length,message:saved?imported.length+' elemento(s) del plano incorporados a Mediciones. Revisa cada ficha antes de presupuestar.':'No se pudieron guardar las mediciones.'};
+};
 function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
 function project(){return projects.find(p=>p.id===selectedProjectId)||null}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
