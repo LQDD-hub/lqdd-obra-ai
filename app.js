@@ -145,7 +145,7 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
   else if(category==='door'||category==='window'){unit='ud';result=1;}
   else if(!(area>0)){continue;}
   if(!(result>0))continue;
-  const m={id:uid(),name:name.slice(0,100),category,unit,length:category==='estancia'?perimeter:line,width:0,height:0,quantity:1,result,area,perimeter,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Trazado manual o contorno revisado sobre el plano y escala calibrada. Verificar cotas y geometría antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
+  const m={id:uid(),name:name.slice(0,100),category,unit,length:Number(item.length)||(category==='estancia'?perimeter:line),width:Number(item.width)||0,height:Number(item.height)||0,quantity:1,result,area,perimeter,openingArea:Number(item.openingArea)||0,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Trazado manual o contorno revisado sobre el plano y escala calibrada. Verificar cotas y geometría antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
   d.measurements.push(m);imported.push(m);
  }
  if(!imported.length)return {ok:false,message:'No hay elementos con dimensiones válidas para importar.'};
