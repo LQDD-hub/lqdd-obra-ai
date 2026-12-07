@@ -211,3 +211,21 @@ img, svg{
 
 /* Revisión guiada de estancias y huecos del plano */
 .plan-review-list{display:grid;gap:10px;margin:12px 0 20px}.plan-review-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,150px);align-items:center;gap:12px;padding:12px;border:1px solid var(--border,#34465b);border-radius:14px;background:rgba(255,255,255,.025)}.plan-review-check{display:flex;align-items:center;gap:10px;min-width:0}.plan-review-check input{width:20px;height:20px;flex:0 0 auto;accent-color:#f5b64b}.plan-review-check span{display:grid;gap:3px;min-width:0}.plan-review-check strong{font-size:.98rem}.plan-review-check small{font-size:.78rem;color:var(--muted,#a9b5c5)}.plan-review-row>label:last-of-type{display:grid;gap:5px;font-size:.78rem;color:var(--muted,#a9b5c5)}.plan-review-row input[type=number]{width:100%;min-width:0;padding:9px;border:1px solid var(--border,#34465b);border-radius:9px;background:rgba(4,13,25,.5);color:inherit}@media(max-width:520px){.plan-review-row{grid-template-columns:minmax(0,1fr) 105px;gap:8px;padding:9px}.plan-review-check strong{font-size:.9rem}.plan-review-row>label:last-of-type{font-size:.72rem}}
+
+
+/* LQDD OBRA IA · formularios de medición y revisión en móvil */
+.plan-review-row{grid-template-columns:minmax(0,1fr) minmax(120px,170px);align-items:center}
+.plan-review-row>label:last-of-type{min-width:0}
+#measurementForm .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#measurementForm label,#openingForm label{min-width:0}
+#measurementForm input,#measurementForm select,#openingForm input,#openingForm select{box-sizing:border-box;max-width:100%}
+.module-tabs{scrollbar-width:thin}
+@media(max-width:520px){
+ .plan-review-row{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+ .plan-review-row>label:last-of-type{width:100%;display:grid;grid-template-columns:1fr;gap:6px}
+ .plan-review-row input[type=number]{width:100%;min-height:44px}
+ #measurementForm .form-grid{grid-template-columns:1fr}
+ .plan-review-check strong{overflow-wrap:anywhere}
+ .plan-review-check{align-items:flex-start}
+ .module-tabs button{padding:9px 11px;font-size:10px}
+}
