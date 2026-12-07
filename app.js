@@ -368,9 +368,29 @@ function renderVoiceMaterialEstimate(p){
 }
 function applyMeasurementSpeech(){
  const form=document.getElementById('measurementForm');if(!form)return;
- const p=parseMeasurementSpeech(form.elements.namedItem('voiceText').value);
- for(const [key,value] of Object.entries(p)){const input=form.elements.namedItem(key);if(input&&typeof value==='number'&&value>0)input.value=value}
+ const raw=form.elements.namedItem('voiceText').value;
+ const normalized=normalizeConstructionSpeech(raw);
+ const p=parseMeasurementSpeech(raw);
+ // Extracción directa y prioritaria de dimensiones etiquetadas: evita perder
+ // medidas dictadas como «7,78 de largo por dos con 31 de alto».
+ const dimensionMatches=[...normalized.matchAll(/(\\d+(?:\\.\\d+)?)\\s*(?:m|metros?)?\\s*(?:de\\s*)?(largo|longitud|alto|altura|ancho|anchura)\\b/gi)];
+ const found={};
+ for(const m of dimensionMatches){const key=/^(largo|longitud)$/i.test(m[2])?'length':/^(alto|altura)$/i.test(m[2])?'height':'width';if(!(found[key]>0))found[key]=Number(m[1]);}
+ const length=found.length||p.length||0;
+ const wallHeight=found.height||((p.workType==='tabique'||p.workType==='alicatado')?p.width:0)||0;
+ const width=found.width||((p.workType==='tabique'||p.workType==='alicatado')?wallHeight:p.width)||0;
+ const name=form.elements.namedItem('name');
+ if(name&&!name.value.trim()&&p.name)name.value=p.name;
+ const unit=form.elements.namedItem('unit');
+ if(unit&&p.unit)unit.value=p.unit;
+ const lengthInput=form.elements.namedItem('length'),widthInput=form.elements.namedItem('width'),heightInput=form.elements.namedItem('height');
+ if(lengthInput&&length>0)lengthInput.value=String(length);
+ if(widthInput&&width>0)widthInput.value=String(width);
+ if(heightInput&&p.height>0)heightInput.value=String(p.height);
+ const quantity=form.elements.namedItem('quantity');if(quantity&&!(Number(quantity.value)>0))quantity.value='1';
  updateMeasurementTotal();
+ const total=document.getElementById('measurementLiveTotal');
+ if(total&&!(length>0&&width>0)&&!(length>0&&p.unit==='ml'))total.textContent='No he podido reconocer todas las dimensiones. Prueba: «muro de 7,78 metros de largo por 2,31 metros de alto».';
 }
 function updateMeasurementTotal(){
  const form=document.getElementById('measurementForm');if(!form)return;
