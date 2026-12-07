@@ -86,7 +86,7 @@ async function syncCloudFromRemote(){
  const {data:cloudTombstones,error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);
  if(tombstoneError)throw tombstoneError;
  const tombstonedIds=new Set((cloudTombstones||[]).map(row=>row.project_id));
- if(tombstonedIds.size){projects=projects.filter(p=>!tombstonedIds.has(p.id));for(const id of tombstonedIds)delete projectData[id];persistProjects();persistData();for(const id of tombstonedIds)deleteProjectFiles(id).catch(()=>{})}
+ if(tombstonedIds.size){projects=projects.filter(p=>!tombstonedIds.has(p.id));for(const id of tombstonedIds)delete projectData[id];deletedProjectIds=[...new Set([...deletedProjectIds,...tombstonedIds])];persistDeletionQueue();persistProjects();persistData();for(const id of tombstonedIds)deleteProjectFiles(id).catch(()=>{})}
  await flushCloudDeletions();
  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
  if(error)throw error;
