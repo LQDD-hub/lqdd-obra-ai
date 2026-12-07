@@ -30,7 +30,7 @@ let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
 let deletedProjectIds=[];
 try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]');deletedProjectIds=Array.isArray(queued)?queued.filter(x=>typeof x==='string'):[]}catch{}
 function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
-async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
+async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
  const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
@@ -83,6 +83,10 @@ function openCloudDialog(){
 async function syncCloudFromRemote(){
  if(!cloudUser||!cloudClient)return;
  cloudStatus('Sincronizando…','busy');
+ const {data:cloudTombstones,error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);
+ if(tombstoneError)throw tombstoneError;
+ const tombstonedIds=new Set((cloudTombstones||[]).map(row=>row.project_id));
+ if(tombstonedIds.size){projects=projects.filter(p=>!tombstonedIds.has(p.id));for(const id of tombstonedIds)delete projectData[id];persistProjects();persistData();for(const id of tombstonedIds)deleteProjectFiles(id).catch(()=>{})}
  await flushCloudDeletions();
  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
  if(error)throw error;
