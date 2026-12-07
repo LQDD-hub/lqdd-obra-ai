@@ -301,29 +301,46 @@ function renderMeasurements(){
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique: 3,20 m de largo por 2,50 m de alto"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Rellenar medidas</button></div><label>Trabajo a realizar<select name="workType"><option value="tabique" '+(editing?.workType==='tabique'?'selected':'')+'>Tabique / muro</option><option value="suelo" '+(editing?.workType==='suelo'?'selected':'')+'>Suelo / solera</option><option value="alicatado" '+(editing?.workType==='alicatado'?'selected':'')+'>Alicatado / revestimiento</option><option value="pladur" '+(editing?.workType==='pladur'?'selected':'')+'>Tabique de pladur</option><option value="zanja" '+(editing?.workType==='zanja'?'selected':'')+'>Zanja / excavación</option><option value="pilar" '+(editing?.workType==='pilar'?'selected':'')+'>Pilar</option><option value="rodapie" '+(editing?.workType==='rodapie'?'selected':'')+'>Rodapié</option><option value="otro" '+(!editing?.workType||editing?.workType==='otro'?'selected':'')+'>Otro trabajo</option></select></label><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Altura / anchura (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 function parseMeasurementSpeech(value){
- const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
- const words={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const toNum=raw=>{
-  const t=raw.trim().replace(/\s+metros?$/,'').replace(/\s+m$/,'');
-  if(/^\d+(?:\.\d+)?$/.test(t))return Number(t);
-  const p=t.split(/\s+/);
-  if(p.length===3&&p[1]==='y'&&p[2]==='medio')return (words[p[0]]??0)+.5;
-  if(p.length===2&&p[1]==='medio')return (words[p[0]]??0)+.5;
-  if(p.length===3&&p[1]==='y'&&words[p[0]]!==undefined&&words[p[2]]!==undefined)return words[p[0]]+words[p[2]]/100;
-  return words[t]??0;
+ const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/,/g,'.').replace(/\\s+/g,' ').trim();
+ const small={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintiun:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100};
+ const cardinal=raw=>{
+  const s=raw.trim().replace(/^(?:de )+/,'').replace(/(?: metros?| m)$/,'').trim();
+  if(!s)return 0;
+  if(/^\\d+(?:\\.\\d+)?$/.test(s))return Number(s);
+  const decimal=s.match(/^(.+?)\\s+con\\s+(.+)$/);
+  if(decimal){
+   const whole=cardinal(decimal[1]),fractionWords=decimal[2].replace(/\\s+y\\s+/g,' ');
+   let fraction;
+   if(/^\\d{1,2}$/.test(fractionWords))fraction=Number(fractionWords)/100;
+   else if(small[fractionWords]!==undefined)fraction=small[fractionWords]/100;
+   else {const bits=fractionWords.split(' ');if(bits.length===2&&small[bits[0]]!==undefined&&small[bits[1]]!==undefined)fraction=(small[bits[0]]+small[bits[1]])/100;else fraction=NaN}
+   return Number.isFinite(whole)&&Number.isFinite(fraction)?whole+fraction:0;
+  }
+  const half=s.match(/^(.+?)\\s+y?\\s*(medio|media)$/);if(half)return cardinal(half[1])+.5;
+  if(small[s]!==undefined)return small[s];
+  const parts=s.split(/\\s+y\\s+|\\s+/).filter(Boolean);
+  if(parts.length===2&&small[parts[0]]!==undefined&&small[parts[1]]!==undefined)return small[parts[0]]+small[parts[1]];
+  return 0;
  };
- const number='(\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+y\\s+(?:medio|[a-z]+))?)';
- const capture=labels=>{const m=original.match(new RegExp('(?:'+labels+')\\s*(?:de|:)?\\s*'+number,'i'));return m?toNum(m[1]):0};
- const reverse=labels=>{const m=original.match(new RegExp(number+'\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labels+')\\b','i'));return m?toNum(m[1]):0};
+ const numberToken='(\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+(?:y\\s+)?(?:medio|media|[a-z]+))*(?:\\s+con\\s+(?:\\d+|[a-z]+)(?:\\s+y\\s+[a-z]+)?)?)';
+ const readAfter=(labelPattern)=>{
+  const m=original.match(new RegExp('(?:'+labelPattern+')\\s*(?:es|de|:)?\\s*'+numberToken,'i'));
+  return m?cardinal(m[1]):0;
+ };
+ const readBefore=(labelPattern)=>{
+  const m=original.match(new RegExp(numberToken+'\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labelPattern+')\\b','i'));
+  return m?cardinal(m[1]):0;
+ };
  const workType=/pladur|carton yeso|placa de yeso/.test(original)?'pladur':/tabique|pared|muro/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'otro';
- let length=capture('largo|longitud')||reverse('largo|longitud');
- let height=capture('alto|altura')||reverse('alto|altura');
- let width=capture('ancho|anchura')||reverse('ancho|anchura');
- const depth=capture('espesor|profundidad|fondo')||reverse('espesor|profundidad|fondo');
- const nums=[...original.matchAll(/\d+(?:\.\d+)?/g)].map(x=>Number(x[0]));
- if(!length&&nums.length)length=nums[0];
- if(!height&&nums.length>1)height=nums[1];
- if(!width&&nums.length>2)width=nums[2];
+ let length=readAfter('largo|longitud')||readBefore('largo|longitud');
+ let height=readAfter('alto|altura')||readBefore('alto|altura');
+ let width=readAfter('ancho|anchura')||readBefore('ancho|anchura');
+ const depth=readAfter('espesor|profundidad|fondo')||readBefore('espesor|profundidad|fondo');
+ // Fallback numérico solo para cifras explícitas que aún no se hayan asignado.
+ const numeric=[...original.matchAll(/\\d+(?:\\.\\d+)?/g)].map(x=>Number(x[0]));
+ if(!length&&numeric.length)length=numeric[0];
+ if(!height&&numeric.length>1)height=numeric[1];
+ if(!width&&numeric.length>2)width=numeric[2];
  if(workType==='suelo')width=width||height;
  if(['tabique','pladur','alicatado'].includes(workType))width=height||width;
  const unit=workType==='zanja'||workType==='pilar'?'m³':workType==='rodapie'?'ml':'m²';
