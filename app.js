@@ -296,7 +296,7 @@ function renderMeasurements(){
 }
 function normalizeConstructionSpeech(value){
  const ones={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):(/^\\d+$/.test(w)?Number(w):null));
+ const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):(Number.isFinite(Number(w))?Number(w):null));
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
  const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|\\d+';
  t=t.replace(new RegExp('\\b('+words+')\\s+metros?\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0')+' m');
@@ -306,14 +306,14 @@ function normalizeConstructionSpeech(value){
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
- const a=new RegExp(pattern+'\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?','gi');
- const b=new RegExp('(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?\\s*(?:de\\s*)?'+pattern+'\\b','gi');
+ const a=new RegExp(pattern+'\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?','gi');
+ const b=new RegExp('(\\d+(?:\\.\\d+)?)\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?\\s*(?:de\\s*)?'+pattern+'\\b','gi');
  for(const m of text.matchAll(a))matches.push(m);
  for(const m of text.matchAll(b))matches.push(m);
  if(!matches.length)return 0;
  matches.sort((x,y)=>x.index-y.index);
  const m=takeLast?matches[matches.length-1]:matches[0],n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
- return u==='mm'?n/1000:u==='cm'?n/100:n;
+ return u==='mm'||u==='milimetros'?n/1000:u==='cm'||u==='centimetros'?n/100:n;
 }
 function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5){
  if(!(area>0&&brick.lengthCm>0&&brick.heightCm>0))return null;
@@ -336,7 +336,7 @@ function parseMeasurementSpeech(value){
  let brick=null,estimate=null;
  if(brickText){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
-  if(!brick.lengthCm||!brick.heightCm){const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}}
+  const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
   const area=length>0&&height>0?length*height:0;
   if(area>0)estimate=estimateMasonryMaterials(area,brick,1,5);
