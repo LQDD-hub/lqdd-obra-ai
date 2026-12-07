@@ -464,7 +464,7 @@ function classifyPlanText(text){
  const clean=String(text||'').replace(/\r/g,'\n');
  const lines=clean.split(/\n+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
  const flat=clean.replace(/[\n\t]+/g,' ').replace(/\s+/g,' ').trim();
- const rooms=[],openings=[],walls=[],notes=[];
+ const rooms=[],roomKeys=new Set(),openings=[],walls=[],notes=[];
  const roomRx=/\b(sal[oó]n(?:\s*[-–]\s*(?:cocina|comedor))?|comedor|cocina|dormitorio(?:\s*\d+)?|habitaci[oó]n(?:\s*\d+)?|ba[nñ]o|aseo|distribuidor|pasillo|lavadero|terraza|porche|garaje)\b/gi;
  const roomMatches=[...flat.matchAll(roomRx)];
  for(let i=0;i<roomMatches.length;i++){
@@ -476,8 +476,9 @@ function classifyPlanText(text){
   const length=dimMatch?Number(dimMatch[1].replace(',','.')):null;
   const width=dimMatch?Number(dimMatch[2].replace(',','.')):null;
   const name=match[0].replace(/\s*[-–]\s*/g,'-').replace(/\s+/g,' ').trim();
-  if(area>0&&area<1000&&!rooms.some(r=>r.name.toLowerCase()===name.toLowerCase())){
-   rooms.push({name,area,length,width,source:(match[0]+' '+segment).trim()});
+  const roomKey=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–-]+/g,'');
+  if(area>0&&area<1000&&!roomKeys.has(roomKey)){
+   roomKeys.add(roomKey);rooms.push({name,area,length,width,source:(match[0]+' '+segment).trim()});
   }
  }
  const addUnique=(target,value)=>{const v=String(value||'').trim();if(v&&!target.includes(v))target.push(v)};
