@@ -181,8 +181,12 @@ function keepAppHistory(){
 keepAppHistory();
 window.addEventListener('popstate',()=>{
  sidebar.classList.remove('open');
+ if(currentView!=='inicio'||scopedProjectView){
+  showView('inicio',{fromBack:true});
+  try{history.pushState({lqddHomeGuard:true},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
+  return;
+ }
  showView('inicio',{fromBack:true});
- keepAppHistory();
 });
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && sidebar.classList.contains('open')){
@@ -911,13 +915,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=62',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=63',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v62'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v62');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v63'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v63');
     window.location.reload();
    }
   });
