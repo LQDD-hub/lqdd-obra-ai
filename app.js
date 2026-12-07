@@ -304,12 +304,15 @@ function normalizeConstructionSpeech(value){
  t=t.replace(new RegExp('\\b('+words+')\\b','g'),w=>val(w)===null?w:String(val(w)));
  return t.replace(/(\d)\s*,\s*(\d)/g,'$1.$2').replace(/\s+/g,' ');
 }
-function voiceDimension(text,labels,defaultUnit='m'){
- const pattern='(?:'+labels+')';
- let m=text.match(new RegExp(pattern+'\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?','i'));
- if(!m)m=text.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?\\s*(?:de\\s*)?'+pattern+'\\b','i'));
- if(!m)return 0;
- const n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
+function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
+ const pattern='(?:'+labels+')',matches=[];
+ const a=new RegExp(pattern+'\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?','gi');
+ const b=new RegExp('(\\d+(?:\\.\\d+)?)\\s*(mm|cm|metros?|m)?\\s*(?:de\\s*)?'+pattern+'\\b','gi');
+ for(const m of text.matchAll(a))matches.push(m);
+ for(const m of text.matchAll(b))matches.push(m);
+ if(!matches.length)return 0;
+ matches.sort((x,y)=>x.index-y.index);
+ const m=takeLast?matches[matches.length-1]:matches[0],n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
  return u==='mm'?n/1000:u==='cm'?n/100:n;
 }
 function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5){
@@ -324,11 +327,9 @@ function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5){
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(),text=normalizeConstructionSpeech(value);
  const workType=/tabique|pared|muro|fabrica/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
- const wallStart=Math.max(text.lastIndexOf('muro'),text.lastIndexOf('pared'),text.lastIndexOf('tabique'));
- const brickText=/ladrillo/.test(text)?(wallStart>0?text.slice(0,wallStart):text):'';
- const wallText=wallStart>=0?text.slice(wallStart):text;
- let length=voiceDimension(wallText,'largo|longitud','m'),width=voiceDimension(wallText,'ancho|anchura','m'),height=voiceDimension(wallText,'alto|altura','m'),thickness=voiceDimension(wallText,'espesor|grueso|grosor','cm');
- if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(wallText,'alto|altura','m');
+ const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
+ let length=voiceDimension(text,'largo|longitud','m',true),width=voiceDimension(text,'ancho|anchura','m',true),height=voiceDimension(text,'alto|altura','m',true),thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
+ if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
  if(!length&&workType==='pilar')length=height;
  const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
  const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
