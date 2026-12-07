@@ -770,6 +770,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
 });
 renderProjects();
 initCloud();
+window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
 document.addEventListener('copy',event=>event.preventDefault());
 document.addEventListener('cut',event=>event.preventDefault());
 document.addEventListener('contextmenu',event=>event.preventDefault());
