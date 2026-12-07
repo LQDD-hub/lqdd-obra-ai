@@ -316,7 +316,8 @@ function normalizeConstructionSpeech(value){
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
  const atom='(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\\d+(?:\\.\\d+)?)';
  const sequence=atom+'(?:\\s+y\\s+'+atom+')*';
- // Convierte decimales dictados con «coma», «punto» o «con».
+ // Decimales hablados: «dos con veintiuno», «dos con uno»,
+ // «seis coma setenta y ocho» o «dos con cero cinco».
  const decimal=new RegExp('\\b('+sequence+')\\s+(?:coma|punto|con)\\s+('+sequence+')\\b','g');
  t=t.replace(decimal,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(right);
@@ -324,7 +325,7 @@ function normalizeConstructionSpeech(value){
   const fraction=/^cero(?:\\s|$)/.test(right)?String(Math.round(b)).padStart(2,'0'):String(Math.round(b));
   return String(a)+'.'+fraction;
  });
- // «tres metros con veinte», «tres metros y medio» y expresiones equivalentes.
+ // Medidas con unidad explícita: «tres metros con veinte» y «tres metros y medio».
  const withUnit=new RegExp('\\b('+sequence+')\\s+metros?\\s+(?:con|y)\\s+('+sequence+'|medio|media)\\b','g');
  t=t.replace(withUnit,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left);
@@ -333,15 +334,13 @@ function normalizeConstructionSpeech(value){
   const b=parseSpanishConstructionNumber(right);
   return b===null?whole:String(a)+'.'+String(Math.round(b))+' m';
  });
- // Números en palabras restantes, incluidos cientos y miles.
+ // Convertir el resto de números escritos con palabras sin alterar cifras.
  const words=new RegExp('\\b('+sequence+')\\b','g');
- t=t.replace(words,(whole)=>{
+ t=t.replace(words,whole=>{
   const n=parseSpanishConstructionNumber(whole);
   return n===null?whole:String(n);
  });
- // «cuatro metros y medio» sin convertir el medio en una unidad independiente.
- t=t.replace(/(\d+(?:\.\d+)?)\s+metros?\s+y\s+medio\b/g,'$1.5 m');
- return t.replace(/\s+/g,' ');
+ return t.replace(/\\s+/g,' ');
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
