@@ -214,7 +214,7 @@ projectForm?.addEventListener('submit',event=>{
   event.preventDefault();const name=$('#projectName').value.trim(),location=$('#projectLocation').value.trim();
   if(!name){alert('Escribe el nombre del proyecto.');return}
   const p=createProject(name,location);if(!p)return;
-  projectForm.reset();dialog.close();activeWorkTab='planos';showView('obra');
+  projectForm.reset();dialog.close();activeWorkTab='resumen';showView('obra');
 });
 function renderProjects(){
   $('#projectCount').textContent=projects.length;
@@ -239,7 +239,7 @@ function renderProjects(){
     const date=document.createElement('small');date.textContent='Creado: '+new Date(p.createdAt||Date.now()).toLocaleDateString('es-ES');
     const copy=document.createElement('div');copy.className='project-card-copy';copy.append(title,loc,date);
     const icon=document.createElement('span');icon.className='project-card-icon';icon.textContent='▦';
-    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>{selectedProjectId=p.id;activeWorkTab='planos';showView('obra')});
+    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>{selectedProjectId=p.id;activeWorkTab='resumen';showView('obra')});
     card.append(icon,copy,open);grid.append(card);
   });
   section.append(grid);
