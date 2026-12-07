@@ -366,6 +366,8 @@ function parseMeasurementSpeech(value){
   new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?(?:de\\s*)?(?:espesor|profundidad|fondo)\\b'),
   new RegExp('(?:espesor|profundidad|fondo)\\s*(?:es\\s*)?(?:de\\s*)?('+numberExpr+')\\b')
  ]);
+ // Si solo se dicta una medida, conserva también ese primer valor en longitud.
+ if(!length&&!height){const first=original.match(new RegExp('(?:^|\\bde\\s+)('+numberExpr+')'));if(first){const n=numberValue(first[1]);if(Number.isFinite(n))length=n}}
  // Si no se nombran los ejes, interpreta las dos cantidades separadas por «por».
  if(!length||!height){
   const pair=original.match(new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?por\\s*('+numberExpr+')'));
