@@ -474,11 +474,11 @@ function classifyPlanText(text){
  return {rooms:rooms.slice(0,40),openings:[...new Set(openings)].slice(0,30),walls:[...new Set(walls)].slice(0,30),notes:[...new Set(notes)].slice(0,30),dimensions:extractDimensionCandidates(text)};
 }
 function renderPlanAnalysis(name,analysis){
- const {extracted='',pagesRead=0,usedOcr=false}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),dimensions=parsed.dimensions,out=$('#planAnalysis');
+ const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null,ocrPages=0}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),dimensions=parsed.dimensions,out=$('#planAnalysis');
  if(!out)return;
  const roomHtml=parsed.rooms.length?'<div class="plan-data-grid">'+parsed.rooms.map(r=>'<article class="plan-data-card"><strong>'+esc(r.name)+'</strong><b>'+fmt(r.area)+' m²</b><small>'+esc(r.source)+'</small><button type="button" class="small-button" data-action="use-plan-room" data-name="'+esc(r.name)+'" data-area="'+r.area+'">Revisar medición</button></article>').join('')+'</div>':'<p class="empty-projects">No se han reconocido superficies de estancias con suficiente claridad. No se inventarán datos.</p>';
  const list=items=>items.length?'<ul class="plan-detected-list">'+items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="empty-projects">No se han detectado datos fiables en este apartado.</p>';
- out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'reconocimiento OCR':'texto digital')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Importante:</strong> esta lectura organiza el texto encontrado; no es todavía una interpretación geométrica con IA. Revisa cada dato sobre el dibujo antes de aprobar mediciones.</div><section class="module-panel"><h3>① Estancias y superficies</h3><p>Superficies detectadas en el texto del plano.</p>'+roomHtml+'</section><section class="module-panel"><h3>② Cotas y dimensiones</h3>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<button type="button" class="dimension-chip" data-action="use-plan-dimension" data-value="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+'</section><section class="module-panel"><h3>③ Puertas y ventanas</h3>'+list(parsed.openings)+'</section><section class="module-panel"><h3>④ Tabiques, muros y elementos constructivos</h3>'+list(parsed.walls)+'</section><section class="module-panel"><h3>⑤ Escala, notas y normativa</h3>'+list(parsed.notes)+'</section><section class="module-panel"><h3>⑥ Revisar y guardar medición</h3><p>Completa o corrige los datos y aprueba. Nada se guarda como medición sin tu confirmación.</p><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><label>Descripción<input name="name" required placeholder="Ej. Salón-comedor"></label><label>Unidad<select name="unit"><option value="m²">m² · Superficie</option><option value="m³">m³ · Volumen</option><option value="ml">ml · Longitud</option><option value="ud">ud · Unidades</option></select></label><div class="form-grid"><label>Longitud / superficie (m)<input name="length" type="number" min="0" step="0.001" required></label><label>Anchura (m)<input name="width" type="number" min="0" step="0.001"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label></div><label>Cota comprobada<input name="verifiedDimension" placeholder="Dato revisado en el plano"></label><div class="live-total" id="planReviewTotal">Completa las dimensiones para calcular.</div><button class="primary-button" type="submit">Aprobar y guardar en Mediciones</button></form></section><details class="module-panel"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details><p class="field-help">La lectura se guarda en este dispositivo. Las cifras dudosas deben revisarse en el plano.</p>';
+ out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR media '+Math.round(ocrConfidence)+' % en '+ocrPages+' página(s)':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Importante:</strong> esta lectura organiza el texto encontrado; no es todavía una interpretación geométrica con IA. Revisa cada dato sobre el dibujo antes de aprobar mediciones.</div><section class="module-panel"><h3>① Estancias y superficies</h3><p>Superficies detectadas en el texto del plano.</p>'+roomHtml+'</section><section class="module-panel"><h3>② Cotas y dimensiones</h3>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<button type="button" class="dimension-chip" data-action="use-plan-dimension" data-value="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+'</section><section class="module-panel"><h3>③ Puertas y ventanas</h3>'+list(parsed.openings)+'</section><section class="module-panel"><h3>④ Tabiques, muros y elementos constructivos</h3>'+list(parsed.walls)+'</section><section class="module-panel"><h3>⑤ Escala, notas y normativa</h3>'+list(parsed.notes)+'</section><section class="module-panel"><h3>⑥ Revisar y guardar medición</h3><p>Completa o corrige los datos y aprueba. Nada se guarda como medición sin tu confirmación.</p><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><label>Descripción<input name="name" required placeholder="Ej. Salón-comedor"></label><label>Unidad<select name="unit"><option value="m²">m² · Superficie</option><option value="m³">m³ · Volumen</option><option value="ml">ml · Longitud</option><option value="ud">ud · Unidades</option></select></label><div class="form-grid"><label>Longitud / superficie (m)<input name="length" type="number" min="0" step="0.001" required></label><label>Anchura (m)<input name="width" type="number" min="0" step="0.001"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label></div><label>Cota comprobada<input name="verifiedDimension" placeholder="Dato revisado en el plano"></label><div class="live-total" id="planReviewTotal">Completa las dimensiones para calcular.</div><button class="primary-button" type="submit">Aprobar y guardar en Mediciones</button></form></section><details class="module-panel"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details><p class="field-help">La lectura se guarda en este dispositivo. Las cifras dudosas deben revisarse en el plano.</p>';
  out.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function saveFileAnalysis(id,analysis){
@@ -522,36 +522,48 @@ async function analyzePlanFile(file){
  const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
  if(file.analysis){renderPlanAnalysis(name,file.analysis);return}
  if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
- planAnalysisBusy=true;out.innerHTML='<div class="assistant-explainer">Analizando «'+esc(name)+'» por primera vez. El reconocimiento puede tardar; guardaremos el resultado para que no tengas que repetirlo.</div>';
+ planAnalysisBusy=true;
+ const showProgress=(message)=>{out.innerHTML='<div class="assistant-explainer">'+esc(message)+'</div>';};
  try{
-  let extracted='',pagesRead=0,usedOcr=false;
+  let extracted='',pagesRead=0,usedOcr=false;const ocrConfidences=[];
   if(blob.type==='application/pdf'||/\.pdf$/i.test(name)){
    const pdfjs=await loadPdfJs();const pdf=await pdfjs.getDocument({data:await blob.arrayBuffer()}).promise;
-   const pageLimit=Math.min(pdf.numPages,12);
-   for(let pageNo=1;pageNo<=pageLimit;pageNo++){
-    const page=await pdf.getPage(pageNo);const content=await page.getTextContent();
-    extracted+='\n[PÁGINA '+pageNo+']\n'+content.items.map(item=>item.str||'').join(' ');pagesRead++;
-   }
-   if(extracted.replace(/\s/g,'').length<35){
-    usedOcr=true;const worker=await createSpanishOcrWorker();
-    try{
-     const ocrPages=Math.min(pdf.numPages,5);
-     for(let pageNo=1;pageNo<=ocrPages;pageNo++){
-      const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:1.6});
-      const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-      await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
-      const result=await worker.recognize(canvas);extracted+='\n[OCR PÁGINA '+pageNo+']\n'+result.data.text;
-     }
-    }finally{await worker.terminate()}
-   }
+   const worker=await createSpanishOcrWorker();usedOcr=true;
+   try{
+    for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+     showProgress('Leyendo página '+pageNo+' de '+pdf.numPages+' de «'+name+'». Se combina el texto digital con OCR para incluir anotaciones escaneadas.');
+     await new Promise(resolve=>setTimeout(resolve,0));
+     const page=await pdf.getPage(pageNo);const textContent=await page.getTextContent();
+     const digitalText=textContent.items.map(item=>item.str||'').join(' ').trim();
+     const viewport=page.getViewport({scale:1.9});const canvas=document.createElement('canvas');
+     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     await page.render({canvasContext:canvas.getContext('2d',{willReadFrequently:true}),viewport}).promise;
+     const result=await worker.recognize(canvas);const ocrText=String(result.data.text||'').trim();
+     const confidence=Number(result.data.confidence);if(Number.isFinite(confidence))ocrConfidences.push(confidence);
+     extracted+='\n[PÁGINA '+pageNo+' · TEXTO DIGITAL]\n'+digitalText+'\n[PÁGINA '+pageNo+' · OCR]\n'+ocrText;
+     pagesRead++;canvas.width=0;canvas.height=0;page.cleanup?.();
+    }
+   }finally{await worker.terminate();}
+   await pdf.destroy?.();
   }else{
-   usedOcr=true;const api=await loadOcr();const worker=await api.createWorker('spa');
-   try{const bitmap=await createImageBitmap(blob),canvas=document.createElement('canvas'),scale=Math.min(3,Math.max(2,2400/Math.max(bitmap.width,bitmap.height)));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);for(let i=0;i<pixels.data.length;i+=4){const gray=pixels.data[i]*0.299+pixels.data[i+1]*0.587+pixels.data[i+2]*0.114,value=gray>185?255:Math.max(0,gray*0.72);pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;}ctx.putImageData(pixels,0,0);const result=await worker.recognize(canvas);extracted=result.data.text;pagesRead=1;bitmap.close();}finally{await worker.terminate()}
+   usedOcr=true;showProgress('Preparando la imagen «'+name+'» para reconocer textos, números y cotas…');
+   const worker=await createSpanishOcrWorker();
+   try{
+    const bitmap=await createImageBitmap(blob);
+    try{
+     const canvas=document.createElement('canvas');const scale=Math.min(3.5,Math.max(2.2,2800/Math.max(bitmap.width,bitmap.height)));
+     canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+     showProgress('Reconociendo el contenido de la imagen…');await new Promise(resolve=>setTimeout(resolve,0));
+     const result=await worker.recognize(canvas);extracted=String(result.data.text||'');
+     const confidence=Number(result.data.confidence);if(Number.isFinite(confidence))ocrConfidences.push(confidence);
+     pagesRead=1;canvas.width=0;canvas.height=0;
+    }finally{bitmap.close();}
+   }finally{await worker.terminate();}
   }
-  const analysis={extracted:extracted.trim(),pagesRead,usedOcr,analyzedAt:new Date().toISOString()};
-  await saveFileAnalysis(id,analysis);
-  file.analysis=analysis;
-  renderPlanAnalysis(name,analysis);
+  const averageConfidence=ocrConfidences.length?ocrConfidences.reduce((sum,value)=>sum+value,0)/ocrConfidences.length:null;
+  const analysis={extracted:extracted.trim(),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
+  await saveFileAnalysis(id,analysis);file.analysis=analysis;renderPlanAnalysis(name,analysis);
  }catch(error){out.innerHTML='<div class="check-list">No se pudo leer este archivo. Comprueba que el PDF no esté protegido y que tengas conexión para cargar las bibliotecas gratuitas de lectura. Detalle: '+esc(error.message||String(error))+'</div>'}
  finally{planAnalysisBusy=false}
 }
