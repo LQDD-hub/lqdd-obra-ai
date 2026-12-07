@@ -513,6 +513,10 @@ function materialReferencePrice(item){
   'cemento (sacos de 25 kg)':match('cemento saco 25 kg'),
   'arena de obra':match('arena obra')
  };
+ if(name.startsWith('ladrillo hueco sencillo'))return Math.max(0,num(match('ladrillo '+name.replace('ladrillo ','').replaceAll(' ',' ').replace('hueco sencillo ','hueco sencillo '))));
+ if(name.startsWith('ladrillo hueco doble'))return Math.max(0,num(match(name.replace('ladrillo ','ladrillo '))));
+ if(name.startsWith('ladrillo perforado 24x11x9'))return Math.max(0,num(match('ladrillo perforado 24x11x9')));
+ if(name==='bloque de hormigón')return Math.max(0,num(match('bloque hormigon 39x19x19')));
  if(Object.prototype.hasOwnProperty.call(direct,name))return Math.max(0,num(direct[name]));
  if(name==='cemento (estimación)')return num(match('cemento saco 25 kg'))/25;
  return 0;
