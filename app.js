@@ -923,7 +923,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
   });
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
-renderProjects();
+const cloudAccessButton=$('#cloudAccessButton');
+cloudAccessButton?.addEventListener('click',()=>openCloudDialog());
+try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
+cloudStatus('Conectar cuenta','info');
 initCloud();
 window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
 document.addEventListener('copy',event=>event.preventDefault());
