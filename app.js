@@ -338,7 +338,7 @@ function parseMeasurementSpeech(value){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
   const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
-  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*[:/]\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*(?::|\/|a)\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
   if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
  const quantity=1;
@@ -349,7 +349,7 @@ function renderVoiceMaterialEstimate(p){
  if(!p.brick){out.innerHTML='Dicta también el tipo de ladrillo y sus dimensiones para calcular materiales.';return}
  if(!p.estimate){out.innerHTML='<strong>'+esc(p.brick.type)+'</strong><p>Faltan las dimensiones completas del muro (largo y alto) o del ladrillo (largo y alto). No se inventarán cantidades.</p>';return}
  const e=p.estimate;
- out.innerHTML='<strong>Previsión automática de materiales · '+fmt(e.area)+' m² de muro</strong><ul><li>'+esc(p.brick.type)+': <b>'+e.brickCount+' unidades</b> (incluye '+e.wastePct+' % de merma)</li>'+(e.sandM3!==undefined?'<li>Mortero húmedo estimado: <b>'+fmt(e.mortarWetM3)+' m³</b></li><li>Cemento: <b>'+e.cementBags25+' sacos de 25 kg</b></li><li>Arena: <b>'+fmt(e.sandM3)+' m³</b></li>':'<li>Falta el ancho/espesor del ladrillo para calcular mortero, cemento y arena.</li>')+'</ul><small>Estimación provisional: junta de 1 cm, merma del 5 %, mortero 1:4 y factor seco 1,33. Revisa las hipótesis y la ficha del fabricante antes de comprar.</small>';
+ out.innerHTML='<strong>Previsión automática de materiales · '+fmt(e.area)+' m² de muro</strong><ul><li>'+esc(p.brick.type)+': <b>'+e.brickCount+' unidades</b> (incluye '+e.wastePct+' % de merma)</li>'+(e.sandM3!==undefined?'<li>Mortero húmedo estimado: <b>'+fmt(e.mortarWetM3)+' m³</b></li><li>Cemento: <b>'+e.cementBags25+' sacos de 25 kg</b></li><li>Arena: <b>'+fmt(e.sandM3)+' m³</b></li>':'<li>Falta el ancho/espesor del ladrillo para calcular mortero, cemento y arena.</li>')+'</ul><small>Hipótesis usadas: junta de '+fmt(e.jointCm)+' cm, merma '+fmt(e.wastePct)+' %, mortero '+esc(e.mix)+' y factor seco '+fmt(e.dryFactor||1.33)+'. Revisa las hipótesis y la ficha del fabricante antes de comprar.</small>';
 }
 function applyMeasurementSpeech(){
  const form=document.getElementById('measurementForm');if(!form)return;
@@ -794,7 +794,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=47',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=48',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
