@@ -939,7 +939,7 @@ async function renderFiles(){
    const edit=document.createElement('button');edit.type='button';edit.className='file-open';edit.textContent='Editar y medir';edit.addEventListener('click',async()=>{await openPlanViewer(file);window.LQDDPlanEditor?.open?.()});
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){await deleteFile(file.id);renderFiles()}});
-   actions.append(analyze,view,download,remove);row.append(info,actions);list.append(row);
+   actions.append(analyze,view,edit,download,remove);row.append(info,actions);list.append(row);
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
