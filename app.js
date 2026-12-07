@@ -1062,7 +1062,7 @@ workspace.addEventListener('click',async event=>{
  if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;
-  if(d.budget.some(x=>x.measurementId===m.id)){alert('Esta medición ya está importada al presupuesto.');return}
+  if(d.budget.some(x=>x.measurementId===m.id&&x.type!=='labor'&&!x.materialId)){alert('Esta medición ya está importada al presupuesto.');return}
   d.budget.push({id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0});persistData();renderModule();return;
  }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
