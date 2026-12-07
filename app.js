@@ -461,22 +461,46 @@ async function deleteFile(id){
 }
 let planAnalysisBusy=false;
 function classifyPlanText(text){
- const lines=text.split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+ const clean=String(text||'').replace(/\r/g,'\n');
+ const lines=clean.split(/\n+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+ const flat=clean.replace(/[\n\t]+/g,' ').replace(/\s+/g,' ').trim();
  const rooms=[],openings=[],walls=[],notes=[];
- const roomRx=/\b(sal[oó]n(?:[- ]comedor)?|comedor|cocina|dormitorio(?:\s*\d+)?|habitaci[oó]n(?:\s*\d+)?|ba[nñ]o|aseo|distribuidor|pasillo|lavadero|terraza|porche|garaje)\b/i;
- for(const line of lines){
-  const area=[...line.matchAll(/(\d{1,3}(?:[.,]\d{1,3})?)\s*m(?:²|2|\*)/gi)],room=line.match(roomRx);
-  if(room&&area.length){const value=Number(area[0][1].replace(',','.'));if(value>0&&value<1000&&!rooms.some(x=>x.name.toLowerCase()===room[0].toLowerCase()))rooms.push({name:room[0],area:value,source:line})}
-  if(/\b(puerta|ventana)\b/i.test(line))openings.push(line);
-  if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(line))walls.push(line);
-  if(/\b(escala|normativa|nota|observaci[oó]n|cota)\b/i.test(line))notes.push(line);
+ const roomRx=/\b(sal[oó]n(?:\s*[-–]\s*(?:cocina|comedor))?|comedor|cocina|dormitorio(?:\s*\d+)?|habitaci[oó]n(?:\s*\d+)?|ba[nñ]o|aseo|distribuidor|pasillo|lavadero|terraza|porche|garaje)\b/gi;
+ const roomMatches=[...flat.matchAll(roomRx)];
+ for(let i=0;i<roomMatches.length;i++){
+  const match=roomMatches[i],start=match.index+match[0].length,end=i+1<roomMatches.length?roomMatches[i+1].index:Math.min(flat.length,start+180);
+  const segment=flat.slice(start,end);
+  const areaMatch=segment.match(/(\d{1,3}(?:[.,]\d{1,3})?)\s*m(?:²|2|\*)/i);
+  const dimMatch=segment.match(/(\d{1,3}(?:[.,]\d{1,3})?)\s*[x×]\s*(\d{1,3}(?:[.,]\d{1,3})?)\s*m\b/i);
+  const area=areaMatch?Number(areaMatch[1].replace(',','.')):null;
+  const length=dimMatch?Number(dimMatch[1].replace(',','.')):null;
+  const width=dimMatch?Number(dimMatch[2].replace(',','.')):null;
+  const name=match[0].replace(/\s*[-–]\s*/g,'-').replace(/\s+/g,' ').trim();
+  if(area>0&&area<1000&&!rooms.some(r=>r.name.toLowerCase()===name.toLowerCase())){
+   rooms.push({name,area,length,width,source:(match[0]+' '+segment).trim()});
+  }
  }
- return {rooms:rooms.slice(0,40),openings:[...new Set(openings)].slice(0,30),walls:[...new Set(walls)].slice(0,30),notes:[...new Set(notes)].slice(0,30),dimensions:extractDimensionCandidates(text)};
+ const addUnique=(target,value)=>{const v=String(value||'').trim();if(v&&!target.includes(v))target.push(v)};
+ for(const line of lines){
+  if(/\b(escala|normativa|nota|observaci[oó]n|cota)\b/i.test(line))addUnique(notes,line);
+ }
+ const clauses=flat.split(/\s*[•·]\s*|(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
+ for(const clause of clauses){
+  const doorCount=clause.match(/\b(\d+)\s+puertas?\b/i);
+  const windowCount=clause.match(/\b(\d+)\s+ventanas?\b/i);
+  const wallCount=clause.match(/\b(\d+)\s+tabiques?\b/i);
+  if(doorCount)addUnique(openings,doorCount[1]+' puertas mencionadas en el texto; no localizadas gráficamente');
+  if(windowCount)addUnique(openings,windowCount[1]+' ventanas mencionadas en el texto; no localizadas gráficamente');
+  if(/\b(puerta|ventana)\b/i.test(clause)&&!doorCount&&!windowCount)addUnique(openings,clause);
+  if(wallCount)addUnique(walls,wallCount[1]+' tabiques mencionados en el texto; no medidos gráficamente');
+  if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!wallCount)addUnique(walls,clause);
+ }
+ return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
 }
 function renderPlanAnalysis(name,analysis){
  const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null,ocrPages=0}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),dimensions=parsed.dimensions,out=$('#planAnalysis');
  if(!out)return;
- const roomHtml=parsed.rooms.length?'<div class="plan-data-grid">'+parsed.rooms.map(r=>'<article class="plan-data-card"><strong>'+esc(r.name)+'</strong><b>'+fmt(r.area)+' m²</b><small>'+esc(r.source)+'</small><button type="button" class="small-button" data-action="use-plan-room" data-name="'+esc(r.name)+'" data-area="'+r.area+'">Revisar medición</button></article>').join('')+'</div>':'<p class="empty-projects">No se han reconocido superficies de estancias con suficiente claridad. No se inventarán datos.</p>';
+ const roomHtml=parsed.rooms.length?'<div class="plan-data-grid">'+parsed.rooms.map(r=>'<article class="plan-data-card"><strong>'+esc(r.name)+'</strong><b>'+fmt(r.area)+' m²</b>'+(r.length&&r.width?'<small>Dimensiones detectadas: '+fmt(r.length)+' × '+fmt(r.width)+' m</small>':'')+'<small>'+esc(r.source)+'</small><button type="button" class="small-button" data-action="use-plan-room" data-name="'+esc(r.name)+'" data-area="'+r.area+'" data-length="'+(r.length||'')+'" data-width="'+(r.width||'')+'">Revisar medición</button></article>').join('')+'</div>':'<p class="empty-projects">No se han reconocido superficies de estancias con suficiente claridad. No se inventarán datos.</p>';
  const list=items=>items.length?'<ul class="plan-detected-list">'+items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="empty-projects">No se han detectado datos fiables en este apartado.</p>';
  out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR media '+Math.round(ocrConfidence)+' % en '+ocrPages+' página(s)':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Importante:</strong> esta lectura organiza el texto encontrado; no es todavía una interpretación geométrica con IA. Revisa cada dato sobre el dibujo antes de aprobar mediciones.</div><section class="module-panel"><h3>① Estancias y superficies</h3><p>Superficies detectadas en el texto del plano.</p>'+roomHtml+'</section><section class="module-panel"><h3>② Cotas y dimensiones</h3>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<button type="button" class="dimension-chip" data-action="use-plan-dimension" data-value="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+'</section><section class="module-panel"><h3>③ Puertas y ventanas</h3>'+list(parsed.openings)+'</section><section class="module-panel"><h3>④ Tabiques, muros y elementos constructivos</h3>'+list(parsed.walls)+'</section><section class="module-panel"><h3>⑤ Escala, notas y normativa</h3>'+list(parsed.notes)+'</section><section class="module-panel"><h3>⑥ Revisar y guardar medición</h3><p>Completa o corrige los datos y aprueba. Nada se guarda como medición sin tu confirmación.</p><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><label>Descripción<input name="name" required placeholder="Ej. Salón-comedor"></label><label>Unidad<select name="unit"><option value="m²">m² · Superficie</option><option value="m³">m³ · Volumen</option><option value="ml">ml · Longitud</option><option value="ud">ud · Unidades</option></select></label><div class="form-grid"><label>Longitud / superficie (m)<input name="length" type="number" min="0" step="0.001" required></label><label>Anchura (m)<input name="width" type="number" min="0" step="0.001"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label></div><label>Cota comprobada<input name="verifiedDimension" placeholder="Dato revisado en el plano"></label><div class="live-total" id="planReviewTotal">Completa las dimensiones para calcular.</div><button class="primary-button" type="submit">Aprobar y guardar en Mediciones</button></form></section><details class="module-panel"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details><p class="field-help">La lectura se guarda en este dispositivo. Las cifras dudosas deben revisarse en el plano.</p>';
  out.scrollIntoView({behavior:'smooth',block:'start'});
@@ -652,9 +676,9 @@ workspace.addEventListener('click',event=>{
   projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();deleteProjectFiles(p.id).catch(()=>{});selectedProjectId=projects[0]?.id||null;showView('inicio');return;
  }
  if(action==='use-plan-room'){
-  const form=$('#planReviewForm');if(!form)return;const area=num(button.dataset.area),name=button.dataset.name||'Estancia';
-  form.elements.namedItem('name').value=name;form.elements.namedItem('unit').value='m²';form.elements.namedItem('length').value=area;form.elements.namedItem('width').value=1;form.elements.namedItem('height').value='';form.elements.namedItem('quantity').value=1;form.elements.namedItem('verifiedDimension').value='Superficie detectada por OCR: '+area+' m² · comprobar en plano';
-  const total=$('#planReviewTotal');if(total)total.textContent='Superficie preliminar: '+fmt(area)+' m² · pendiente de revisión';
+  const form=$('#planReviewForm');if(!form)return;const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';
+  form.elements.namedItem('name').value=name;form.elements.namedItem('unit').value='m²';form.elements.namedItem('length').value=length||area;form.elements.namedItem('width').value=width||1;form.elements.namedItem('height').value='';form.elements.namedItem('quantity').value=1;form.elements.namedItem('verifiedDimension').value=(length&&width?'Dimensiones extraídas del texto: '+fmt(length)+' × '+fmt(width)+' m; superficie indicada: ':'Superficie detectada por OCR: ')+area+' m² · comprobar en plano';
+  const total=$('#planReviewTotal');if(total)total.textContent='Superficie preliminar: '+fmt(length&&width?length*width:area)+' m² · pendiente de revisión';
   form.scrollIntoView({behavior:'smooth',block:'center'});return;
  }
  if(action==='use-plan-dimension'){
