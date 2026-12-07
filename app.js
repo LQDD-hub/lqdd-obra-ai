@@ -292,40 +292,71 @@ function renderPlans(){
 function renderMeasurements(){
  const d=dataFor();const editing=d.measurements.find(m=>m.id===editingMeasurementId);
  const rows=d.measurements.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+fmt(m.length)+' × '+fmt(m.width)+' × '+fmt(m.height)+'</td><td><strong>'+fmt(m.result)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action" data-action="import-measurement" data-id="'+m.id+'">Al presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique del salón, largo 4 metros y alto 2,50 metros"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Rellenar medidas</button></div><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><input type="hidden" name="voiceEstimate" value=""><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique del salón, largo 4 metros y alto 2,50 metros"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Interpretar y calcular</button></div><div id="voiceMaterialEstimate" class="live-total">Dicta el muro, sus dimensiones y el tipo y tamaño del ladrillo para obtener la medición y los materiales.</div><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
+}
+function normalizeConstructionSpeech(value){
+ const ones={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+ const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):(Number.isFinite(Number(w))?Number(w):null));
+ let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|\\d+';
+ t=t.replace(new RegExp('\\b('+words+')\\s+metros?\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0')+' m');
+ t=t.replace(new RegExp('\\b('+words+')\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0'));
+ t=t.replace(new RegExp('\\b('+words+')\\b','g'),w=>val(w)===null?w:String(val(w)));
+ return t.replace(/(\d)\s*,\s*(\d)/g,'$1.$2').replace(/\s+/g,' ');
+}
+function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
+ const pattern='(?:'+labels+')',matches=[];
+ const a=new RegExp(pattern+'\\s*(?:de|:)?\\s*(\\d+(?:\\.\\d+)?)\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?','gi');
+ const b=new RegExp('(\\d+(?:\\.\\d+)?)\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?\\s*(?:de\\s*)?'+pattern+'\\b','gi');
+ for(const m of text.matchAll(a))matches.push(m);
+ for(const m of text.matchAll(b))matches.push(m);
+ if(!matches.length)return 0;
+ matches.sort((x,y)=>x.index-y.index);
+ const m=takeLast?matches[matches.length-1]:matches[0],n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
+ return u==='mm'||u.startsWith('milimetro')?n/1000:u==='cm'||u.startsWith('centimetro')?n/100:n;
+}
+function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4){
+ if(!(area>0&&brick.lengthCm>0&&brick.heightCm>0))return null;
+ const joint=jointCm/100,bl=brick.lengthCm/100,bh=brick.heightCm/100,bw=brick.widthCm/100;
+ const theoretical=area/((bl+joint)*(bh+joint)),brickCount=Math.ceil(theoretical*(1+wastePct/100));
+ if(!(bw>0))return {area,brickCount,theoreticalBricks:theoretical,needsThickness:true,jointCm,wastePct};
+ const wallThickness=bw,wallVolume=area*wallThickness,brickSolidVolume=theoretical*bl*bh*bw,mortarWet=Math.max(0,wallVolume-brickSolidVolume),mortarDry=mortarWet*1.33;
+ const cementM3=mortarDry/(mixSandParts+1),sandM3=mortarDry*mixSandParts/(mixSandParts+1),cementKg=cementM3*1440;
+ return {area,brickCount,theoreticalBricks:theoretical,mortarWetM3:mortarWet,cementBags25:Math.ceil(cementKg/25),sandM3,jointCm,wastePct,mix:'1:'+mixSandParts,dryFactor:1.33};
 }
 function parseMeasurementSpeech(value){
- const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
- const ones={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20};
- const tens={treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const val=w=>ones[w]??tens[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):0);
- let text=original;
- const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+';
- text=text.replace(new RegExp('\\\\b('+words+')\\\\s+con\\\\s+('+words+')\\\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0'));
- text=text.replace(new RegExp('\\\\b('+words+')\\\\b','g'),w=>String(val(w)));
- text=text.replace(/(\\d)\\s*,\\s*(\\d)/g,'$1.$2');
- text=text.replace(/(\\d+(?:\\.\\d+)?)\\s*(?:centimetros?|cm)\\b/g,(_,n)=>String(Number(n)/100));
- text=text.replace(/(\\d+(?:\\.\\d+)?)\\s*(?:milimetros?|mm)\\b/g,(_,n)=>String(Number(n)/1000));
- text=text.replace(/(\\d+(?:\\.\\d+)?)\\s*(?:metros?|m)\\b/g,'$1');
- const get=(labels)=>{const m=text.match(new RegExp('(?:'+labels+')\\\\s*(?:de|:)?\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)','i'));return m?Number(m[1]):0};
- const rev=(labels)=>{const m=text.match(new RegExp('(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*(?:de\\\\s*)?(?:'+labels+')\\\\b','i'));return m?Number(m[1]):0};
- const workType=/tabique|pared|muro/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
- let length=get('largo|longitud')||rev('largo|longitud');
- let width=get('ancho|anchura')||rev('ancho|anchura');
- let height=get('espesor|profundidad|fondo')||rev('espesor|profundidad|fondo');
- if(['tabique','alicatado'].includes(workType))width=get('alto|altura')||rev('alto|altura')||width;
- if(workType==='pilar')length=get('alto|altura')||rev('alto|altura')||length;
- const nums=[...text.matchAll(/\\b\\d+(?:\\.\\d+)?\\b/g)].map(m=>Number(m[0]));
- if(!length&&nums.length)length=nums[0];if(!width&&nums.length>1)width=nums[1];if(!height&&nums.length>2)height=nums[2];
+ const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(),text=normalizeConstructionSpeech(value);
+ const workType=/tabique|pared|muro|fabrica/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
+ let length=voiceDimension(text,'largo|longitud','m',true),width=voiceDimension(text,'ancho|anchura','m',true),height=voiceDimension(text,'alto|altura','m',true),thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
+ if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
+ if(!length&&workType==='pilar')length=height;
  const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
- const name=({tabique:'Tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
- return {name,workType,length,width,height,quantity:1,unit};
+ const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
+ let brick=null,estimate=null;
+ if(brickText){
+  brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
+  const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
+  if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
+  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*[:/]\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
+ }
+ const quantity=1;
+ return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
+}
+function renderVoiceMaterialEstimate(p){
+ const out=document.getElementById('voiceMaterialEstimate');if(!out)return;
+ if(!p.brick){out.innerHTML='Dicta también el tipo de ladrillo y sus dimensiones para calcular materiales.';return}
+ if(!p.estimate){out.innerHTML='<strong>'+esc(p.brick.type)+'</strong><p>Faltan las dimensiones completas del muro (largo y alto) o del ladrillo (largo y alto). No se inventarán cantidades.</p>';return}
+ const e=p.estimate;
+ out.innerHTML='<strong>Previsión automática de materiales · '+fmt(e.area)+' m² de muro</strong><ul><li>'+esc(p.brick.type)+': <b>'+e.brickCount+' unidades</b> (incluye '+e.wastePct+' % de merma)</li>'+(e.sandM3!==undefined?'<li>Mortero húmedo estimado: <b>'+fmt(e.mortarWetM3)+' m³</b></li><li>Cemento: <b>'+e.cementBags25+' sacos de 25 kg</b></li><li>Arena: <b>'+fmt(e.sandM3)+' m³</b></li>':'<li>Falta el ancho/espesor del ladrillo para calcular mortero, cemento y arena.</li>')+'</ul><small>Estimación provisional: junta de 1 cm, merma del 5 %, mortero 1:4 y factor seco 1,33. Revisa las hipótesis y la ficha del fabricante antes de comprar.</small>';
 }
 function applyMeasurementSpeech(){
  const form=document.getElementById('measurementForm');if(!form)return;
  const p=parseMeasurementSpeech(form.elements.namedItem('voiceText').value);
- for(const [key,value] of Object.entries(p)){const input=form.elements.namedItem(key);if(input&&value!==''&&value!==0)input.value=value}
- if(p.length>0&&p.width>0&&p.unit==='m²'){form.elements.namedItem('unit').value='m²';form.elements.namedItem('height').value='';}
+ for(const [key,value] of Object.entries(p)){const input=form.elements.namedItem(key);if(input&&typeof value==='number'&&value>0)input.value=value}
+ const estimateField=form.elements.namedItem('voiceEstimate');if(estimateField)estimateField.value=p.estimate?JSON.stringify({brick:p.brick,estimate:p.estimate}):'';
+ const areaOut=document.getElementById('voiceMaterialEstimate');if(areaOut)renderVoiceMaterialEstimate(p);
  updateMeasurementTotal();
 }
 function updateMeasurementTotal(){
@@ -660,9 +691,12 @@ workspace.addEventListener('submit',event=>{
  if(form.id==='measurementForm'){
   const unit=String(fd.get('unit')),l=num(fd.get('length')),w=num(fd.get('width')),h=num(fd.get('height')),q=num(fd.get('quantity'));
   if(q<=0||(['m²','m³','ml'].includes(unit)&&l<=0)||(['m²','m³'].includes(unit)&&w<=0)||(unit==='m³'&&h<=0)){alert('Introduce dimensiones mayores que cero para la unidad elegida.');return}
-  const m={id:fd.get('id')||uid(),name:String(fd.get('name')).trim(),unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),updatedAt:new Date().toISOString()};
+  const m={id:fd.get('id')||uid(),name:String(fd.get('name').trim()),unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),updatedAt:new Date().toISOString()};
   const index=d.measurements.findIndex(x=>x.id===m.id);if(index>=0)d.measurements[index]=m;else d.measurements.push(m);
   d.materials.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result*x.consumption;x.calculated=x.quantity*(1+x.waste/100)});
+  const estimateText=String(fd.get('voiceEstimate')||'');
+  d.materials=d.materials.filter(x=>!(x.measurementId===m.id&&x.calculationMode==='voice-estimate'));
+  if(estimateText){try{const parsed=JSON.parse(estimateText),e=parsed.estimate,brick=parsed.brick;if(e&&brick){const add=(name,quantity,unitLabel,waste=0,consumption=1)=>{const base=quantity;d.materials.push({id:uid(),name,quantity:base,materialUnit:unitLabel,waste,unitPrice:0,calculated:base*(1+waste/100),measurementId:m.id,consumption,calculationMode:'voice-estimate'});};add(brick.type,e.brickCount,'ud',0);if(e.sandM3!==undefined){add('Mortero de agarre estimado',e.mortarWetM3,'m³',0);add('Cemento (sacos de 25 kg)',e.cementBags25,'sacos',0);add('Arena',e.sandM3,'m³',0)}}}catch(error){console.warn('No se pudo guardar la estimación de materiales dictada:',error)}}
   d.budget.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result;x.name=m.name;x.unit=m.unit});
   editingMeasurementId=null;if(persistData())renderModule();
  }
@@ -760,7 +794,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=46',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=47',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
