@@ -313,7 +313,7 @@ function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  if(!matches.length)return 0;
  matches.sort((x,y)=>x.index-y.index);
  const m=takeLast?matches[matches.length-1]:matches[0],n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
- return u==='mm'||u==='milimetros'?n/1000:u==='cm'||u==='centimetros'?n/100:n;
+ return u==='mm'||u.startsWith('milimetro')?n/1000:u==='cm'||u.startsWith('centimetro')?n/100:n;
 }
 function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4){
  if(!(area>0&&brick.lengthCm>0&&brick.heightCm>0))return null;
@@ -338,7 +338,7 @@ function parseMeasurementSpeech(value){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
   const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
-  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:de\\s*)?merma|merma\\s*(?:de)?\\s*(\\d+(?:\\.\\d+)?)\\s*%/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\\d+)\\s*[:/]\\s*(\\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*[:/]\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
   if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
  const quantity=1;
