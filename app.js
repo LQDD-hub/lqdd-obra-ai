@@ -303,9 +303,9 @@ function normalizeConstructionSpeech(value){
  t=t.replace(new RegExp('\\b('+words+')\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0'));
  t=t.replace(new RegExp('\\b('+words+')\\b','g'),w=>val(w)===null?w:String(val(w)));
  // El dictado suele separar los decimales: «tres veinte de largo» o «3 metros 20 de alto».
- t=t.replace(/\\b(\\d{1,2})\\s+metros?\\s+(?:y\\s+|con\\s+)?(\\d{1,2})\\s*(?=(?:de\\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0')+' m');
- t=t.replace(/\\b(\\d{1,2})\\s+(\\d{1,2})\\s+(?=(?:de\\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0'));
- return t.replace(/(\\d)\\s*,\\s*(\\d)/g,'$1.$2').replace(/\\s+/g,' ');
+ t=t.replace(/\b(\d{1,2})\s+metros?\s+(?:y\s+|con\s+)?(\d{1,2})\s*(?=(?:de\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0')+' m');
+ t=t.replace(/\b(\d{1,2})\s+(\d{1,2})\s+(?=(?:de\s*)?(?:largo|longitud|alto|altura|ancho|anchura)\b)/g,(_,a,b)=>a+'.'+b.padStart(2,'0'));
+ return t.replace(/(\d)\s*,\s*(\d)/g,'$1.$2').replace(/\s+/g,' ');
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
