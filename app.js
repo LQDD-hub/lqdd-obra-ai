@@ -165,7 +165,16 @@ function showView(view,options={}){
   renderModule();
   window.scrollTo(0,0);
 }
-$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+// Navegación delegada para botones principales y pestañas creadas dinámicamente.
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-view]');
+ if(!button)return;
+ const view=button.dataset.view;
+ if(!MODULES[view])return;
+ event.preventDefault();
+ try{showView(view)}catch(error){console.error('LQDD navigation error:',error);workspace.hidden=false;workspace.innerHTML='<section class="module-panel"><h3>No se pudo abrir este apartado</h3><p>Vuelve a intentarlo. Si continúa, recarga la aplicación.</p></section>'}
+});
+
 function keepAppHistory(){
  try{history.replaceState({lqddHome:true},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
 }
