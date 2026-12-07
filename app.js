@@ -497,7 +497,6 @@ function classifyPlanText(text){
   }
   if(/\b(puerta|ventana)\b/i.test(clause)&&!hasDoorOrWindow)addUnique(openings,clause);
   if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!hasWall)addUnique(walls,clause);
-  if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!wallCount)addUnique(walls,clause);
  }
  return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
 }
