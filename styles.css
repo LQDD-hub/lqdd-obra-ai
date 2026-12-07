@@ -226,3 +226,7 @@ img, svg{
 
 /* Calculadora de materiales a ancho completo, debajo del dictado */
 #materialForm .material-quick-calc{display:block;width:100%;max-width:none;box-sizing:border-box;grid-column:1/-1}
+
+
+/* Calculadora de materiales plegable */
+.material-calculator{width:100%;margin:12px 0 18px;border:1px solid #80652e;border-radius:14px;background:#111f31;overflow:hidden}.material-calculator>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px;cursor:pointer;list-style:none;color:#f4c46a;font:800 16px Manrope}.material-calculator>summary::-webkit-details-marker{display:none}.material-calculator>summary:after{content:'＋';font-size:20px}.material-calculator[open]>summary:after{content:'−'}.material-calculator .material-quick-calc{margin:0;border:0;border-top:1px solid #80652e;border-radius:0}
