@@ -365,7 +365,7 @@ function applyLabourSpeech(){
 function measurementsForSelectedProject(){return dataFor()?.measurements||[]}
 function updateLabourTotal(){const f=$('#labourForm');if(!f)return;const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),o=$('#labourLiveTotal');if(o)o.textContent='Importe de mano de obra: '+fmt(q*p)+' €'}
 function renderPlans(){
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Sube un plano y extrae automáticamente cotas y texto legible.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. El análisis se realiza en tu dispositivo; no se envía el plano a ningún servidor.</p><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
+ return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Abre el dibujo aquí mismo, amplíalo y después analiza sus cotas y estancias.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los documentos se guardan en este dispositivo y no se envían a ningún servidor.</p><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next">›</button><button type="button" class="small-button" data-viewer="zoom-out">−</button><button type="button" class="small-button" data-viewer="zoom-in">＋</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">Amplía para leer las cotas. En móvil puedes desplazarte por el dibujo; utiliza los controles para cambiar de página y tamaño.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
 }
 function renderMeasurements(){
  const d=dataFor(),editing=d.measurements.find(m=>m.id===editingMeasurementId),viewing=d.measurements.find(m=>m.id===viewingMeasurementId);
@@ -895,6 +895,30 @@ async function analyzePlanFile(file){
  }catch(error){out.innerHTML='<div class="check-list">No se pudo leer este archivo. Comprueba que el PDF no esté protegido y que tengas conexión para cargar las bibliotecas gratuitas de lectura. Detalle: '+esc(error.message||String(error))+'</div>'}
  finally{planAnalysisBusy=false}
 }
+let activePlanViewer=null;
+async function openPlanViewer(file){
+ const panel=$('#planViewer'),stage=$('#planViewerStage'),title=$('#planViewerName');if(!panel||!stage)return;
+ if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);
+ const url=URL.createObjectURL(file.blob);activePlanViewer={file,url,page:1,scale:1.35,pdf:null,pages:1};
+ panel.hidden=false;title.textContent=file.name;stage.innerHTML='<p class="field-help">Preparando vista previa…</p>';
+ panel.scrollIntoView({behavior:'smooth',block:'start'});
+ try{
+  if(file.blob.type==='application/pdf'||/\\.pdf$/i.test(file.name)){
+   const api=await loadPdfJs();const pdf=await api.getDocument({data:await file.blob.arrayBuffer()}).promise;
+   activePlanViewer.pdf=pdf;activePlanViewer.pages=pdf.numPages;await renderPlanViewerPage();
+  }else{
+   stage.innerHTML='<div class="plan-image-wrap"><img class="plan-viewer-image" src="'+url+'" alt="Vista previa del plano '+esc(file.name)+'"></div>';
+  }
+ }catch(error){stage.innerHTML='<p class="empty-projects">No se pudo mostrar este archivo. Puedes descargarlo o volver a intentarlo. '+esc(error.message||String(error))+'</p>'}
+}
+async function renderPlanViewerPage(){
+ const state=activePlanViewer,stage=$('#planViewerStage');if(!state?.pdf||!stage)return;
+ const page=await state.pdf.getPage(state.page),base=page.getViewport({scale:1}),maxWidth=Math.max(280,Math.min(1400,stage.clientWidth-24)),scale=Math.max(.35,Math.min(4,state.scale*maxWidth/base.width)),viewport=page.getViewport({scale});
+ const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.className='plan-pdf-canvas';
+ await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;stage.replaceChildren(canvas);
+ const label=$('#planViewerPage');if(label)label.textContent='Página '+state.page+' de '+state.pages;
+ const prev=$('[data-viewer="prev"]'),next=$('[data-viewer="next"]');if(prev)prev.disabled=state.page<=1;if(next)next.disabled=state.page>=state.pages;
+}
 async function renderFiles(){
  const list=$('#projectFileList');if(!list||!selectedProjectId)return;
  try{
@@ -909,13 +933,23 @@ async function renderFiles(){
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
     const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent='Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
-   const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Ver';view.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob);const opened=window.open(url,'_blank');if(!opened){const a=document.createElement('a');a.href=url;a.download=file.name;a.click()}setTimeout(()=>URL.revokeObjectURL(url),120000)});
+   const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Abrir plano';view.addEventListener('click',()=>openPlanViewer(file));
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){await deleteFile(file.id);renderFiles()}});
    actions.append(analyze,view,download,remove);row.append(info,actions);list.append(row);
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
+workspace.addEventListener('click',async event=>{
+ const control=event.target.closest('[data-viewer]');if(!control)return;const action=control.dataset.viewer,state=activePlanViewer;
+ if(action==='close'){if(state?.url)URL.revokeObjectURL(state.url);activePlanViewer=null;const panel=$('#planViewer');if(panel)panel.hidden=true;return}
+ if(!state?.pdf)return;
+ if(action==='prev')state.page=Math.max(1,state.page-1);
+ if(action==='next')state.page=Math.min(state.pages,state.page+1);
+ if(action==='zoom-in')state.scale=Math.min(3,state.scale+.25);
+ if(action==='zoom-out')state.scale=Math.max(.5,state.scale-.25);
+ await renderPlanViewerPage();
+});
 workspace.addEventListener('click',event=>{const nav=event.target.closest('[data-view]');if(nav){showView(nav.dataset.view)}});
 workspace.addEventListener('input',event=>{const pf=event.target.closest('#planReviewForm');if(pf&&['length','width','height','quantity','unit'].includes(event.target.name)){const unit=pf.elements.namedItem('unit').value,l=num(pf.elements.namedItem('length').value),w=num(pf.elements.namedItem('width').value),h=num(pf.elements.namedItem('height').value),q=num(pf.elements.namedItem('quantity').value)||1,valid=l>0&&((unit==='ml'||unit==='ud')||(unit==='m²'&&w>0)||(unit==='m³'&&w>0&&h>0));const out=$('#planReviewTotal');if(out)out.textContent=valid?'Resultado revisado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Completa las dimensiones necesarias.'}const mf=event.target.closest('#measurementForm');if(mf&&['length','width','height','quantity','unit','name'].includes(event.target.name)){updateMeasurementTotal();if(measurementReviewReady)renderMeasurementReview();}const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id);const lf=event.target.closest('#labourForm');if(lf&&['quantity','unitPrice'].includes(event.target.name))updateLabourTotal()});
 workspace.addEventListener('input',event=>{if(event.target.closest('#materialForm')&&event.target.name?.startsWith('advanced'))updateAdvancedMaterialPreview()});
