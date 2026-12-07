@@ -999,4 +999,6 @@ document.addEventListener('copy',event=>event.preventDefault());
 document.addEventListener('cut',event=>event.preventDefault());
 document.addEventListener('contextmenu',event=>event.preventDefault());
 document.addEventListener('dragstart',event=>{if(event.target instanceof HTMLImageElement)event.preventDefault()});
+}
+
 })();
