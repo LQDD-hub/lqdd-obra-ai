@@ -315,14 +315,14 @@ function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const m=takeLast?matches[matches.length-1]:matches[0],n=Number(m[1]),u=(m[2]||defaultUnit).toLowerCase();
  return u==='mm'||u==='milimetros'?n/1000:u==='cm'||u==='centimetros'?n/100:n;
 }
-function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5){
+function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4){
  if(!(area>0&&brick.lengthCm>0&&brick.heightCm>0))return null;
  const joint=jointCm/100,bl=brick.lengthCm/100,bh=brick.heightCm/100,bw=brick.widthCm/100;
  const theoretical=area/((bl+joint)*(bh+joint)),brickCount=Math.ceil(theoretical*(1+wastePct/100));
  if(!(bw>0))return {area,brickCount,theoreticalBricks:theoretical,needsThickness:true,jointCm,wastePct};
  const wallThickness=bw,wallVolume=area*wallThickness,brickSolidVolume=theoretical*bl*bh*bw,mortarWet=Math.max(0,wallVolume-brickSolidVolume),mortarDry=mortarWet*1.33;
- const cementM3=mortarDry/5,sandM3=mortarDry*4/5,cementKg=cementM3*1440;
- return {area,brickCount,theoreticalBricks:theoretical,mortarWetM3:mortarWet,cementBags25:Math.ceil(cementKg/25),sandM3,jointCm,wastePct,mix:'1:4',dryFactor:1.33};
+ const cementM3=mortarDry/(mixSandParts+1),sandM3=mortarDry*mixSandParts/(mixSandParts+1),cementKg=cementM3*1440;
+ return {area,brickCount,theoreticalBricks:theoretical,mortarWetM3:mortarWet,cementBags25:Math.ceil(cementKg/25),sandM3,jointCm,wastePct,mix:'1:'+mixSandParts,dryFactor:1.33};
 }
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(),text=normalizeConstructionSpeech(value);
@@ -338,8 +338,8 @@ function parseMeasurementSpeech(value){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
   const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
-  const area=length>0&&height>0?length*height:0;
-  if(area>0)estimate=estimateMasonryMaterials(area,brick,1,5);
+  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\\d+(?:\\.\\d+)?)\\s*%\\s*(?:de\\s*)?merma|merma\\s*(?:de)?\\s*(\\d+(?:\\.\\d+)?)\\s*%/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\\d+)\\s*[:/]\\s*(\\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
  const quantity=1;
  return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
@@ -695,6 +695,7 @@ workspace.addEventListener('submit',event=>{
   const index=d.measurements.findIndex(x=>x.id===m.id);if(index>=0)d.measurements[index]=m;else d.measurements.push(m);
   d.materials.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result*x.consumption;x.calculated=x.quantity*(1+x.waste/100)});
   const estimateText=String(fd.get('voiceEstimate')||'');
+  d.materials=d.materials.filter(x=>!(x.measurementId===m.id&&x.calculationMode==='voice-estimate'));
   if(estimateText){try{const parsed=JSON.parse(estimateText),e=parsed.estimate,brick=parsed.brick;if(e&&brick){const add=(name,quantity,unitLabel,waste=0,consumption=1)=>{const base=quantity;d.materials.push({id:uid(),name,quantity:base,materialUnit:unitLabel,waste,unitPrice:0,calculated:base*(1+waste/100),measurementId:m.id,consumption,calculationMode:'voice-estimate'});};add(brick.type,e.brickCount,'ud',0);if(e.sandM3!==undefined){add('Mortero de agarre estimado',e.mortarWetM3,'m³',0);add('Cemento (sacos de 25 kg)',e.cementBags25,'sacos',0);add('Arena',e.sandM3,'m³',0)}}}catch(error){console.warn('No se pudo guardar la estimación de materiales dictada:',error)}}
   d.budget.filter(x=>x.measurementId===m.id).forEach(x=>{x.quantity=m.result;x.name=m.name;x.unit=m.unit});
   editingMeasurementId=null;if(persistData())renderModule();
