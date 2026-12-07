@@ -401,10 +401,20 @@ function renderVoiceMaterialEstimate(p){
  const e=p.estimate;
  out.innerHTML='<strong>Previsión automática de materiales · '+fmt(e.area)+' m² de muro</strong><ul><li>'+esc(p.brick.type)+': <b>'+e.brickCount+' unidades</b> (incluye '+e.wastePct+' % de merma)</li>'+(e.sandM3!==undefined?'<li>Mortero húmedo estimado: <b>'+fmt(e.mortarWetM3)+' m³</b></li><li>Cemento: <b>'+e.cementBags25+' sacos de 25 kg</b></li><li>Arena: <b>'+fmt(e.sandM3)+' m³</b></li>':'<li>Falta el ancho/espesor del ladrillo para calcular mortero, cemento y arena.</li>')+'</ul><small>Hipótesis usadas: junta de '+fmt(e.jointCm)+' cm, merma '+fmt(e.wastePct)+' %, mortero '+esc(e.mix)+' y factor seco '+fmt(e.dryFactor||1.33)+'. Revisa las hipótesis y la ficha del fabricante antes de comprar.</small>';
 }
+function spokenWorkName(value,fallback){
+ const text=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[.,;:]/g,' ').replace(/\\s+/g,' ').trim();
+ const patterns=[
+  /\\b(tabique|muro|pared|cerramiento|trasdosado|falso techo|techo|suelo|solera|pavimento|alicatado|enfoscado|rodapie|zanja|pilar|columna)(?:\\s+de\\s+[a-z0-9-]+){0,3}/i,
+  /\\b(pladur|carton yeso|yeso laminado|ladrillo|bloque de hormigon|bloque|mortero|hormigon|azulejo|baldosa)\\b/i
+ ];
+ for(const pattern of patterns){const match=text.match(pattern);if(match){let label=match[0].replace(/^(hacer|levantar|ejecutar|construir|poner|colocar|montar|realizar)\\s+/,'').replace(/^(un|una|el|la|de)\\s+/,'').trim();return label.charAt(0).toUpperCase()+label.slice(1)}}
+ return fallback;
+}
 function applyMeasurementSpeech(){
  const form=document.getElementById('measurementForm');if(!form)return;
  const raw=form.elements.namedItem('voiceText').value;
  const p=parseMeasurementSpeech(raw);
+ p.name=spokenWorkName(raw,p.name);
  const set=(field,value)=>{const input=form.elements.namedItem(field);if(input&&Number.isFinite(Number(value))&&Number(value)>0)input.value=String(value)};
  const name=form.elements.namedItem('name');if(name&&!name.value.trim()&&p.name)name.value=p.name;
  const unit=form.elements.namedItem('unit');if(unit&&p.unit)unit.value=p.unit;
@@ -838,6 +848,8 @@ workspace.addEventListener('click',async event=>{
   persistData();renderModule();return;
  }
  if(action==='voice-measurement'){startVoiceEntry('measurementForm');return}
+ if(action==='voice-material'){startVoiceEntry('materialForm');return}
+ if(action==='parse-material'){applyQuickEntry('materialForm');return}
  if(action==='parse-measurement'){applyMeasurementSpeech();measurementReviewReady=true;renderMeasurementReview();return}
  if(action==='save-measurement'||action==='send-measurement-to-materials'){
   const form=$('#measurementForm');if(!form)return;
