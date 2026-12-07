@@ -301,46 +301,77 @@ function renderMeasurements(){
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique: 3,20 m de largo por 2,50 m de alto"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Rellenar medidas</button></div><label>Trabajo a realizar<select name="workType"><option value="tabique" '+(editing?.workType==='tabique'?'selected':'')+'>Tabique / muro</option><option value="suelo" '+(editing?.workType==='suelo'?'selected':'')+'>Suelo / solera</option><option value="alicatado" '+(editing?.workType==='alicatado'?'selected':'')+'>Alicatado / revestimiento</option><option value="pladur" '+(editing?.workType==='pladur'?'selected':'')+'>Tabique de pladur</option><option value="zanja" '+(editing?.workType==='zanja'?'selected':'')+'>Zanja / excavación</option><option value="pilar" '+(editing?.workType==='pilar'?'selected':'')+'>Pilar</option><option value="rodapie" '+(editing?.workType==='rodapie'?'selected':'')+'>Rodapié</option><option value="otro" '+(!editing?.workType||editing?.workType==='otro'?'selected':'')+'>Otro trabajo</option></select></label><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Altura / anchura (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 function parseMeasurementSpeech(value){
- const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/,/g,'.').replace(/\\s+/g,' ').trim();
- const small={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintiun:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100};
- const cardinal=raw=>{
-  const s=raw.trim().replace(/^(?:de )+/,'').replace(/(?: metros?| m)$/,'').trim();
-  if(!s)return 0;
-  if(/^\\d+(?:\\.\\d+)?$/.test(s))return Number(s);
-  const decimal=s.match(/^(.+?)\\s+con\\s+(.+)$/);
-  if(decimal){
-   const whole=cardinal(decimal[1]),fractionWords=decimal[2].replace(/\\s+y\\s+/g,' ');
-   let fraction;
-   if(/^\\d{1,2}$/.test(fractionWords))fraction=Number(fractionWords)/100;
-   else if(small[fractionWords]!==undefined)fraction=small[fractionWords]/100;
-   else {const bits=fractionWords.split(' ');if(bits.length===2&&small[bits[0]]!==undefined&&small[bits[1]]!==undefined)fraction=(small[bits[0]]+small[bits[1]])/100;else fraction=NaN}
-   return Number.isFinite(whole)&&Number.isFinite(fraction)?whole+fraction:0;
+ const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[;:]/g,' ').replace(/\s+/g,' ').trim();
+ const words={
+  cero:0,un:1,uno:1,una:1,unos:1,unas:1,primer:1,primero:1,primera:1,
+  dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,
+  once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,
+  veinte:20,veintiuno:21,veintiun:21,veintiuna:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,
+  treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,
+  cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900
+ };
+ const wordList=Object.keys(words).join('|');
+ const parseIntegerWords=text=>{
+  const tokens=text.trim().replace(/\s+y\s+/g,' ').split(/\s+/).filter(Boolean);
+  if(!tokens.length)return NaN;
+  let total=0,current=0,seen=false;
+  for(const token of tokens){
+   if(words[token]!==undefined){current+=words[token];seen=true;continue}
+   if(token==='mil'){total+=(current||1)*1000;current=0;seen=true;continue}
+   return NaN;
   }
-  const half=s.match(/^(.+?)\\s+y?\\s*(medio|media)$/);if(half)return cardinal(half[1])+.5;
-  if(small[s]!==undefined)return small[s];
-  const parts=s.split(/\\s+y\\s+|\\s+/).filter(Boolean);
-  if(parts.length===2&&small[parts[0]]!==undefined&&small[parts[1]]!==undefined)return small[parts[0]]+small[parts[1]];
+  return seen?total+current:NaN;
+ };
+ const numberValue=raw=>{
+  let s=String(raw||'').trim().replace(/^(?:de|unos?|unas?)\s+/,'').replace(/\s+(?:metros?|metro|m)$/,'').trim();
+  if(!s)return NaN;
+  const numeric=s.match(/^\d+(?:[.,]\d+)?$/);
+  if(numeric)return Number(s.replace(',','.'));
+  const decimal=s.match(/^(.+?)\s+(con|coma)\s+(.+)$/);
+  if(decimal){
+   const whole=numberValue(decimal[1]),right=decimal[3].trim();
+   if(!Number.isFinite(whole))return NaN;
+   let fractionText=right;
+   if(/^\d+$/.test(fractionText))return Number(String(whole)+'.'+fractionText);
+   const fraction=parseIntegerWords(fractionText);
+   if(!Number.isFinite(fraction))return NaN;
+   const digits=decimal[2]==='coma'?String(fraction):String(Math.trunc(fraction)).padStart(2,'0');
+   return Number(String(whole)+'.'+digits);
+  }
+  const compact=s.match(/^([a-z]+)\s+([a-z]+)$/);
+  if(compact&&words[compact[1]]!==undefined&&words[compact[2]]!==undefined&&words[compact[1]]>=1&&words[compact[1]]<10&&words[compact[2]]>=20)return Number(String(words[compact[1]])+'.'+String(words[compact[2]]).padStart(2,'0'));
+  return parseIntegerWords(s);
+ };
+ const numberExpr='(?:\\d+(?:[.,]\\d+)?|(?:'+wordList+')(?:\\s+(?:(?:y\\s+)?(?:'+wordList+')|(?:con|coma)\\s+(?:\\d+|'+wordList+'(?:\\s+y\\s+'+wordList+')?)))*)';
+ const read=(patterns)=>{
+  for(const pattern of patterns){
+   const m=original.match(pattern);
+   if(m){const n=numberValue(m[1]);if(Number.isFinite(n))return n}
+  }
   return 0;
  };
- const numberToken='(\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+(?:y\\s+)?(?:medio|media|[a-z]+))*(?:\\s+con\\s+(?:\\d+|[a-z]+)(?:\\s+y\\s+[a-z]+)?)?)';
- const readAfter=(labelPattern)=>{
-  const m=original.match(new RegExp('(?:'+labelPattern+')\\s*(?:es|de|:)?\\s*'+numberToken,'i'));
-  return m?cardinal(m[1]):0;
- };
- const readBefore=(labelPattern)=>{
-  const m=original.match(new RegExp(numberToken+'\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labelPattern+')\\b','i'));
-  return m?cardinal(m[1]):0;
- };
+ const length=read([
+  new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?(?:de\\s*)?(?:largo|longitud)\\b'),
+  new RegExp('(?:largo|longitud)\\s*(?:es\\s*)?(?:de\\s*)?('+numberExpr+')\\b')
+ ]);
+ const height=read([
+  new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?(?:de\\s*)?(?:alto|altura)\\b'),
+  new RegExp('(?:alto|altura)\\s*(?:es\\s*)?(?:de\\s*)?('+numberExpr+')\\b')
+ ]);
+ let width=read([
+  new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?(?:de\\s*)?(?:ancho|anchura)\\b'),
+  new RegExp('(?:ancho|anchura)\\s*(?:es\\s*)?(?:de\\s*)?('+numberExpr+')\\b')
+ ]);
+ const depth=read([
+  new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?(?:de\\s*)?(?:espesor|profundidad|fondo)\\b'),
+  new RegExp('(?:espesor|profundidad|fondo)\\s*(?:es\\s*)?(?:de\\s*)?('+numberExpr+')\\b')
+ ]);
+ // Si no se nombran los ejes, interpreta las dos cantidades separadas por «por».
+ if(!length||!height){
+  const pair=original.match(new RegExp('('+numberExpr+')\\s*(?:metros?\\s*)?por\\s*('+numberExpr+')'));
+  if(pair){if(!length) {const n=numberValue(pair[1]);if(Number.isFinite(n))length=n}if(!height){const n=numberValue(pair[2]);if(Number.isFinite(n))height=n}}
+ }
  const workType=/pladur|carton yeso|placa de yeso/.test(original)?'pladur':/tabique|pared|muro/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'otro';
- let length=readAfter('largo|longitud')||readBefore('largo|longitud');
- let height=readAfter('alto|altura')||readBefore('alto|altura');
- let width=readAfter('ancho|anchura')||readBefore('ancho|anchura');
- const depth=readAfter('espesor|profundidad|fondo')||readBefore('espesor|profundidad|fondo');
- // Fallback numérico solo para cifras explícitas que aún no se hayan asignado.
- const numeric=[...original.matchAll(/\\d+(?:\\.\\d+)?/g)].map(x=>Number(x[0]));
- if(!length&&numeric.length)length=numeric[0];
- if(!height&&numeric.length>1)height=numeric[1];
- if(!width&&numeric.length>2)width=numeric[2];
  if(workType==='suelo')width=width||height;
  if(['tabique','pladur','alicatado'].includes(workType))width=height||width;
  const unit=workType==='zanja'||workType==='pilar'?'m³':workType==='rodapie'?'ml':'m²';
