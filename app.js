@@ -487,12 +487,16 @@ function classifyPlanText(text){
  const clauses=flat.split(/\s*[•·]\s*|(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
  for(const clause of clauses){
   const countWords={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
-  const countIn=(word)=>{const m=clause.match(new RegExp('\\\\b(\\\\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\\\\s+'+word+'\\\\b','i'));return m?(countWords[m[1].toLowerCase()]||Number(m[1])):null};
-  const doorCount=countIn('puertas?'),windowCount=countIn('ventanas?'),wallCount=countIn('tabiques?');
-  if(doorCount)addUnique(openings,doorCount+' puertas mencionadas en el texto; no localizadas gráficamente');
-  if(windowCount)addUnique(openings,windowCount+' ventanas mencionadas en el texto; no localizadas gráficamente');
-  if(/\\b(puerta|ventana)\\b/i.test(clause)&&!doorCount&&!windowCount)addUnique(openings,clause);
-  if(wallCount)addUnique(walls,wallCount+' tabiques mencionados en el texto; no medidos gráficamente');
+  const counts=[...clause.matchAll(/\b(\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(puertas?|ventanas?|tabiques?)\b/gi)];
+  let hasDoorOrWindow=false,hasWall=false;
+  for(const item of counts){
+   const amount=countWords[item[1].toLowerCase()]||Number(item[1]),kind=item[2].toLowerCase();
+   if(kind.startsWith('puerta')){addUnique(openings,amount+' puertas mencionadas en el texto; no localizadas gráficamente');hasDoorOrWindow=true}
+   else if(kind.startsWith('ventana')){addUnique(openings,amount+' ventanas mencionadas en el texto; no localizadas gráficamente');hasDoorOrWindow=true}
+   else{addUnique(walls,amount+' tabiques mencionados en el texto; no medidos gráficamente');hasWall=true}
+  }
+  if(/\b(puerta|ventana)\b/i.test(clause)&&!hasDoorOrWindow)addUnique(openings,clause);
+  if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!hasWall)addUnique(walls,clause);
   if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!wallCount)addUnique(walls,clause);
  }
  return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
