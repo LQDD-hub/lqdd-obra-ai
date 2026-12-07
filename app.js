@@ -310,7 +310,7 @@ function parseMeasurementSpeech(value){
   treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,
   cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900
  };
- const wordList=Object.keys(words).join('|');
+ const wordList=[...Object.keys(words),'mil'].join('|');
  const parseIntegerWords=text=>{
   const tokens=text.trim().replace(/\s+y\s+/g,' ').split(/\s+/).filter(Boolean);
   if(!tokens.length)return NaN;
@@ -837,13 +837,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=49',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=50',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v49'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v48');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v50'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v50');
     window.location.reload();
    }
   });
