@@ -756,13 +756,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=45',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=46',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v45'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v45');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v46'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v46');
     window.location.reload();
    }
   });
