@@ -297,22 +297,37 @@ function renderOpenings(){
 }
 function renderMeasurements(){
  const d=dataFor();const editing=d.measurements.find(m=>m.id===editingMeasurementId);
- const rows=d.measurements.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+fmt(m.length)+' × '+fmt(m.width)+' × '+fmt(m.height)+'</td><td><strong>'+fmt(m.result)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action" data-action="import-measurement" data-id="'+m.id+'">Al presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
+ const rows=d.measurements.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+fmt(m.length)+' × '+fmt(m.width)+' × '+fmt(m.height)+'</td><td><strong>'+fmt(m.result)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action" data-action="import-measurement" hidden data-id="'+m.id+'">Al presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Nueva medición</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique: 3,20 m de largo por 2,50 m de alto"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Rellenar medidas</button></div><label>Trabajo a realizar<select name="workType"><option value="tabique" '+(editing?.workType==='tabique'?'selected':'')+'>Tabique / muro</option><option value="suelo" '+(editing?.workType==='suelo'?'selected':'')+'>Suelo / solera</option><option value="alicatado" '+(editing?.workType==='alicatado'?'selected':'')+'>Alicatado / revestimiento</option><option value="pladur" '+(editing?.workType==='pladur'?'selected':'')+'>Tabique de pladur</option><option value="zanja" '+(editing?.workType==='zanja'?'selected':'')+'>Zanja / excavación</option><option value="pilar" '+(editing?.workType==='pilar'?'selected':'')+'>Pilar</option><option value="rodapie" '+(editing?.workType==='rodapie'?'selected':'')+'>Rodapié</option><option value="otro" '+(!editing?.workType||editing?.workType==='otro'?'selected':'')+'>Otro trabajo</option></select></label><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Altura / anchura (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="submit">'+(editing?'Guardar cambios':'＋ Calcular y guardar medición')+'</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section><section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 function parseMeasurementSpeech(value){
- const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
  const words={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const toNum=raw=>{const t=raw.trim().replace(',','.');if(/^\d+(?:\.\d+)?$/.test(t))return Number(t);const p=t.split(/\s+/);if(p.length===3&&p[1]==='y'&&p[2]==='medio')return (words[p[0]]||0)+.5;if(p.length===2&&p[1]==='medio')return (words[p[0]]||0)+.5;return words[t]??0};
- const capture=labels=>{const m=original.match(new RegExp('(?:'+labels+')\\s*(?:de|:)?\\s*(\\d+(?:[.,]\\d+)?|[a-z]+(?:\\s+y\\s+medio)?)','i'));return m?toNum(m[1]):0};
- const reverse=labels=>{const m=original.match(new RegExp('(\\d+(?:[.,]\\d+)?|[a-z]+(?:\\s+y\\s+medio)?)\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labels+')\\b','i'));return m?toNum(m[1]):0};
+ const toNum=raw=>{
+  const t=raw.trim().replace(/\s+metros?$/,'').replace(/\s+m$/,'');
+  if(/^\d+(?:\.\d+)?$/.test(t))return Number(t);
+  const p=t.split(/\s+/);
+  if(p.length===3&&p[1]==='y'&&p[2]==='medio')return (words[p[0]]??0)+.5;
+  if(p.length===2&&p[1]==='medio')return (words[p[0]]??0)+.5;
+  if(p.length===3&&p[1]==='y'&&words[p[0]]!==undefined&&words[p[2]]!==undefined)return words[p[0]]+words[p[2]]/100;
+  return words[t]??0;
+ };
+ const number='(\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+y\\s+(?:medio|[a-z]+))?)';
+ const capture=labels=>{const m=original.match(new RegExp('(?:'+labels+')\\s*(?:de|:)?\\s*'+number,'i'));return m?toNum(m[1]):0};
+ const reverse=labels=>{const m=original.match(new RegExp(number+'\\s*(?:metros?|m)?\\s*(?:de\\s*)?(?:'+labels+')\\b','i'));return m?toNum(m[1]):0};
  const workType=/pladur|carton yeso|placa de yeso/.test(original)?'pladur':/tabique|pared|muro/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'otro';
- let length=capture('largo|longitud')||reverse('largo|longitud'),height=capture('alto|altura')||reverse('alto|altura'),width=capture('ancho|anchura')||reverse('ancho|anchura'),depth=capture('espesor|profundidad|fondo')||reverse('espesor|profundidad|fondo');
- const nums=[...original.matchAll(/\d+(?:[.,]\d+)?/g)].map(x=>Number(x[0].replace(',','.')));if(!length&&nums.length)length=nums[0];if(!height&&nums.length>1)height=nums[1];if(!width&&nums.length>2)width=nums[2];
+ let length=capture('largo|longitud')||reverse('largo|longitud');
+ let height=capture('alto|altura')||reverse('alto|altura');
+ let width=capture('ancho|anchura')||reverse('ancho|anchura');
+ const depth=capture('espesor|profundidad|fondo')||reverse('espesor|profundidad|fondo');
+ const nums=[...original.matchAll(/\d+(?:\.\d+)?/g)].map(x=>Number(x[0]));
+ if(!length&&nums.length)length=nums[0];
+ if(!height&&nums.length>1)height=nums[1];
+ if(!width&&nums.length>2)width=nums[2];
  if(workType==='suelo')width=width||height;
  if(['tabique','pladur','alicatado'].includes(workType))width=height||width;
  const unit=workType==='zanja'||workType==='pilar'?'m³':workType==='rodapie'?'ml':'m²';
- const labels={tabique:'Tabique',pladur:'Tabique de pladur',suelo:'Suelo / solera',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié',otro:'Medición'};
+ const labels={tabique:'Tabique / muro',pladur:'Tabique de pladur',suelo:'Suelo / solera',alicatado:'Alicatado / revestimiento',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié',otro:'Medición'};
  return {name:labels[workType],workType,length,width,height:depth,quantity:1,unit};
 }
 function applyMeasurementSpeech(){
@@ -489,7 +504,7 @@ function classifyPlanText(text){
    const existing=rooms.find(room=>room.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–-]+/g,'')===roomKey);if(existing&&!existing.area){existing.area=area;existing.length=length>0?length:existing.length;existing.width=width>0?width:existing.width;existing.source=(match[0]+' '+segment).trim()}
   }
  }
- const addUnique=(target,value)=>{const v=String(value||'').trim();if(v&&!target.includes(v))target.push(v)};
+ const addUnique=(target,value)=>{const v=String(value||'').trim(),key=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»\"']/g,'').replace(/[^a-z0-9]+/g,' ').trim();if(v&&!target.some(item=>String(item).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»\"']/g,'').replace(/[^a-z0-9]+/g,' ').trim()===key))target.push(v)};
  for(const line of lines){
   if(/\b(escala|normativa|nota|observaci[oó]n|cota)\b/i.test(line))addUnique(notes,line);
  }
@@ -510,17 +525,29 @@ function classifyPlanText(text){
  return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
 }
 function renderPlanAnalysis(name,analysis){
- const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null,ocrPages=0}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),out=$('#planAnalysis');
+ const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),out=$('#planAnalysis');
  if(!out)return;
- const key=v=>{const k=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–_-]+/g,'');return k==='dormitorio'||k==='habitacion'?'dormitorio1':k}
- const standard=['Salón','Salón-cocina','Cocina','Dormitorio 1','Dormitorio 2','Dormitorio 3','Baño','Aseo','Pasillo','Distribuidor','Lavadero','Terraza','Garaje'];
+ const key=v=>{const k=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–_-]+/g,'');return k==='dormitorio'||k==='habitacion'?'dormitorio1':k};
  const rooms=[],seen=new Set();
- for(const r of parsed.rooms){const k=key(r.name);if(!seen.has(k)){seen.add(k);rooms.push(r)}}
- for(const nameOption of standard){const k=key(nameOption);if(!seen.has(k)&&!(seen.has('saloncocina')&&['salon','cocina'].includes(k))){seen.add(k);rooms.push({name:nameOption,area:null,length:null,width:null,source:'Disponible para seleccionar'})}}
- const roomRows=rooms.map((r,i)=>{const area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');const checked=!!(r.area||(r.length&&r.width));return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?'Detectada en el plano':'Disponible para seleccionar')+'</small></span></label><label>Superficie m²<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
- const openingRows=parsed.openings.map((item,i)=>{const match=item.match(/(\d+)\s+(puertas?|ventanas?)/i),qty=match?Number(match[1]):1,kind=/ventana/i.test(item)?'Ventana':'Puerta';return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" checked><span><strong>'+esc(item)+'</strong><small>'+kind+' · pendiente de ubicar gráficamente</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="1" step="1" value="'+qty+'"></label></div>'}).join('');
+ for(const r of parsed.rooms){
+  const k=key(r.name);
+  if(!seen.has(k)){seen.add(k);rooms.push(r)}
+  else{
+   const existing=rooms.find(x=>key(x.name)===k);
+   if(existing&&(!existing.area||existing.area<=0)&&r.area>0){existing.area=r.area;existing.length=r.length||existing.length;existing.width=r.width||existing.width;existing.source=r.source}
+  }
+ }
+ const roomRows=rooms.map((r,i)=>{
+  const area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');
+  const checked=!!(r.area||(r.length&&r.width));
+  return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?'Detectada en el plano':'Detectada sin superficie; completa el dato')+'</small></span></label><label>Superficie m²<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>';
+ }).join('');
+ const openingRows=parsed.openings.map((item,i)=>{
+  const match=item.match(/(\d+)\s+(puertas?|ventanas?)/i),qty=match?Number(match[1]):1,kind=/ventana/i.test(item)?'Ventana':'Puerta';
+  return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" checked><span><strong>'+esc(item)+'</strong><small>'+kind+' · ubicación pendiente de revisión</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="1" step="1" value="'+qty+'"></label></div>';
+ }).join('');
  const dims=parsed.dimensions.slice(0,30);
- out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR '+Math.round(ocrConfidence)+' %':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer">Revisa los datos antes de confirmarlos. Las superficies detectadas son propuestas; no se interpretan todavía todos los elementos geométricos automáticamente.</div><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><h3>Estancias</h3><p class="field-help">Marca solo las habitaciones que aparecen en este plano. Corrige las superficies si hace falta.</p><div class="plan-review-list">'+roomRows+'</div><h3>Puertas y ventanas</h3><p class="field-help">Se guardarán en el apartado «Huecos», no mezcladas con las mediciones.</p>'+(openingRows?'<div class="plan-review-list">'+openingRows+'</div>':'<p class="empty-projects">No se han detectado huecos en el texto del plano.</p>')+'<div class="live-total">Solo se guardarán los elementos marcados.</div><button class="primary-button" type="submit">Confirmar selección</button></form><details class="module-panel"><summary>Ver cotas detectadas y texto original</summary>'+(dims.length?'<div class="dimension-chips">'+dims.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="field-help">No se encontraron cotas claras.</p>')+'<pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details>';
+ out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR '+Math.round(ocrConfidence)+' %':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer">Solo se muestran las estancias y huecos que aparecen en la lectura del documento. Comprueba los datos antes de confirmarlos; no se añaden habitaciones de relleno ni se inventan superficies.</div><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><h3>Estancias detectadas</h3><p class="field-help">Marca las que pertenecen a esta obra y corrige su superficie si hace falta.</p>'+(roomRows?'<div class="plan-review-list">'+roomRows+'</div>':'<p class="empty-projects">No se han identificado nombres de estancias con suficiente claridad. No se añadirá ninguna automáticamente.</p>')+'<h3>Puertas y ventanas detectadas</h3><p class="field-help">Se guardarán en el apartado «Huecos», separadas de las mediciones de obra.</p>'+(openingRows?'<div class="plan-review-list">'+openingRows+'</div>':'<p class="empty-projects">No se han identificado puertas o ventanas en el texto. Revísalas visualmente en el plano.</p>')+'<div class="live-total">Solo se guardarán los elementos que marques.</div><button class="primary-button" type="submit">Confirmar selección</button></form><details class="module-panel"><summary>Ver cotas detectadas y texto original</summary>'+(dims.length?'<div class="dimension-chips">'+dims.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="field-help">No se encontraron cotas claras.</p>')+'<pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details>';
  out.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function saveFileAnalysis(id,analysis){
@@ -767,8 +794,8 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v47'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v47');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v48'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v48');
     window.location.reload();
    }
   });
