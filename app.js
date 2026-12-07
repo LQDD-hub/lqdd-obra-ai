@@ -483,7 +483,7 @@ function buildAdvancedMaterialBill(form){
  if(!(area>0)||waste<0||waste>30)return null;
  const add=(name,qty,unit)=>{if(qty>0)items.push({name,quantity:qty,materialUnit:unit,waste,calculated:unit==='ud'||unit==='saco'?Math.ceil(qty*(1+waste/100)):Math.ceil(qty*(1+waste/100)*100)/100})};
  if(system==='masonry'){const sizes={hueco4:[.24,.04,.115],hueco5:[.24,.05,.115],hueco7:[.24,.07,.115],hueco9:[.24,.09,.115],brick33:[.33,.07,.20],brick24:[.24,.07,.11],perforado9:[.24,.09,.11],block:[.39,.19,.19]},z=sizes[format]||sizes.hueco7,j=.01,count=area/((z[0]+j)*(z[2]+j)),wet=Math.max(0,area*z[1]-count*z[0]*z[1]*z[2]),dry=wet*1.33,mix=String(form.elements.namedItem('advancedMix')?.value||'1:4').split(':'),sandParts=Number(mix[1])||4,cementKg=dry*1440/(1+sandParts);add(format==='block'?'Bloque de hormigón':('Ladrillo '+({hueco4:'hueco sencillo 24x11,5x4',hueco5:'hueco sencillo 24x11,5x5',hueco7:'hueco sencillo 24x11,5x7',hueco9:'hueco doble 24x11,5x9',brick33:'hueco doble 33x20x7',brick24:'perforado 24x11x7',perforado9:'perforado 24x11x9'}[format]||'hueco sencillo')),count,'ud');add('Cemento (sacos de 25 kg)',cementKg/25,'saco');add('Arena de obra',dry*sandParts/(1+sandParts),'m³')}
- else if(system==='drywall'){const boardFormat=form.elements.namedItem('advancedFormatBoard')?.value||'board250',boardArea=boardFormat==='board300'?3.6:3,spacing=Math.max(.3,Math.min(.8,v('advancedStud')/100)),height=Math.max(1,v('advancedWallHeight')),wallLength=area/height;add('Placas de yeso laminado',area/boardArea,'ud');add('Montantes metálicos',((wallLength/spacing)+1)*height,'ml');add('Canales superior e inferior',wallLength*2,'ml');add('Tornillos para placas',area*20,'ud');add('Cinta de juntas',area*.8,'ml');add('Pasta de juntas',area*.35,'kg');add('Aislamiento (si procede)',area,'m²')}
+ else if(system==='drywall'){const boardFormat=form.elements.namedItem('advancedFormatBoard')?.value||'board250',boardArea=boardFormat==='board300'?3.6:3,spacing=Math.max(.3,Math.min(.8,v('advancedStud')/100)),height=Math.max(1,v('advancedWallHeight')),wallLength=area/height,profile=form.elements.namedItem('advancedProfile')?.value||'48',boardName=boardFormat==='boardH'?'Placa yeso laminado hidrófuga 250x120 13mm':boardFormat==='boardF'?'Placa yeso laminado resistente al fuego 250x120 13mm':boardFormat==='board15'?'Placa yeso laminado 250x120 15mm':'Placa de yeso laminado';add(boardName,area/boardArea,'ud');add('Montantes metálicos '+profile+' mm',((wallLength/spacing)+1)*height,'ml');add('Canales superior e inferior '+profile+' mm',wallLength*2,'ml');add('Tornillos para placas',area*20,'ud');add('Cinta de juntas',area*.8,'ml');add('Pasta de juntas',area*.35,'kg');add('Aislamiento (si procede)',area,'m²')}
  else if(system==='gypsum'){const kg=area*(v('advancedThickness')||1)/100*100*v('advancedGypsumRate');add('Yeso de enlucido',kg,'kg');add('Sacos de yeso 17 kg',kg/17,'saco')}
  else if(system==='render'){const kg=area*(v('advancedThicknessRender')||1.5)/100*100*v('advancedMortarRate');add('Mortero de enfoscado / revoco',kg,'kg');add('Sacos de mortero 25 kg',kg/25,'saco')}
  else if(system==='tile'){add('Baldosas / azulejos',area,'m²');add('Adhesivo cementoso',area*v('advancedAdhesiveRate'),'kg');add('Sacos de adhesivo 25 kg',area*v('advancedAdhesiveRate')/25,'saco');add('Mortero de rejuntado',area*.5,'kg')}
@@ -497,8 +497,15 @@ function materialReferencePrice(item){
   'ladrillo de fábrica':match('ladrillo perforado 24x11x7'),
   'bloque de hormigón':match('bloque hormigon 39x19x19'),
   'placas de yeso laminado':match('placa yeso laminado 250x120 13mm'),
-  'montantes metálicos':match('montante galvanizado 48mm'),
-  'canales superior e inferior':match('canal galvanizado 48mm'),
+  'placa yeso laminado hidrófuga 250x120 13mm':match('placa yeso laminado hidrofuga 250x120 13mm'),
+  'placa yeso laminado resistente al fuego 250x120 13mm':match('placa yeso laminado fuego 250x120 13mm'),
+  'placa yeso laminado 250x120 15mm':match('placa yeso laminado 250x120 15mm'),
+  'montantes metálicos 48 mm':match('montante galvanizado 48mm'),
+  'montantes metálicos 70 mm':match('montante galvanizado 70mm'),
+  'montantes metálicos 90 mm':match('montante galvanizado 90mm'),
+  'canales superior e inferior 48 mm':match('canal galvanizado 48mm'),
+  'canales superior e inferior 70 mm':match('canal galvanizado 70mm'),
+  'canales superior e inferior 90 mm':match('canal galvanizado 90mm'),
   'tornillos para placas':match('tornillo placa'),
   'cinta de juntas':match('cinta juntas'),
   'pasta de juntas':match('pasta juntas'),
