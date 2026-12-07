@@ -296,9 +296,9 @@ function renderMeasurements(){
 }
 function normalizeConstructionSpeech(value){
  const ones={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):null);
+ const val=w=>ones[w]??(w.startsWith('veinti')?20+(ones[w.slice(6)]||0):(/^\\d+$/.test(w)?Number(w):null));
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
- const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+';
+ const words='cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|\\d+';
  t=t.replace(new RegExp('\\b('+words+')\\s+metros?\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0')+' m');
  t=t.replace(new RegExp('\\b('+words+')\\s+con\\s+('+words+')\\b','g'),(_,a,b)=>val(a)+'.'+String(val(b)).padStart(2,'0'));
  t=t.replace(new RegExp('\\b('+words+')\\b','g'),w=>val(w)===null?w:String(val(w)));
