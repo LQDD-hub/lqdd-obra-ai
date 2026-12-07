@@ -163,8 +163,9 @@ function showView(view,options={}){
   $('#savedProjects')?.setAttribute('hidden','');
   workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);
   renderModule();
+  window.scrollTo(0,0);
 }
-$$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+$('[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
 function keepAppHistory(){
  try{history.replaceState({lqddHome:true},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
 }
@@ -259,9 +260,9 @@ function projectSelect(){
   return '<div class="project-context"><label for="activeProject">Proyecto activo</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select><button class="small-button" data-action="project-home">Resumen del proyecto</button></div>';
 }
 function moduleTabs(){
- return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuestos'],['informes','Informes'],['asistente','Asistente']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
+ return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuesto']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
 }
-function showProjectSection(view,id){selectedProjectId=id;currentView=view;scopedProjectView=true;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderModule();}
+function showProjectSection(view,id){selectedProjectId=id;currentView=view;scopedProjectView=true;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderModule();window.scrollTo(0,0);}
 function renderModule(){
   if(!scopedProjectView&&['mediciones','materiales','presupuestos'].includes(currentView)){
    workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">VISTA GENERAL · TODAS LAS OBRAS</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+globalModule(currentView);
