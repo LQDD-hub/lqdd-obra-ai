@@ -652,7 +652,7 @@ workspace.addEventListener('submit',event=>{
   if(!pending.length){alert('Marca al menos una estancia para guardar.');return}
   const pendingOpenings=pending.filter(x=>x.unit==='ud'&&/puertas|ventanas/i.test(x.name));
   d.measurements.push(...pending.filter(x=>!pendingOpenings.includes(x)));
-  d.openings.push(...pendingOpenings.map(x=>({id:x.id,name:x.name,kind:/ventanas/i.test(x.name)?'Ventana':'Puerta',quantity:x.quantity,sourcePlan:x.sourcePlan,reviewed:true,createdAt:x.updatedAt})));if(persistData()){currentView='mediciones';scopedProjectView=true;renderModule();alert((pending.length-pendingOpenings.length)+' mediciones y '+pendingOpenings.length+' huecos confirmados y guardados en este proyecto.')}
+  d.openings.push(...pendingOpenings.map(x=>({id:x.id,name:x.name,kind:/ventanas/i.test(x.name)?'Ventana':'Puerta',quantity:x.quantity,sourcePlan:x.sourcePlan,reviewed:true,createdAt:x.updatedAt})));if(persistData()){currentView=pendingOpenings.length?'huecos':'mediciones';scopedProjectView=true;renderModule();alert((pending.length-pendingOpenings.length)+' mediciones y '+pendingOpenings.length+' huecos confirmados y guardados en este proyecto.')}
   return;
  }
  if(form.id==='measurementForm'){
@@ -720,14 +720,13 @@ workspace.addEventListener('click',async event=>{
   const parts=String(form.elements.namedItem('catalogMaterial').value).split('|'),unit=parts[1]||'ud',name=parts[2]||'Material',unitLabel=parts[3]||unit;
   if(amount<=0||rate<=0||waste<0||waste>100){alert('Introduce una cantidad y un consumo mayores que cero y revisa la merma.');return}
   const unitName=selectedMeasurement?.unit||({area:'m²',volume:'m³',length:'ml',units:'ud'}[kind]),result=amount*rate,calculated=Math.ceil(result*(1+waste/100)*100)/100;
-  const measurement=selectedMeasurement||{id:uid(),name:'Cálculo de '+name,unit:unitName,length:amount,width:1,height:0,quantity:1,result:amount,updatedAt:new Date().toISOString(),source:'calculadora-materiales'};
-  if(!selectedMeasurement)d.measurements.push(measurement);
-  const material={id:uid(),name,quantity:result,materialUnit:unitLabel,waste,unitPrice:price,calculated,measurementId:measurement.id,consumption:rate,calculationMode:'catalog'};
+  const measurement=selectedMeasurement;
+  const material={id:uid(),name,quantity:result,materialUnit:unitLabel,waste,unitPrice:price,calculated,measurementId:measurement?.id||null,consumption:rate,calculationMode:'catalog'};
   d.materials.push(material);
   if(price>0)d.budget.push({id:uid(),materialId:material.id,name:'Suministro de '+name,unit:unitLabel,quantity:calculated,unitPrice:price});
-  form.elements.namedItem('measurementId').value=measurement.id;
+  form.elements.namedItem('measurementId').value=measurement?.id||'';
   form.elements.namedItem('name').value=name;form.elements.namedItem('materialUnit').value=unitLabel;form.elements.namedItem('consumption').value=rate;form.elements.namedItem('quantity').value=calculated;form.elements.namedItem('unitPrice').value=price;form.elements.namedItem('waste').value=waste;
-  const out=$('#catalogCalcResult');if(out)out.textContent=fmt(amount)+' '+unitName+' × '+fmt(rate)+' '+unitLabel+'/'+unitName+' + '+fmt(waste)+' % = '+fmt(calculated)+' '+unitLabel+(price>0?' · Coste estimado: '+fmt(calculated*price)+' €':'')+'. Medición y material guardados y vinculados a esta obra.';
+  const out=$('#catalogCalcResult');if(out)out.textContent=fmt(amount)+' '+unitName+' × '+fmt(rate)+' '+unitLabel+'/'+unitName+' + '+fmt(waste)+' % = '+fmt(calculated)+' '+unitLabel+(price>0?' · Coste estimado: '+fmt(calculated*price)+' €':'')+'. Material guardado'+(measurement?' y vinculado a la medición seleccionada':' sin crear una medición nueva')+'.';
   persistData();renderModule();return;
  }
  if(action==='voice-measurement'){startVoiceEntry('measurementForm');return}
