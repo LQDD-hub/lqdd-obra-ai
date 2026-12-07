@@ -512,11 +512,11 @@ function classifyPlanText(text){
 function renderPlanAnalysis(name,analysis){
  const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null,ocrPages=0}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),out=$('#planAnalysis');
  if(!out)return;
- const key=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–_-]+/g,'');
+ const key=v=>{const k=String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–_-]+/g,'');return k==='dormitorio'||k==='habitacion'?'dormitorio1':k}
  const standard=['Salón','Salón-cocina','Cocina','Dormitorio 1','Dormitorio 2','Dormitorio 3','Baño','Aseo','Pasillo','Distribuidor','Lavadero','Terraza','Garaje'];
  const rooms=[],seen=new Set();
  for(const r of parsed.rooms){const k=key(r.name);if(!seen.has(k)){seen.add(k);rooms.push(r)}}
- for(const nameOption of standard){const k=key(nameOption);if(!seen.has(k)&&!(k==='cocina'&&seen.has('saloncocina'))){seen.add(k);rooms.push({name:nameOption,area:null,length:null,width:null,source:'Disponible para seleccionar'})}}
+ for(const nameOption of standard){const k=key(nameOption);if(!seen.has(k)&&!(seen.has('saloncocina')&&['salon','cocina'].includes(k))){seen.add(k);rooms.push({name:nameOption,area:null,length:null,width:null,source:'Disponible para seleccionar'})}}
  const roomRows=rooms.map((r,i)=>{const area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');const checked=!!(r.area||(r.length&&r.width));return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?'Detectada en el plano':'Disponible para seleccionar')+'</small></span></label><label>Superficie m²<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
  const openingRows=parsed.openings.map((item,i)=>{const match=item.match(/(\d+)\s+(puertas?|ventanas?)/i),qty=match?Number(match[1]):1,kind=/ventana/i.test(item)?'Ventana':'Puerta';return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" checked><span><strong>'+esc(item)+'</strong><small>'+kind+' · pendiente de ubicar gráficamente</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="1" step="1" value="'+qty+'"></label></div>'}).join('');
  const dims=parsed.dimensions.slice(0,30);
