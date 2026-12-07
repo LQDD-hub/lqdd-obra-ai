@@ -22,10 +22,15 @@ const MODULES = {
 };
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
+const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, scopedProjectView=false;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
+let deletedProjectIds=[];
+try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]');deletedProjectIds=Array.isArray(queued)?queued.filter(x=>typeof x==='string'):[]}catch{}
+function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
+async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
  const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
@@ -78,10 +83,16 @@ function openCloudDialog(){
 async function syncCloudFromRemote(){
  if(!cloudUser||!cloudClient)return;
  cloudStatus('Sincronizando…','busy');
+ const {data:cloudTombstones,error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);
+ if(tombstoneError)throw tombstoneError;
+ const tombstonedIds=new Set((cloudTombstones||[]).map(row=>row.project_id));
+ if(tombstonedIds.size){projects=projects.filter(p=>!tombstonedIds.has(p.id));for(const id of tombstonedIds)delete projectData[id];persistProjects();persistData();for(const id of tombstonedIds)deleteProjectFiles(id).catch(()=>{})}
+ await flushCloudDeletions();
  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
  if(error)throw error;
  const remoteIds=new Set((remoteProjects||[]).map(p=>p.id));
- const localOnly=projects.filter(p=>!remoteIds.has(p.id));
+ const deletedSet=new Set(deletedProjectIds);
+ const localOnly=projects.filter(p=>!remoteIds.has(p.id)&&!deletedSet.has(p.id));
  const merged=[...(remoteProjects||[]).map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
  projects=merged;
  const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*');
@@ -96,6 +107,7 @@ async function syncCloudToRemote(){
  if(!cloudUser||!cloudClient||cloudSyncBusy)return;
  cloudSyncBusy=true;
  try{
+  await flushCloudDeletions();
   for(const p of projects){
    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
    if(error)throw error;
@@ -477,8 +489,10 @@ function classifyPlanText(text){
   const width=dimMatch?Number(dimMatch[2].replace(',','.')):null;
   const name=match[0].replace(/\s*[-–]\s*/g,'-').replace(/\s+/g,' ').trim();
   const roomKey=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–-]+/g,'');
-  if(area>0&&area<1000&&!roomKeys.has(roomKey)){
-   roomKeys.add(roomKey);rooms.push({name,area,length,width,source:(match[0]+' '+segment).trim()});
+  if(!roomKeys.has(roomKey)){
+   roomKeys.add(roomKey);rooms.push({name,area:area>0&&area<1000?area:null,length:length>0?length:null,width:width>0?width:null,source:(match[0]+' '+segment).trim()});
+  }else if(area>0&&area<1000){
+   const existing=rooms.find(room=>room.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–-]+/g,'')===roomKey);if(existing&&!existing.area){existing.area=area;existing.length=length>0?length:existing.length;existing.width=width>0?width:existing.width;existing.source=(match[0]+' '+segment).trim()}
   }
  }
  const addUnique=(target,value)=>{const v=String(value||'').trim();if(v&&!target.includes(v))target.push(v)};
@@ -504,9 +518,13 @@ function classifyPlanText(text){
 function renderPlanAnalysis(name,analysis){
  const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null,ocrPages=0}=analysis,clean=extracted.trim(),parsed=classifyPlanText(clean),dimensions=parsed.dimensions,out=$('#planAnalysis');
  if(!out)return;
- const roomHtml=parsed.rooms.length?'<div class="plan-data-grid">'+parsed.rooms.map(r=>'<article class="plan-data-card"><strong>'+esc(r.name)+'</strong><b>'+fmt(r.area)+' m²</b>'+(r.length&&r.width?'<small>Dimensiones detectadas: '+fmt(r.length)+' × '+fmt(r.width)+' m</small>':'')+'<small>'+esc(r.source)+'</small><button type="button" class="small-button" data-action="use-plan-room" data-name="'+esc(r.name)+'" data-area="'+r.area+'" data-length="'+(r.length||'')+'" data-width="'+(r.width||'')+'">Revisar medición</button></article>').join('')+'</div>':'<p class="empty-projects">No se han reconocido superficies de estancias con suficiente claridad. No se inventarán datos.</p>';
+ const roomHtml=parsed.rooms.length?'<div class="plan-data-grid">'+parsed.rooms.map(r=>'<article class="plan-data-card"><strong>'+esc(r.name)+'</strong><b>'+(r.area?fmt(r.area)+' m²':'Superficie pendiente')+'</b>'+(r.length&&r.width?'<small>Dimensiones detectadas: '+fmt(r.length)+' × '+fmt(r.width)+' m</small>':'')+'<small>'+esc(r.source)+'</small></article>').join('')+'</div>':'<p class="empty-projects">No se han identificado nombres de estancias en el texto del plano.</p>';
+ const standard=['Salón','Salón-cocina','Cocina','Dormitorio 1','Dormitorio 2','Dormitorio 3','Baño','Aseo','Pasillo','Distribuidor','Lavadero','Terraza','Garaje'];
+ const allRooms=[...parsed.rooms,...standard.filter(n=>!parsed.rooms.some(r=>r.name.toLowerCase()===n.toLowerCase())).map(n=>({name:n,area:null,length:null,width:null,source:'Disponible para añadir'}))];
+ const roomRows=allRooms.map((r,i)=>{const checked=!!(r.area||(r.length&&r.width)),area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?'Detectada en el plano':'Disponible para seleccionar')+'</small></span></label><label>Superficie m²<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
+ const openingRows=parsed.openings.map((item,i)=>{const match=item.match(/(\d+)\s+(puertas?|ventanas?)/i),qty=match?Number(match[1]):1;return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" checked><span><strong>'+esc(item)+'</strong><small>Detectado en el texto; ubicación pendiente de revisión</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="0" step="1" value="'+qty+'"></label></div>'}).join('');
  const list=items=>items.length?'<ul class="plan-detected-list">'+items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="empty-projects">No se han detectado datos fiables en este apartado.</p>';
- out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR media '+Math.round(ocrConfidence)+' % en '+ocrPages+' página(s)':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Importante:</strong> esta lectura organiza el texto encontrado; no es todavía una interpretación geométrica con IA. Revisa cada dato sobre el dibujo antes de aprobar mediciones.</div><section class="module-panel"><h3>① Estancias y superficies</h3><p>Superficies detectadas en el texto del plano.</p>'+roomHtml+'</section><section class="module-panel"><h3>② Cotas y dimensiones</h3>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<button type="button" class="dimension-chip" data-action="use-plan-dimension" data-value="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+'</section><section class="module-panel"><h3>③ Puertas y ventanas</h3>'+list(parsed.openings)+'</section><section class="module-panel"><h3>④ Tabiques, muros y elementos constructivos</h3>'+list(parsed.walls)+'</section><section class="module-panel"><h3>⑤ Escala, notas y normativa</h3>'+list(parsed.notes)+'</section><section class="module-panel"><h3>⑥ Revisar y guardar medición</h3><p>Completa o corrige los datos y aprueba. Nada se guarda como medición sin tu confirmación.</p><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><label>Descripción<input name="name" required placeholder="Ej. Salón-comedor"></label><label>Unidad<select name="unit"><option value="m²">m² · Superficie</option><option value="m³">m³ · Volumen</option><option value="ml">ml · Longitud</option><option value="ud">ud · Unidades</option></select></label><div class="form-grid"><label>Longitud / superficie (m)<input name="length" type="number" min="0" step="0.001" required></label><label>Anchura (m)<input name="width" type="number" min="0" step="0.001"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="1" required></label></div><label>Cota comprobada<input name="verifiedDimension" placeholder="Dato revisado en el plano"></label><div class="live-total" id="planReviewTotal">Completa las dimensiones para calcular.</div><button class="primary-button" type="submit">Aprobar y guardar en Mediciones</button></form></section><details class="module-panel"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details><p class="field-help">La lectura se guarda en este dispositivo. Las cifras dudosas deben revisarse en el plano.</p>';
+ out.innerHTML='<div class="panel-heading"><div><h3>Lectura del plano: '+esc(name)+'</h3><p>'+pagesRead+' páginas · '+(usedOcr?'texto digital + OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR media '+Math.round(ocrConfidence)+' % en '+ocrPages+' página(s)':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Importante:</strong> esta lectura organiza el texto encontrado; no es todavía una interpretación geométrica con IA. Revisa cada dato sobre el dibujo antes de aprobar mediciones.</div><section class="module-panel"><h3>① Estancias y superficies</h3><p>Superficies detectadas en el texto del plano.</p>'+roomHtml+'</section><section class="module-panel"><h3>② Cotas y dimensiones</h3>'+(dimensions.length?'<div class="dimension-chips">'+dimensions.map(v=>'<button type="button" class="dimension-chip" data-action="use-plan-dimension" data-value="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+'</section><section class="module-panel"><h3>③ Puertas y ventanas</h3>'+list(parsed.openings)+'</section><section class="module-panel"><h3>④ Tabiques, muros y elementos constructivos</h3>'+list(parsed.walls)+'</section><section class="module-panel"><h3>⑤ Escala, notas y normativa</h3>'+list(parsed.notes)+'</section><section class="module-panel"><h3>⑥ Seleccionar y confirmar mediciones</h3><p>Marca las estancias y los huecos que aparecen en el plano. Las cantidades detectadas se rellenan automáticamente; puedes corregirlas antes de guardar.</p><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'"><h4>Estancias del proyecto</h4><div class="plan-review-list">'+roomRows+'</div><h4>Huecos detectados</h4>'+(openingRows?'<div class="plan-review-list">'+openingRows+'</div>':'<p class="empty-projects">No se han detectado puertas o ventanas en el texto.</p>')+'<div class="live-total">Solo se guardarán los elementos que marques. Puedes modificar cada cantidad antes de confirmar.</div><button class="primary-button" type="submit">Confirmar selección y guardar mediciones</button></form></section><details class="module-panel"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,14000)):'No se ha podido extraer texto legible.')+'</pre></details><p class="field-help">La lectura se guarda en este dispositivo. Las cifras dudosas deben revisarse en el plano.</p>';
  out.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function saveFileAnalysis(id,analysis){
@@ -632,11 +650,11 @@ workspace.addEventListener('submit',event=>{
  const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();
  const d=dataFor();if(!d)return;const fd=new FormData(form);
  if(form.id==='planReviewForm'){
-  const unit=String(fd.get('unit')),l=num(fd.get('length')),w=num(fd.get('width')),h=num(fd.get('height')),q=num(fd.get('quantity'));
-  if(q<=0||l<=0||(unit==='m²'&&w<=0)||(unit==='m³'&&(w<=0||h<=0))){alert('Para aprobar esta medición faltan dimensiones válidas. Comprueba el plano y completa los campos.');return}
-  const name=String(fd.get('name')||'').trim();if(!name){alert('Escribe la descripción de la partida.');return}
-  d.measurements.push({id:uid(),name,unit,length:l,width:w,height:h,quantity:q,result:measurementResult(unit,l,w,h,q),sourcePlan:String(fd.get('sourcePlan')||''),verifiedDimension:String(fd.get('verifiedDimension')||''),reviewed:true,updatedAt:new Date().toISOString()});
-  if(persistData()){currentView='mediciones';scopedProjectView=true;renderModule();alert('Medición aprobada y guardada en este proyecto. Ya puedes vincularle materiales.')}
+  const sourcePlan=String(fd.get('sourcePlan')||''),selectedRooms=[...form.querySelectorAll('input[name="roomSelected"]:checked')],selectedOpenings=[...form.querySelectorAll('input[name="openingSelected"]:checked')],pending=[];
+  for(const checkbox of selectedRooms){const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=area>0?area:(length>0&&width>0?length*width:0);if(finalArea<=0){alert('Completa la superficie de '+checkbox.closest('.plan-review-row').querySelector('strong').textContent+'.');return}const roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;pending.push({id:uid(),name:roomName,unit:'m²',length:length>0?length:finalArea,width:width>0?width:1,height:0,quantity:1,result:finalArea,sourcePlan,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:new Date().toISOString()})}
+  for(const checkbox of selectedOpenings){const i=checkbox.value,row=checkbox.closest('.plan-review-row'),label=row.querySelector('strong').textContent,qty=num(fd.get('openingQty_'+i));if(qty<=0){alert('Revisa la cantidad de '+label+'.');return}const kind=/ventana/i.test(label)?'Ventanas':'Puertas';pending.push({id:uid(),name:kind+' · '+label,unit:'ud',length:1,width:1,height:0,quantity:qty,result:qty,sourcePlan,verifiedDimension:'Cantidad detectada en texto; ubicación pendiente de comprobación gráfica',reviewed:true,updatedAt:new Date().toISOString()})}
+  if(!pending.length){alert('Marca al menos una estancia o un hueco para guardar.');return}
+  d.measurements.push(...pending);if(persistData()){currentView='mediciones';scopedProjectView=true;renderModule();alert(pending.length+' mediciones confirmadas y guardadas en este proyecto.')}
   return;
  }
  if(form.id==='measurementForm'){
@@ -671,13 +689,17 @@ function exportCsv(filename,rows){
  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-workspace.addEventListener('click',event=>{
+workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
  if(action==='new-project'){dialog.showModal();return}
  if(action==='project-home'){showView('inicio');return}
  if(action==='delete-project'){
-  const p=project();if(!p||!confirm('¿Eliminar el proyecto «'+p.name+'» y sus datos locales? Esta acción no se puede deshacer.'))return;
-  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();deleteProjectFiles(p.id).catch(()=>{});selectedProjectId=projects[0]?.id||null;showView('inicio');return;
+  const p=project();if(!p||!confirm('¿Eliminar definitivamente el proyecto «'+p.name+'» del teléfono y de Supabase? Esta acción no se puede deshacer.'))return;
+  deletedProjectIds=[...new Set([...deletedProjectIds,p.id])];persistDeletionQueue();projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();
+  try{await deleteProjectFiles(p.id)}catch(error){console.warn('No se pudieron borrar todos los archivos locales del proyecto:',error)}
+  selectedProjectId=projects[0]?.id||null;showView('inicio');
+  if(cloudUser){try{await flushCloudDeletions();cloudStatus('Nube sincronizada','ok')}catch(error){cloudStatus('Error de sincronización','error');alert('El proyecto se ha quitado del teléfono, pero no se pudo confirmar su borrado en la nube. Se volverá a intentar al recuperar la conexión.')}}
+  return;
  }
  if(action==='use-plan-room'){
   const form=$('#planReviewForm');if(!form)return;const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';
@@ -738,13 +760,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=45',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=46',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v45'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v45');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v46'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v46');
     window.location.reload();
    }
   });
@@ -752,6 +774,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
 });
 renderProjects();
 initCloud();
+window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
 document.addEventListener('copy',event=>event.preventDefault());
 document.addEventListener('cut',event=>event.preventDefault());
 document.addEventListener('contextmenu',event=>event.preventDefault());
