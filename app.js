@@ -152,8 +152,8 @@ function setHeader(view){
 function showView(view,options={}){
   if(!MODULES[view])return;
   const previousView=currentView;
-  if(previousView==='mediciones'&&view!=='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;}
-  if(previousView==='materiales'&&view!=='materiales')advancedMaterialDraft=null;
+  if((previousView==='obra'&&view!=='obra'&&activeWorkTab==='mediciones')||(previousView==='mediciones'&&view!=='mediciones')){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;}
+  if((previousView==='obra'&&view!=='obra'&&activeWorkTab==='materiales')||(previousView==='materiales'&&view!=='materiales'))advancedMaterialDraft=null;
   if(previousView==='mano-obra'&&view!=='mano-obra')laborDraft=null;
   currentView=view;
   if(['obra','mano-obra'].includes(view)){if(!selectedProjectId||!projects.some(p=>p.id===selectedProjectId))selectedProjectId=projects[0]?.id||null;scopedProjectView=true;}else scopedProjectView=false;
@@ -609,7 +609,7 @@ function renderMaterials(){
 }
 function renderBudget(){
  const d=dataFor(),entries=d.budget.filter(b=>b.type!=='labor');
- const rows=entries.map(b=>'<tr><td><strong>'+esc(b.name)+'</strong>'+(b.source==='measurement'?' <small>· Desde medición</small>':b.source==='labour'?' <small>· Mano de obra</small>':'')+'</td><td>'+esc(b.unit)+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice)+' €</td><td><strong>'+fmt(b.quantity*b.unitPrice)+' €</strong></td><td><button class="table-action danger-text" data-action="delete-budget" data-id="'+b.id+'">Borrar</button></td></tr>').join('');
+ const rows=entries.map(b=>'<tr><td><strong>'+esc(b.name)+'</strong>'+(b.source==='measurement'?' <small>· Desde medición</small>':b.source==='labour'?' <small>· Mano de obra</small>':'')+'</td><td>'+esc(b.unit)+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice)+' €</td><td><strong>'+fmt(b.quantity*b.unitPrice)+' €</strong></td><td><button class="table-action danger-text" data-action="delete-budget" data-id="'+b.id+'" data-source-id="'+(b.sourceId||'')+'">Borrar</button></td></tr>').join('');
  const total=entries.reduce((sum,b)=>sum+b.quantity*b.unitPrice,0);
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Presupuesto de obra</h3><p>Aquí solo aparecen las mediciones y los trabajos que tú hayas decidido pasar al presupuesto.</p></div><strong class="budget-total">'+fmt(total)+' €</strong></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay partidas. Ve a Mediciones o Mano de obra y pulsa «Pasar a presupuesto» en los trabajos que quieras incluir.</p>')+'<p class="formula-note">Importe = cantidad × precio unitario. Los precios se conservan tal como los has definido; revisa impuestos y otros costes antes de emitir una oferta.</p></section>';
 }
@@ -1031,8 +1031,8 @@ workspace.addEventListener('click',async event=>{
   const send=action==='send-measurement-to-materials';
   saveMeasurementToProject(d,m);
   if(send){
-   scopedProjectView=true;currentView='materiales';renderModule();
-   const select=$('#materialForm select[name="measurementId"]');
+   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
+   const select=$('#materialForm select[name="advancedMeasurement"]');
    if(select){select.value=m.id;updateMaterialLinkedTotal();select.scrollIntoView({behavior:'smooth',block:'center'})}
    else alert('La medición se ha guardado en el proyecto. Abre Materiales para calcular sus materiales.');
   }else alert('Medición guardada en el proyecto.');
@@ -1060,7 +1060,7 @@ workspace.addEventListener('click',async event=>{
  }
  if(action==='delete-material'){if(!confirm('¿Borrar este material guardado de la obra?'))return;const removed=d.materials.find(x=>x.id===button.dataset.id);d.materials=d.materials.filter(x=>x.id!==button.dataset.id);if(removed)d.budget=d.budget.filter(x=>x.materialId!==removed.id);persistData();renderModule();return}
  if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(d.budget.some(x=>x.materialId===m.id)){alert('Este material ya está incorporado al presupuesto.');return}d.budget.push({id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice});persistData();renderModule();return}
- if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===button.dataset.sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
+ if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;
   if(d.budget.some(x=>x.measurementId===m.id)){alert('Esta medición ya está importada al presupuesto.');return}
