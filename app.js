@@ -865,17 +865,6 @@ workspace.addEventListener('submit',event=>{
   delete m.valid;
   saveMeasurementToProject(d,m);
  }
- if(form.id==='materialForm'){
-  const quantity=num(fd.get('quantity')),waste=num(fd.get('waste')),unitPrice=num(fd.get('unitPrice'));
-  const measurementId=String(fd.get('measurementId')||''),measurement=d.measurements.find(m=>m.id===measurementId),consumption=num(fd.get('consumption'));
-  if(!String(fd.get('name')||'').trim()||!String(fd.get('materialUnit')||'').trim()||(!measurementId&&quantity<=0)||waste<0||waste>100||unitPrice<0){alert('Revisa el material, la cantidad manual si procede, la unidad, la merma y el precio.');return}
-  if(measurementId&&!measurement){alert('La medición seleccionada ya no existe.');return}
-  if(measurementId&&consumption<=0){alert('Indica el consumo de material por cada unidad de medición.');return}
-  if(!measurementId&&quantity<=0){alert('Sin medición vinculada, introduce una cantidad manual mayor que cero.');return}
-  const baseQuantity=measurement?measurement.result*consumption:quantity,calculated=baseQuantity*(1+waste/100);
-  d.materials.push({id:uid(),name:String(fd.get('name')).trim(),quantity:baseQuantity,materialUnit:String(fd.get('materialUnit')).trim(),waste,unitPrice,calculated,measurementId:measurementId||null,consumption:measurement?consumption:0,calculationMode:measurement?'linked':'manual'});
-  if(persistData())renderModule();
- }
  if(form.id==='budgetForm'){
   const quantity=num(fd.get('quantity')),unitPrice=num(fd.get('unitPrice'));
   if(!String(fd.get('name')||'').trim()||!String(fd.get('unit')||'').trim()||quantity<=0||unitPrice<0){alert('Revisa la descripción, unidad, cantidad y precio.');return}
