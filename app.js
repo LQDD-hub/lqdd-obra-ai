@@ -22,10 +22,15 @@ const MODULES = {
 };
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
+const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, scopedProjectView=false;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
+let deletedProjectIds=[];
+try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]');deletedProjectIds=Array.isArray(queued)?queued.filter(x=>typeof x==='string'):[]}catch{}
+function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
+async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
  const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
@@ -78,10 +83,12 @@ function openCloudDialog(){
 async function syncCloudFromRemote(){
  if(!cloudUser||!cloudClient)return;
  cloudStatus('Sincronizando…','busy');
+ await flushCloudDeletions();
  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
  if(error)throw error;
  const remoteIds=new Set((remoteProjects||[]).map(p=>p.id));
- const localOnly=projects.filter(p=>!remoteIds.has(p.id));
+ const deletedSet=new Set(deletedProjectIds);
+ const localOnly=projects.filter(p=>!remoteIds.has(p.id)&&!deletedSet.has(p.id));
  const merged=[...(remoteProjects||[]).map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
  projects=merged;
  const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*');
@@ -96,6 +103,7 @@ async function syncCloudToRemote(){
  if(!cloudUser||!cloudClient||cloudSyncBusy)return;
  cloudSyncBusy=true;
  try{
+  await flushCloudDeletions();
   for(const p of projects){
    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
    if(error)throw error;
@@ -671,13 +679,17 @@ function exportCsv(filename,rows){
  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-workspace.addEventListener('click',event=>{
+workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
  if(action==='new-project'){dialog.showModal();return}
  if(action==='project-home'){showView('inicio');return}
  if(action==='delete-project'){
-  const p=project();if(!p||!confirm('¿Eliminar el proyecto «'+p.name+'» y sus datos locales? Esta acción no se puede deshacer.'))return;
-  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();deleteProjectFiles(p.id).catch(()=>{});selectedProjectId=projects[0]?.id||null;showView('inicio');return;
+  const p=project();if(!p||!confirm('¿Eliminar definitivamente el proyecto «'+p.name+'» del teléfono y de Supabase? Esta acción no se puede deshacer.'))return;
+  deletedProjectIds=[...new Set([...deletedProjectIds,p.id])];persistDeletionQueue();projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();
+  try{await deleteProjectFiles(p.id)}catch(error){console.warn('No se pudieron borrar todos los archivos locales del proyecto:',error)}
+  selectedProjectId=projects[0]?.id||null;showView('inicio');
+  if(cloudUser){try{await flushCloudDeletions();cloudStatus('Nube sincronizada','ok')}catch(error){cloudStatus('Error de sincronización','error');alert('El proyecto se ha quitado del teléfono, pero no se pudo confirmar su borrado en la nube. Se volverá a intentar al recuperar la conexión.')}}
+  return;
  }
  if(action==='use-plan-room'){
   const form=$('#planReviewForm');if(!form)return;const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';
