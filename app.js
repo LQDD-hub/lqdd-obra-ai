@@ -479,10 +479,10 @@ function saveMeasurementToProject(d,m){
  if(persistData())renderModule();
 }
 function buildAdvancedMaterialBill(form){
- const v=n=>num(form.elements.namedItem(n)?.value),area=v('advancedArea'),waste=v('advancedWaste'),system=form.elements.namedItem('advancedSystem')?.value,format=system==='drywall'?'board250':form.elements.namedItem('advancedFormat')?.value,th=(system==='render'?v('advancedThicknessRender'):system==='concrete'?v('advancedThicknessConcrete'):v('advancedThickness'))/100,items=[];
+ const v=n=>num(form.elements.namedItem(n)?.value),area=v('advancedArea'),waste=v('advancedWaste'),system=form.elements.namedItem('advancedSystem')?.value,format=system==='drywall'?form.elements.namedItem('advancedFormatDrywall')?.value:form.elements.namedItem('advancedFormat')?.value,th=(system==='render'?v('advancedThicknessRender'):system==='concrete'?v('advancedThicknessConcrete'):v('advancedThickness'))/100,items=[];
  if(!(area>0)||waste<0||waste>30)return null;
  const add=(name,qty,unit)=>{if(qty>0)items.push({name,quantity:qty,materialUnit:unit,waste,calculated:unit==='ud'||unit==='saco'?Math.ceil(qty*(1+waste/100)):Math.ceil(qty*(1+waste/100)*100)/100})};
- if(system==='masonry'){const sizes={brick24:[.24,.07,.11],brick33:[.33,.20,.10],block:[.39,.19,.19]},z=sizes[format]||sizes.brick24,j=.01,count=area/((z[0]+j)*(z[1]+j)),wet=Math.max(0,area*z[2]-count*z[0]*z[1]*z[2]),dry=wet*1.33,mix=String(form.elements.namedItem('advancedMix')?.value||'1:4').split(':'),sandParts=Number(mix[1])||4,cementKg=dry*1440/(1+sandParts);add(format==='block'?'Bloque de hormigón':'Ladrillo de fábrica',count,'ud');add('Cemento (sacos de 25 kg)',cementKg/25,'saco');add('Arena de obra',dry*sandParts/(1+sandParts),'m³')}
+ if(system==='masonry'){const sizes={brick24:[.24,.07,.11],brick33:[.33,.20,.10],block:[.39,.19,.19]},z=sizes[format]||sizes.brick24,j=.01,count=area/((z[0]+j)*(z[1]+j)),wet=Math.max(0,area*z[2]-count*z[0]*z[1]*z[2]),dry=wet*1.33,mix=String(form.elements.namedItem('advancedMix')?.value||'1:4').split(':'),sandParts=Number(mix[1])||4,cementKg=dry*1440/(1+sandParts);add(format==='block'?'Bloque de hormigón':format==='brick33'?'Ladrillo hueco doble':'Ladrillo perforado',count,'ud');add('Cemento (sacos de 25 kg)',cementKg/25,'saco');add('Arena de obra',dry*sandParts/(1+sandParts),'m³')}
  else if(system==='drywall'){const boardArea=format==='board300'?3.6:3,spacing=Math.max(.3,Math.min(.8,v('advancedStud')/100)),height=Math.max(1,v('advancedWallHeight')),wallLength=area/height;add('Placas de yeso laminado',area/boardArea,'ud');add('Montantes metálicos',((wallLength/spacing)+1)*height,'ml');add('Canales superior e inferior',wallLength*2,'ml');add('Tornillos para placas',area*20,'ud');add('Cinta de juntas',area*.8,'ml');add('Pasta de juntas',area*.35,'kg');/* El aislamiento solo se añade cuando el usuario lo solicita expresamente. */}
  else if(system==='gypsum'){const kg=area*th*100*v('advancedGypsumRate');add('Sacos de yeso 17 kg',kg/17,'saco')}
  else if(system==='render'){const kg=area*th*100*v('advancedMortarRate');add('Sacos de mortero 25 kg',kg/25,'saco')}
@@ -495,6 +495,8 @@ function materialReferencePrice(item){
  const match=(key)=>catalog[key]?.price?.typical;
  const direct={
   'ladrillo de fábrica':match('ladrillo perforado 24x11x7'),
+  'ladrillo perforado':match('ladrillo perforado 24x11x7'),
+  'ladrillo hueco doble':match('ladrillo hueco doble 33x20x7'),
   'bloque de hormigón':match('bloque hormigon 39x19x19'),
   'placas de yeso laminado':match('placa yeso laminado 250x120 13mm'),
   'montantes metálicos':match('montante galvanizado 48mm'),
@@ -982,13 +984,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=63',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=69',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v63'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v63');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v69'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v69');
     window.location.reload();
    }
   });
