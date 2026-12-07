@@ -911,13 +911,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=57',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=58',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v57'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v56);
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v58'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v58');
     window.location.reload();
    }
   });
