@@ -416,7 +416,7 @@ function applyMeasurementSpeech(){
  const p=parseMeasurementSpeech(raw);
  p.name=spokenWorkName(raw,p.name);
  const set=(field,value)=>{const input=form.elements.namedItem(field);if(input&&Number.isFinite(Number(value))&&Number(value)>0)input.value=String(value)};
- const name=form.elements.namedItem('name');if(name&&!name.value.trim()&&p.name)name.value=p.name;
+ const name=form.elements.namedItem('name');if(name&&raw.trim()&&p.name)name.value=p.name;
  const unit=form.elements.namedItem('unit');if(unit&&p.unit)unit.value=p.unit;
  // Para muros/tabiques, el parser asigna la segunda dimensión al alto.
  set('length',p.length);
@@ -525,6 +525,11 @@ function startVoiceEntry(formId){
 function applyQuickEntry(formId){
  const form=document.getElementById(formId);if(!form)return;const speech=String(form.elements.namedItem('voiceText').value||'').toLowerCase().replace(/,/g,'.'),parsed=parseQuickEntry(speech);
  const mapping=formId==='materialForm'?{name:parsed.name,quantity:parsed.quantity,materialUnit:parsed.unit,unitPrice:parsed.unitPrice}:{name:parsed.name,quantity:parsed.quantity,unit:parsed.unit,unitPrice:parsed.unitPrice};
+ if(formId==='materialForm'){
+  const spokenName=speech.match(/(?:necesito|usar|utilizar|poner|colocar|comprar|emplear)\\s+(?:el\\s+|la\\s+|los\\s+|las\\s+)?(.+)$/i);
+  if(spokenName){let label=spokenName[1].replace(/\\b(para|la obra|de obra)\\b/gi,' ').replace(/\\s+/g,' ').trim();if(label)mapping.name=label.charAt(0).toUpperCase()+label.slice(1)}
+  if(['m²','m³','ml','m2','m3'].includes(String(parsed.unit).toLowerCase())){delete mapping.quantity;delete mapping.materialUnit}
+ }
  Object.entries(mapping).forEach(([key,value])=>{const input=form.elements.namedItem(key);if(input&&value)input.value=value});
  if(formId==='materialForm'){
   const rate=speech.match(/(\d+(?:\.\d+)?)\s*(kg|kilos?|g|gramos?|sacos?|litros?|l|uds?|unidades?)\s*(?:por|\/|cada)\s*(?:cada\s*)?(?:m²|m2|metro cuadrado|metro cuadrada|m³|m3|metro cubico|metro cúbico|ml|metro lineal)/i);
