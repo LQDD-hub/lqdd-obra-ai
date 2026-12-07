@@ -260,3 +260,18 @@ img, svg{
 #lqddPlanOverlay{position:absolute;z-index:4;touch-action:none;cursor:crosshair;max-width:none}
 .plan-viewer-stage{position:relative;overflow:auto}
 @media(max-width:600px){.lqdd-editor{padding:.75rem}.lqdd-editor-tools button{flex:1 1 calc(50% - .55rem);font-size:.88rem}.lqdd-editor-room button{font-size:.82rem}}
+
+
+/* Lectura profesional del plano: resultados separados por categorías */
+.lqdd-editor-group{margin:16px 0;padding:14px;border:1px solid rgba(148,178,205,.24);border-radius:14px;background:rgba(255,255,255,.025)}
+.lqdd-editor-group h4{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;color:#f2c66e;font:800 14px Manrope,sans-serif}
+.lqdd-editor-group h4 small{display:grid;place-items:center;min-width:25px;height:25px;padding:0 7px;border-radius:20px;background:#263b50;color:#eaf1f8;font-size:12px}
+.lqdd-editor-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border-top:1px solid rgba(148,178,205,.15)}
+.lqdd-editor-row:first-of-type{border-top:0}
+.lqdd-editor-row>div:first-child{display:grid;gap:5px;min-width:0}
+.lqdd-editor-row b{font-size:13px;color:#f1f5fa;overflow-wrap:anywhere}
+.lqdd-editor-row small{font-size:12px;line-height:1.45;color:#aebdcd;overflow-wrap:anywhere}
+.lqdd-editor-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+.lqdd-editor-actions button{border:1px solid #53677f;border-radius:8px;padding:7px 9px;background:#1a3047;color:#eaf1f8;font-size:11px;font-weight:700}
+.lqdd-editor-actions button:last-child{border-color:#79534d;background:#392a2b;color:#ffd2c9}
+@media(max-width:560px){.lqdd-editor-group{padding:10px}.lqdd-editor-row{align-items:flex-start;flex-direction:column;padding:10px 4px}.lqdd-editor-actions{width:100%;justify-content:flex-start}.lqdd-editor-actions button{min-height:36px;font-size:12px}}
