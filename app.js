@@ -345,8 +345,8 @@ function applyLabourSpeech(){
  if(unit)form.elements.namedItem('unit').value=unit;
  if(quantity>0)form.elements.namedItem('quantity').value=quantity;
  if(price>=0&&priceMatch)form.elements.namedItem('unitPrice').value=price;
- const category=LABOUR_CATEGORIES.find(c=>new RegExp(c[1].split(/[ /]/)[0].replace(/[.*+?^${}()|[\]\\]/g,'\\function renderPlans(){'),'i').test(raw));
- if(category)form.elements.namedItem('category').value=category[0];
+ const categoryRules=[[/alicat|azulejo|revestimiento/,'alicatado'],[/solad|soler|paviment/,'solado'],[/rodapie/,'rodapie'],[/tabique|ladrillo|pared|muro/,'tabique'],[/bloque/,'bloque'],[/enfosc|revoco/,'enfoscado'],[/yeso|guarnecido/,'yeso'],[/pladur|carton yeso/,'pladur'],[/pintur/,'pintura'],[/demol|picad/,'demolicion'],[/roza|canaleta/,'rozas'],[/hormigon|solera/,'hormigon'],[/impermeab/,'impermeabilizacion']];
+ const categoryKey=categoryRules.find(([rx])=>rx.test(raw))?.[1];if(categoryKey)form.elements.namedItem('category').value=categoryKey;
  let name=raw;
  if(qtyMatch)name=name.replace(qtyMatch[0],' ');
  if(priceMatch)name=name.replace(priceMatch[0],' ');
@@ -601,7 +601,7 @@ function renderMaterialCatalogSummary(){
 }
 function renderMaterials(){
  const d=dataFor(),measurements=d.measurements||[];
- const rows=d.materials.map(m=>{const qty=Number(m.calculated??m.quantity??0),unit=m.materialUnit||'ud',price=Number(m.unitPrice||0),waste=Number(m.waste||0),linked=measurements.find(x=>x.id===m.measurementId);return '<tr><td>'+esc(m.name)+'</td><td>'+fmt(qty)+' '+esc(unit)+'</td><td>'+fmt(waste)+' %</td><td>'+fmt(price)+' €</td><td><strong>'+fmt(qty*price)+' €</strong></td><td>'+(linked?'Vinculado a: '+esc(linked.name):'Material libre')+'</td><td><button class="table-action" data-action="import-material-budget" data-id="'+m.id+'">Al presupuesto</button> <button class="table-action danger-text" data-action="delete-material" data-id="'+m.id+'">Borrar</button></td></tr>'}).join('');
+ const rows=d.materials.map(m=>{const qty=Number(m.calculated??m.quantity??0),unit=m.materialUnit||'ud',price=Number(m.unitPrice||0),waste=Number(m.waste||0),linked=measurements.find(x=>x.id===m.measurementId);return '<tr><td>'+esc(m.name)+'</td><td>'+fmt(qty)+' '+esc(unit)+'</td><td>'+fmt(waste)+' %</td><td>'+fmt(price)+' €</td><td><strong>'+fmt(qty*price)+' €</strong></td><td>'+(linked?'Vinculado a: '+esc(linked.name):'Material libre')+'</td><td><button class="table-action danger-text" data-action="delete-material" data-id="'+m.id+'">Borrar</button></td></tr>'}).join('');
  const total=d.materials.reduce((sum,m)=>sum+Number(m.calculated??m.quantity??0)*Number(m.unitPrice||0),0);
  const opts=measurements.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('');
  const draftHtml=advancedMaterialDraft?'<section class="module-panel"><div class="panel-heading"><div><h3>Cálculo provisional · '+esc(advancedMaterialDraft.measurementName)+'</h3><p>'+esc(advancedMaterialDraft.systemLabel)+' · '+fmt(advancedMaterialDraft.area)+' '+esc(advancedMaterialDraft.measurementUnit)+'</p></div><strong class="budget-total">'+fmt(advancedMaterialDraft.items.reduce((s,x)=>s+estimateMaterialCost(x).estimatedCost,0))+' €</strong></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Material</th><th>Cantidad</th><th>Precio unitario</th><th>Coste orientativo</th></tr></thead><tbody>'+advancedMaterialDraft.items.map(x=>{const p=estimateMaterialCost(x);return '<tr><td>'+esc(x.name)+'</td><td>'+fmt(x.calculated)+' '+esc(x.materialUnit)+'</td><td>'+fmt(p.unitPrice)+' €</td><td>'+fmt(p.estimatedCost)+' €</td></tr>'}).join('')+'</tbody></table></div><div class="form-actions"><button type="button" class="primary-button" data-action="save-advanced-draft">Guardar cálculo en la obra</button><button type="button" class="small-button danger-button" data-action="clear-advanced-draft">Borrar cálculo provisional</button></div></section>':'';
