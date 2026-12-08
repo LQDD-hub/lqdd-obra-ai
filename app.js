@@ -198,7 +198,7 @@ document.addEventListener('click',event=>{
   event.preventDefault();
   const tab=homeTab.dataset.homeTab;
   const pid=selectedProjectId||projects[0]?.id;
-  if(pid)showProjectSection(tab,pid);else showView('proyectos');
+  if(pid){selectedProjectId=pid;showView('obra');activeWorkTab=tab;renderModule();window.scrollTo(0,0)}else showView('proyectos');
   return;
  }
  const button=event.target.closest('[data-view]');
