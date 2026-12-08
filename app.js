@@ -366,7 +366,7 @@ function applyLabourSpeech(){
  const unitMatch=normalized.match(/(m2|m²|metros? cuadrados?|metro cuadrado|ml|metros? lineales?|metro lineal|m3|m³|metros? cubicos?|metro cubico|unidades?|uds?|horas?|jornadas?)/i);
  const priceMatch=normalized.match(/(?:a|por|precio(?: de)?|cada metro(?: cuadrado| lineal)? a)\s*(\d+(?:\.\d+)?)/i)||normalized.match(/(\d+(?:\.\d+)?)\s*(?:euros?|€)\s*(?:por|el)?\s*(?:metro|m2|m²|ml|m3|unidad)?/i);
  const qtyMatch=normalized.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|metros? cuadrados?|metro cuadrado|ml|metros? lineales?|metro lineal|m3|m³|metros? cubicos?|metro cubico|unidades?|uds?|horas?|jornadas?)/i);
- const unit=unitMatch?(/m2|m²|cuadrad/i.test(unitMatch[0])?'m²':/ml|lineal/i.test(unitMatch[0])?'ml':/m3|m³|cub/i.test(unitMatch[0])?'m³':/hora/i.test(unitMatch[0])?'h':/jornada/i.test(unitMatch[0])?'jornada':'ud'):'';
+ const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
  const quantity=qtyMatch?Number(qtyMatch[1]):0,price=priceMatch?Number(priceMatch[1]):0;
  if(unit)form.elements.namedItem('unit').value=unit;
  if(quantity>0)form.elements.namedItem('quantity').value=quantity;
@@ -413,11 +413,11 @@ function parseSpanishConstructionNumber(phrase){
 }
 function normalizeConstructionSpeech(value){
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
- const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\\d+(?:\\.\\d+)?)`;
- const sequence=atom+String.raw`(?:\\s+y\\s+`+atom+')*';
+ const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\.\d+)?)`;
+ const sequence=atom+String.raw`(?:\s+y\s+`+atom+')*';
  // Decimales hablados: «dos con veintiuno», «dos con uno»,
  // «seis coma setenta y ocho» o «dos con cero cinco».
- const decimal=new RegExp('\b('+sequence+')\s+(?:coma|punto|con)\s+('+sequence+')\b','g');
+ const decimal=new RegExp(String.raw`\b(${sequence})\s+(?:coma|punto|con)\s+(${sequence})\b`,'g');
  t=t.replace(decimal,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(right);
   if(a===null||b===null)return whole;
@@ -425,7 +425,7 @@ function normalizeConstructionSpeech(value){
   return String(a)+'.'+fraction;
  });
  // Medidas con unidad explícita: «tres metros con veinte» y «tres metros y medio».
- const withUnit=new RegExp('\b('+sequence+')\s+metros?\s+(?:con|y)\s+('+sequence+'|medio|media)\b','g');
+ const withUnit=new RegExp(String.raw`\b(${sequence})\s+metros?\s+(?:con|y)\s+(${sequence}|medio|media)\b`,'g');
  t=t.replace(withUnit,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left);
   if(a===null)return whole;
@@ -434,7 +434,7 @@ function normalizeConstructionSpeech(value){
   return b===null?whole:String(a)+'.'+String(Math.round(b))+' m';
  });
  // Convertir el resto de números escritos con palabras sin alterar cifras.
- const words=new RegExp('\b('+sequence+')\b','g');
+ const words=new RegExp(String.raw`\b(${sequence})\b`,'g');
  t=t.replace(words,whole=>{
   const n=parseSpanishConstructionNumber(whole);
   return n===null?whole:String(n);
@@ -443,10 +443,10 @@ function normalizeConstructionSpeech(value){
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
- const number=String.raw`(\\d+(?:\\.\\d+)?)`;
- const unit=String.raw`\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
- const after=new RegExp(pattern+String.raw`\\s*(?:de|:)?\\s*`+number+unit,'gi');
- const before=new RegExp(number+unit+String.raw`\\s*(?:de\\s*)?`+pattern+String.raw`\\b`,'gi');
+ const number=String.raw`(\d+(?:\.\d+)?)`;
+ const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
+ const after=new RegExp(pattern+String.raw`\s*(?:de|:)?\s*`+number+unit,'gi');
+ const before=new RegExp(number+unit+String.raw`\s*(?:de\s*)?`+pattern+String.raw`\b`,'gi');
  for(const m of text.matchAll(after))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  for(const m of text.matchAll(before))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  if(!matches.length)return 0;
@@ -470,7 +470,7 @@ function parseMeasurementSpeech(value){
  let length=voiceDimension(text,'largo|longitud','m',true),width=voiceDimension(text,'ancho|anchura','m',true),height=voiceDimension(text,'alto|altura','m',true),thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
  if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
  if(!length&&workType==='pilar')length=height;
- const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
+ const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
  const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
  let brick=null,estimate=null;
  if(brickText){
@@ -516,7 +516,7 @@ function applyMeasurementSpeech(){
  p.name=spokenWorkName(raw,p.name);
  const set=(field,value)=>{const input=form.elements.namedItem(field);if(input&&Number.isFinite(Number(value))&&Number(value)>0)input.value=String(value)};
  const name=form.elements.namedItem('name');if(name&&raw.trim()&&p.name)name.value=p.name;
- const unit=form.elements.namedItem('unit');if(unit&&p.unit)unit.value=p.unit;
+ const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
  // Para muros/tabiques, el parser asigna la segunda dimensión al alto.
  set('length',p.length);
  set('width',p.width);
@@ -528,7 +528,7 @@ function applyMeasurementSpeech(){
 }
 function updateMeasurementTotal(){
  const form=document.getElementById('measurementForm');if(!form)return;
- const unit=form.elements.namedItem('unit').value,l=num(form.elements.namedItem('length').value),w=num(form.elements.namedItem('width').value),h=num(form.elements.namedItem('height').value),q=num(form.elements.namedItem('quantity').value)||1;
+ const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
  const valid=unit==='m²'?l>0&&w>0:unit==='m³'?l>0&&w>0&&h>0:unit==='ml'?l>0:q>0;
  const out=document.getElementById('measurementLiveTotal');if(out)out.textContent=valid?'Resultado calculado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Resultado: faltan dimensiones';
  if(measurementReviewReady)renderMeasurementReview();
