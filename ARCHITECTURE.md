@@ -42,13 +42,14 @@ Mantener una sola aplicación y separar el código por funciones para que cada a
 7. No se borra código antiguo hasta verificar que el módulo nuevo lo sustituye y que la aplicación arranca correctamente.
 
 ## Orden recomendado
-1. Utilidades compartidas y contratos de datos.
-2. Mediciones: parser de números/dimensiones, interpretación de dictado y cálculo.
+1. Completar y validar el flujo Mediciones → Materiales y el motor de despiece.
+2. Extraer las reglas de medición y sus validaciones al módulo `measurements`.
 3. Planos: mantener el editor actual aislado y separar análisis/visor.
-4. Calculadoras.
-5. Materiales y rendimientos.
+4. Calculadoras independientes.
+5. Materiales: completar catálogo, precios y despieces bajo una API pública.
 6. Presupuestos y mano de obra.
-7. Informes, proyectos y servicios de persistencia/sincronización.
+7. Informes y proyectos.
+8. Persistencia local, archivos y sincronización cloud.
 
 ## Flujo de trabajo por apartado
 - Crear una rama específica, por ejemplo feature/mediciones o feature/planos-editor.
@@ -56,3 +57,16 @@ Mantener una sola aplicación y separar el código por funciones para que cada a
 - Ejecutar comprobaciones automáticas y pruebas del módulo.
 - Revisar la aplicación integrada en un entorno de prueba.
 - Solo después de validar, integrar en main y desplegar para probar en el móvil.
+
+## Registro de extracción
+
+| Módulo | Código independiente | Integración en la app | Estado |
+|---|---|---|---|
+| Mediciones | `src/modules/measurements/parser.js` | Cargado antes de `app.js` | Parcial; formulario, guardado y revisión siguen en `app.js` |
+| Planos | `src/modules/plans/plan-editor.js` | Cargado como script independiente | Parcial; visor y análisis siguen en `app.js` |
+| Materiales | `src/modules/materials/engine.js` | Cargado antes de `app.js`; adaptador en `app.js` | Parcial; catálogo, precios y UI siguen pendientes de extracción |
+| Calculadoras | README de módulo | Sin lógica extraída todavía | Pendiente |
+| Presupuestos | README de módulo | Sin lógica extraída todavía | Pendiente |
+| Proyectos | README de módulo | Sin lógica extraída todavía | Pendiente |
+| Servicios cloud/storage | README de servicios | Persistencia y sincronización siguen en `app.js` | Pendiente |
+
