@@ -9,7 +9,7 @@ const sidebar = $('#sidebar');
 const crumb = $('#crumb');
 const pageTitle = $('#pageTitle');
 const installButton = $('#installButton');
-const dashboardParts = $('.home-hero,.home-workflow,.welcome-row,.stats-grid,.section-heading,.tools-grid,.assistant-panel,footer');
+const dashboardParts = Array.from(document.querySelectorAll('.home-hero,.home-workflow,.welcome-row,.stats-grid,.section-heading,.tools-grid,.assistant-panel,footer'));
 const MODULES = {
   inicio: ['Inicio','Tu obra, bajo control.'],
   proyectos: ['Proyectos','Todos tus proyectos en un solo lugar'],
