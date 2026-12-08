@@ -19,7 +19,13 @@ function parseSpanishConstructionNumber(phrase){
  return total+current;
 }
 function normalizeConstructionSpeech(value){
- let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
+ let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+ // En obra, «tres, cincuenta» o «tres cincuenta» significa 3,50 m.
+ t=t.replace(/\b(cero|uno|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\s*[, ]\s*(\d{1,2})\b/g,(whole,left,right)=>{
+  const values={cero:0,uno:1,un:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9};
+  return String(values[left])+'.'+right.padStart(2,'0');
+ });
+ t=t.replace(/,/g,'.').trim();
  const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\.\d+)?)`;
  const sequence=atom+String.raw`(?:\s+y\s+`+atom+')*';
  // En obra también se dictan decimales sin decir «con»: «por dos cincuenta y ocho»
@@ -81,7 +87,7 @@ function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
  const text=normalizeConstructionSpeech(value);
- const workType=/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const workType=/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
  const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
  let length=voiceDimension(text,'largo|longitud','m',true);
  let width=voiceDimension(text,'ancho|anchura','m',true);
@@ -116,7 +122,8 @@ function parseMeasurementSpeech(value){
   if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
  const quantityMatch=text.match(/(?:cantidad|repeticiones?|veces|unidades?)\s*(?:de)?\s*(\d+(?:\.\d+)?)/i);
- const quantity=quantityMatch?Number(quantityMatch[1]):1;
+ const wallCountMatch=text.match(/(?:por\s+)?(\d+(?:\.\d+)?)\s*(?:paredes|muros|paños)\b/i);
+ const quantity=quantityMatch?Number(quantityMatch[1]):wallCountMatch?Number(wallCountMatch[1]):1;
  return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
 }
 
