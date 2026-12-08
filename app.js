@@ -317,7 +317,7 @@ function showProjectSection(view,id){if(!MODULES[view])return;if(currentView==='
 function removeDuplicatePlanMeasurements(d){
  if(!d||!Array.isArray(d.measurements))return 0;
  const seen=new Set(),removedIds=new Set(),kept=[];
- const signature=m=>[String(m.name||'').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' '),String(m.unit||''),Number(m.result||0).toFixed(3)].join('|');
+ const signature=m=>[String(m.name||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' '),String(m.unit||''),Number(m.result||0).toFixed(3)].join('|');
  for(const m of d.measurements){
   const planDerived=!!(m.sourcePlan||m.category==='estancia'||/plano|estancia|superficie detectada|superficie confirmada/i.test(String(m.verifiedDimension||'')));
   if(!planDerived){kept.push(m);continue}
