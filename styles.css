@@ -323,3 +323,11 @@ img, svg{
 /* Lectura de planos: separar referencias OCR de geometría trazada */
 .plan-geometry-status{margin:1rem 0;padding:1rem 1.1rem;border:1px solid rgba(51,166,255,.35);border-left:4px solid #33a6ff;border-radius:14px;background:rgba(51,166,255,.08);color:var(--text-secondary,#b8c5d5);line-height:1.55;font-size:.92rem}
 .plan-geometry-status strong{display:block;color:var(--text-primary,#f3f6fa);margin-bottom:.25rem}
+
+/* Editor táctil: permitir desplazamiento y zoom gestual del visor */
+#planViewerStage{touch-action:pan-x pan-y pinch-zoom!important}
+#lqddPlanOverlay{touch-action:pan-x pan-y pinch-zoom!important}
+.lqdd-editor-tools #lqddCancel{border-color:#b78a42;background:#3a301f;color:#ffe0a0}
+.lqdd-editor-tools #lqddDeleteLast,.lqdd-editor-tools #lqddClear{border-color:#89524c;background:#392729;color:#ffd2c9}
+.lqdd-editor-tools button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.lqdd-editor-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.lqdd-editor-tools button{min-height:48px;line-height:1.25;white-space:normal}}
