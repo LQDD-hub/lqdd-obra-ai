@@ -1145,6 +1145,29 @@ workspace.addEventListener('click',async event=>{
   if(!confirm('¿Eliminar definitivamente esta medición? Los materiales vinculados conservarán sus datos, pero dejarán de estar asociados a ella.'))return;
   d.measurements=d.measurements.filter(x=>x.id!==button.dataset.id);if(editingMeasurementId===button.dataset.id)editingMeasurementId=null;if(viewingMeasurementId===button.dataset.id)viewingMeasurementId=null;measurementReviewReady=false;if(persistData())renderModule();return;
  }
+ if(action==='edit-material'){
+  const item=d.materials.find(x=>x.id===button.dataset.id);if(!item)return;
+  const quantity=prompt('Cantidad base de '+item.name, String(item.quantity??item.calculated??0));if(quantity===null)return;
+  const price=prompt('Precio por unidad (€)',String(item.unitPrice??0));if(price===null)return;
+  const waste=prompt('Merma (%)',String(item.waste??0));if(waste===null)return;
+  const q=num(quantity),p=num(price),w=num(waste);if(q<0||p<0||w<0||w>100){alert('Revisa cantidad, precio y merma.');return}
+  item.quantity=q;item.unitPrice=p;item.waste=w;item.calculated=q*(1+w/100);item.updatedAt=new Date().toISOString();
+  if(persistData())renderModule();return;
+ }
+ if(action==='delete-material-group'){
+  const groupId=button.dataset.id;if(!confirm('¿Borrar todos los materiales de este cálculo? Esta acción no se puede deshacer.'))return;
+  const removed=d.materials.filter(x=>x.calculationGroupId===groupId);const ids=new Set(removed.map(x=>x.id));d.materials=d.materials.filter(x=>x.calculationGroupId!==groupId);d.budget=d.budget.filter(x=>!ids.has(x.materialId));if(persistData())renderModule();return;
+ }
+ if(action==='edit-budget'){
+  const item=d.budget.find(x=>x.id===button.dataset.id);if(!item)return;
+  const name=prompt('Concepto / partida',String(item.name||''));if(name===null)return;
+  const quantity=prompt('Cantidad',String(item.quantity??0));if(quantity===null)return;
+  const price=prompt('Precio unitario (€)',String(item.unitPrice??0));if(price===null)return;
+  const q=num(quantity),p=num(price);if(!name.trim()||q<0||p<0){alert('Revisa el concepto, la cantidad y el precio.');return}
+  Object.assign(item,{name:name.trim(),quantity:q,unitPrice:p,updatedAt:new Date().toISOString()});
+  if(item.materialId){const material=d.materials.find(x=>x.id===item.materialId);if(material){material.unitPrice=p;material.quantity=q;material.calculated=q*(1+Number(material.waste||0)/100)}}
+  if(persistData())renderModule();return;
+ }
  if(action==='delete-material'){if(!confirm('¿Borrar este material guardado de la obra?'))return;const removed=d.materials.find(x=>x.id===button.dataset.id);d.materials=d.materials.filter(x=>x.id!==button.dataset.id);if(removed)d.budget=d.budget.filter(x=>x.materialId!==removed.id);persistData();renderModule();return}
  if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(d.budget.some(x=>x.materialId===m.id)){alert('Este material ya está incorporado al presupuesto.');return}d.budget.push({id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice});persistData();renderModule();return}
  if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
