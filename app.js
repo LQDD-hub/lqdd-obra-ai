@@ -413,8 +413,8 @@ function parseSpanishConstructionNumber(phrase){
 }
 function normalizeConstructionSpeech(value){
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
- const atom='(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\\.\d+)?)';
- const sequence=atom+'(?:\s+y\s+'+atom+')*';
+ const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\\d+(?:\\.\\d+)?)`;
+ const sequence=atom+String.raw`(?:\\s+y\\s+`+atom+')*';
  // Decimales hablados: «dos con veintiuno», «dos con uno»,
  // «seis coma setenta y ocho» o «dos con cero cinco».
  const decimal=new RegExp('\b('+sequence+')\s+(?:coma|punto|con)\s+('+sequence+')\b','g');
@@ -443,10 +443,10 @@ function normalizeConstructionSpeech(value){
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
- const number='(\d+(?:\\.\d+)?)';
- const unit='\s*(milimetros?|mm|centimetros?|cm|metros?|m)?';
- const after=new RegExp(pattern+'\s*(?:de|:)?\s*'+number+unit,'gi');
- const before=new RegExp(number+unit+'\s*(?:de\s*)?'+pattern+'\b','gi');
+ const number=String.raw`(\\d+(?:\\.\\d+)?)`;
+ const unit=String.raw`\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
+ const after=new RegExp(pattern+String.raw`\\s*(?:de|:)?\\s*`+number+unit,'gi');
+ const before=new RegExp(number+unit+String.raw`\\s*(?:de\\s*)?`+pattern+String.raw`\\b`,'gi');
  for(const m of text.matchAll(after))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  for(const m of text.matchAll(before))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  if(!matches.length)return 0;
