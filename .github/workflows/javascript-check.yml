@@ -1,6 +1,8 @@
 name: JavaScript syntax check
 on:
   push:
+    branches: [main, fix/planos-editor-acordeones]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 jobs:
