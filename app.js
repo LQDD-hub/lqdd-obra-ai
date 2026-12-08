@@ -415,6 +415,14 @@ function normalizeConstructionSpeech(value){
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
  const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\.\d+)?)`;
  const sequence=atom+String.raw`(?:\s+y\s+`+atom+')*';
+ // En obra también se dictan decimales sin decir «con»: «por dos cincuenta y ocho»
+ // significa la segunda dimensión 2,58. Solo se aplica tras «por/x» para no
+ // confundir operaciones como «cinco por cuarenta y dos» (5 × 42).
+ const compactPair=new RegExp(String.raw`\b(por|x|×)\s+(uno|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9])\s+(veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?:\s+y\s+(uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?\b`,'g');
+ t=t.replace(compactPair,(whole,operator,left,tens,units)=>{
+  const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(tens+(units?' y '+units:''));
+  return a===null||b===null?whole:operator+' '+a+'.'+String(Math.round(b)).padStart(2,'0');
+ });
  // Decimales hablados: «dos con veintiuno», «dos con uno»,
  // «seis coma setenta y ocho» o «dos con cero cinco».
  const decimal=new RegExp(String.raw`\b(${sequence})\s+(?:coma|punto|con)\s+(${sequence})\b`,'g');
@@ -480,6 +488,14 @@ function parseMeasurementSpeech(value){
   if(workType==='tabique'||workType==='alicatado'){if(!(height>0))height=second}
   else if(!(width>0))width=second;
  }
+ // Si la primera medida ya viene etiquetada («3,45 de largo por 2,58»),
+ // «por» introduce la segunda dimensión aunque no se diga «alto».
+ const afterOperator=text.match(/\b(?:por|x|×)\s*(\d+(?:\.\d+)?)/i);
+ if(afterOperator){
+  const second=Number(afterOperator[1]);
+  if(workType==='tabique'||workType==='alicatado'){if(!(height>0))height=second}
+  else if(!(width>0))width=second;
+ }
  if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
  if(!length&&workType==='pilar')length=height;
  const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
@@ -527,13 +543,15 @@ function applyMeasurementSpeech(){
  const raw=form.elements.namedItem('voiceText').value;
  const p=parseMeasurementSpeech(raw);
  p.name=spokenWorkName(raw,p.name);
- const set=(field,value)=>{const input=form.elements.namedItem(field);if(input&&Number.isFinite(Number(value))&&Number(value)>0)input.value=String(value)};
+ const set=(field,value)=>{const input=form.elements.namedItem(field);if(input)input.value=Number.isFinite(Number(value))&&Number(value)>0?String(value):''};
  const name=form.elements.namedItem('name');if(name&&raw.trim()&&p.name)name.value=p.name;
  const unit=form.elements.namedItem('unit');if(unit&&p.unit)unit.value=p.unit;
+ // Una interpretación nueva sustituye las dimensiones anteriores: nunca reutilizar
+ // una anchura/altura que haya quedado de un dictado previo.
  set('length',p.length);
  set('width',p.width);
- if(p.height>0)set('height',p.height);
- const quantity=form.elements.namedItem('quantity');if(quantity&&p.quantity>0)quantity.value=String(p.quantity);
+ set('height',p.height);
+ const quantity=form.elements.namedItem('quantity');if(quantity)quantity.value=String(p.quantity>0?p.quantity:1);
  updateMeasurementTotal();
  const total=document.getElementById('measurementLiveTotal');
  if(total&&!(p.length>0&&(p.width>0||p.unit==='ml')))total.textContent='No he podido reconocer todas las dimensiones. Revisa el dictado o completa las casillas.';
