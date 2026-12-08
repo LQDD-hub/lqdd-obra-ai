@@ -296,3 +296,25 @@ img, svg{
 .plan-technical-details details>summary{color:#aebdcd;cursor:pointer}
 .plan-technical-details .dimension-chips span{display:inline-block;padding:7px 10px;margin:3px;border:1px solid #53677f;border-radius:8px;color:#cbd6e3;font-size:12px}
 @media(max-width:600px){.plan-viewer-stage{padding:5px}.plan-pdf-canvas{max-width:none!important}.plan-viewer:fullscreen{padding:8px}.plan-viewer-controls{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
+/* Lectura de planos en acordeones: información sin duplicados y móvil */
+.plan-summary-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.plan-summary-strip span{display:grid;gap:3px;padding:10px;border:1px solid rgba(148,178,205,.2);border-radius:10px;background:#14263a;color:#aebdcd;font-size:11px}
+.plan-summary-strip b{font:800 19px Manrope;color:#f2c66e}
+.plan-accordion{margin:9px 0;border:1px solid rgba(148,178,205,.25);border-radius:12px;background:#12243a;overflow:hidden}
+.plan-accordion>summary,.lqdd-editor-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;cursor:pointer;list-style:none;color:#f1f5fa;font:750 14px Manrope}
+.plan-accordion>summary::-webkit-details-marker,.lqdd-editor-group>summary::-webkit-details-marker{display:none}
+.plan-accordion>summary:after,.lqdd-editor-group>summary:after{content:'＋';color:#f2c66e;font-size:18px}
+.plan-accordion[open]>summary:after,.lqdd-editor-group[open]>summary:after{content:'−'}
+.plan-accordion>summary small,.lqdd-editor-group>summary small{display:grid;place-items:center;min-width:27px;height:27px;padding:0 7px;border-radius:20px;background:#263b50;color:#edf3fb;font-size:12px}
+.plan-accordion-body{padding:0 13px 13px;border-top:1px solid rgba(148,178,205,.13)}
+.plan-accordion-body h4{margin:12px 0 7px;color:#f2c66e}
+.plan-review-accordion-form{display:grid;gap:4px}
+.plan-review-actions{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 4px}
+.plan-raw-text{margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,178,205,.18)}
+.plan-raw-text>summary{cursor:pointer;color:#aebdcd;font-size:12px}
+.lqdd-editor-group{margin:8px 0;padding:0;border:1px solid rgba(148,178,205,.2);border-radius:11px;background:#14263a;overflow:hidden}
+.lqdd-editor-group>summary{color:#f2c66e}
+.lqdd-editor-group-body{padding:0 10px 10px;border-top:1px solid rgba(148,178,205,.12)}
+@media(max-width:600px){.plan-summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-accordion>summary{padding:13px}.plan-review-actions{display:grid}.plan-review-actions button{width:100%}}

@@ -1,7 +1,7 @@
 /* LQDD OBRA AI · Editor geométrico de planos */
 (()=>{'use strict';
 const $=s=>document.querySelector(s);
-let stage=null,base=null,layer=null,ctx=null,rooms=[],objects=[],draft=[],scale=null,mode='idle',drag=null,source='',pageKey='',cvLoading=null,candidates=[],history=[],future=[];
+let stage=null,base=null,layer=null,ctx=null,rooms=[],objects=[],draft=[],scale=null,mode='idle',drag=null,source='',pageKey='',cvLoading=null,candidates=[],history=[],future=[],mountedBase=null,loadedKey='';
 const key=()=> 'lqdd-plan-editor-v3:'+source+'|'+pageKey;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(t,error=false){const n=$('#lqddEditorStatus');if(n){n.textContent=t;n.dataset.kind=error?'error':'ok'}}
@@ -26,7 +26,7 @@ function fit(){if(!base||!layer)return;const r=base.getBoundingClientRect(),s=st
 function drawPath(p,color,fill,closed=false){if(!p?.length)return;ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));if(closed)ctx.closePath();ctx.strokeStyle=color;ctx.fillStyle=fill;ctx.lineWidth=Math.max(2,layer.width/1000*2);if(closed)ctx.fill();ctx.stroke();p.forEach(v=>{ctx.beginPath();ctx.arc(v.x,v.y,Math.max(4,layer.width/700*4),0,Math.PI*2);ctx.fillStyle='#ffbf4a';ctx.fill();ctx.strokeStyle='#17283b';ctx.stroke()})}
 function paint(){if(!ctx||!layer)return;ctx.clearRect(0,0,layer.width,layer.height);rooms.forEach(r=>{drawPath(r.points,'#00a879','rgba(0,190,130,.18)',true);const c=center(r.points),m=roomMetrics(r);ctx.fillStyle='#075c46';ctx.font='bold '+Math.max(14,layer.width/65)+'px sans-serif';ctx.textAlign='center';ctx.fillText(r.name,c.x,c.y);if(scale)ctx.fillText(m.area.toFixed(2)+' m²',c.x,c.y+Math.max(18,layer.width/55))});objects.forEach(o=>{const col=o.type==='wall'?'#ff9b35':o.type==='door'?'#33a6ff':o.type==='window'?'#b38cff':'#ffe36a';drawPath(o.points,col,'rgba(0,0,0,0)',false);if(o.type==='door'||o.type==='window'){const c=o.points[Math.floor(o.points.length/2)];ctx.fillStyle=col;ctx.font='bold 16px sans-serif';ctx.fillText(o.type==='door'?'P':'V',c.x,c.y-8)}});drawPath(draft,'#e99b22','rgba(233,155,34,.10)',false);candidates.forEach((p,i)=>{drawPath(p,'#2688ff','rgba(38,136,255,.09)',true);const c=center(p);ctx.fillStyle='#0753a1';ctx.font='bold 14px sans-serif';ctx.fillText('Detectada '+(i+1),c.x,c.y)})}
 function point(e){const r=layer.getBoundingClientRect();return{x:(e.clientX-r.left)*layer.width/r.width,y:(e.clientY-r.top)*layer.height/r.height}}
-function section(title,items,empty){return '<section class="lqdd-editor-group"><h4>'+title+' <small>'+items.length+'</small></h4>'+(items.join('')||'<p class="field-help">'+empty+'</p>')+'</section>'}
+function section(title,items,empty){return '<details class="lqdd-editor-group"><summary>'+title+' <small>'+items.length+'</small></summary><div class="lqdd-editor-group-body">'+(items.join('')||'<p class="field-help">'+empty+'</p>')+'</div></details>'}
 function list(){const el=$('#lqddEditorRooms');if(!el)return;
 const row=(title,detail,buttons='')=>'<article class="lqdd-editor-row"><div><b>'+esc(title)+'</b><small>'+esc(detail)+'</small></div><div class="lqdd-editor-actions">'+buttons+'</div></article>';
 const roomRows=rooms.map((r,i)=>{const m=roomMetrics(r),assigned=objects.filter(o=>o.roomName===r.name),doors=assigned.filter(o=>o.type==='door').length,windows=assigned.filter(o=>o.type==='window').length,walls=assigned.filter(o=>o.type==='wall').length;const measure=scale?m.area.toFixed(2)+' m² de suelo · perímetro '+m.perimeter.toFixed(2)+' m':'Superficie pendiente: calibra la escala';return row(r.name,measure+' · '+walls+' tabiques/paredes · '+doors+' puertas · '+windows+' ventanas','<button type="button" data-room-edit="'+i+'">Editar estancia</button><button type="button" data-room-del="'+i+'">Eliminar</button>')});
@@ -47,8 +47,29 @@ function exportPng(){if(!base||!layer)return;const c=document.createElement('can
 function down(e){if(mode==='idle'||!layer)return;e.preventDefault();const p=point(e);if(mode==='room'||['wall','door','window','dimension'].includes(mode)){draft.push(p);paint();return}if(mode==='calibrate'){draft.push(p);paint();if(draft.length===2){const px=Math.hypot(draft[1].x-draft[0].x,draft[1].y-draft[0].y),m=Number(layer.dataset.realMeters);if(px>0){remember();scale=m/px;save();msg('Escala calibrada. Revisa las medidas con una cota conocida.')}draft=[];mode='idle';list()}return}if(mode==='move'){let best=null,d=Infinity;rooms.forEach((r,ri)=>r.points.forEach((v,vi)=>{const z=Math.hypot(v.x-p.x,v.y-p.y);if(z<d){d=z;best={kind:'room',ri,vi}}}));objects.forEach((o,oi)=>o.points.forEach((v,vi)=>{const z=Math.hypot(v.x-p.x,v.y-p.y);if(z<d){d=z;best={kind:'object',oi,vi}}}));if(best&&d<Math.max(24,layer.width/60)){remember();drag=best;layer.setPointerCapture?.(e.pointerId)}else msg('Toca cerca de un vértice amarillo de una estancia.',true)}}
 function move(e){if(!drag)return;if(drag.kind==='room')rooms[drag.ri].points[drag.vi]=point(e);else objects[drag.oi].points[drag.vi]=point(e);paint()}
 function up(){if(drag){drag=null;save();list()}}
-function mount(){stage=$('#planViewerStage');base=baseElement();if(!stage||!base)return;panel();source=$('#planViewerName')?.textContent||'Plano';pageKey=$('#planViewerPage')?.textContent||'1';load();layer=stage.querySelector('#lqddPlanOverlay');if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.addEventListener('pointerdown',down);layer.addEventListener('pointermove',move);layer.addEventListener('pointerup',up);layer.addEventListener('pointercancel',up)}ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;list();msg('Editor preparado. Dibuja estancias, paredes y huecos; calibra para obtener medidas reales.')}
-function open(){const p=$('#lqddPlanEditor');if(p){p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'});if(baseElement())mount();else msg('Abre primero el plano para activar el editor.')}else if(baseElement())mount()}
-function watch(){const root=$('#planViewerStage');if(!root)return;new MutationObserver(()=>{if(baseElement())mount()}).observe(root,{childList:true,subtree:true});window.addEventListener('resize',()=>{if(baseElement())fit()});}
+function mount(){
+ stage=$('#planViewerStage');base=baseElement();if(!stage||!base)return;
+ panel();source=$('#planViewerName')?.textContent||'Plano';pageKey=$('#planViewerPage')?.textContent||'1';
+ const nextKey=key(),newDocument=base!==mountedBase||nextKey!==loadedKey;
+ if(newDocument){load();loadedKey=nextKey;mountedBase=base}
+ layer=stage.querySelector('#lqddPlanOverlay');
+ if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.addEventListener('pointerdown',down);layer.addEventListener('pointermove',move);layer.addEventListener('pointerup',up);layer.addEventListener('pointercancel',up)}
+ ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;list();
+ if(newDocument)msg('Editor preparado. Dibuja estancias, paredes y huecos; calibra la escala para obtener medidas reales.');
+}
+
+function open(){
+ stage=$('#planViewerStage');base=baseElement();
+ if(!stage||!base){msg('Abre primero un plano para activar el editor.',true);return}
+ panel();const p=$('#lqddPlanEditor');if(p){p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'})}
+ mount();
+}
+
+function watch(){
+ const root=$('#planViewerStage');if(!root)return;
+ new MutationObserver(()=>{const current=baseElement();if(current&&current!==mountedBase)mount()}).observe(root,{childList:true,subtree:true});
+ window.addEventListener('resize',()=>{if(baseElement()){base=baseElement();fit()}});
+}
+
 window.LQDDPlanEditor={open,mount};document.addEventListener('DOMContentLoaded',watch);
 })();
