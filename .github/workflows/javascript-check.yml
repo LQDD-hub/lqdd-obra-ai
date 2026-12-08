@@ -13,5 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --check src/modules/measurements/parser.js
       - run: node --check app.js
       - run: node --check src/modules/plans/plan-editor.js
