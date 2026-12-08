@@ -982,6 +982,7 @@ function exportCsv(filename,rows){
 }
 workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
+ if(action==='open-project'){activeWorkTab='resumen';editingMeasurementId=null;viewingMeasurementId=null;advancedMaterialDraft=null;laborDraft=null;scopedProjectView=true;showView('obra');window.scrollTo(0,0);return}
  if(action==='new-project'){dialog.showModal();return}
  if(action==='project-home'){activeWorkTab='resumen';showView('obra');return}
  if(action==='workspace-home'){if(activeWorkTab==='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales')advancedMaterialDraft=null;activeWorkTab='resumen';try{history.replaceState({lqddApp:true,view:'obra',workTab:'resumen'},'',location.pathname+location.search+'#lqdd-obra')}catch{}renderModule();window.scrollTo(0,0);return}
