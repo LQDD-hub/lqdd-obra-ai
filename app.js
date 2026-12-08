@@ -314,6 +314,23 @@ function moduleTabs(){
  return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuesto']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
 }
 function showProjectSection(view,id){if(!MODULES[view])return;if(currentView==='materiales'&&view!=='materiales')advancedMaterialDraft=null;try{history.pushState({lqddApp:true,view},'',location.pathname+location.search+'#lqdd-'+view)}catch{}selectedProjectId=id;currentView=view;scopedProjectView=true;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderModule();window.scrollTo(0,0);}
+function removeDuplicatePlanMeasurements(d){
+ if(!d||!Array.isArray(d.measurements))return 0;
+ const seen=new Set(),removedIds=new Set(),kept=[];
+ const signature=m=>[String(m.name||'').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' '),String(m.unit||''),Number(m.result||0).toFixed(3)].join('|');
+ for(const m of d.measurements){
+  const planDerived=!!(m.sourcePlan||m.category==='estancia'||/plano|estancia|superficie detectada|superficie confirmada/i.test(String(m.verifiedDimension||'')));
+  if(!planDerived){kept.push(m);continue}
+  const key=signature(m);
+  if(seen.has(key)){removedIds.add(m.id);continue}
+  seen.add(key);kept.push(m);
+ }
+ if(!removedIds.size)return 0;
+ d.measurements=kept;
+ d.materials=(d.materials||[]).filter(m=>!removedIds.has(m.measurementId));
+ d.budget=(d.budget||[]).filter(b=>!removedIds.has(b.measurementId));
+ return removedIds.size;
+}
 function renderModule(){
   if(!scopedProjectView&&['mediciones','materiales','presupuestos'].includes(currentView)){
    workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">VISTA GENERAL · TODAS LAS OBRAS</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+globalModule(currentView);
@@ -321,6 +338,7 @@ function renderModule(){
    return;
   }
   const focusedWorkSection=currentView==='obra'&&activeWorkTab!=='resumen';
+  if(selectedProjectId&&projectData[selectedProjectId]){const removed=removeDuplicatePlanMeasurements(projectData[selectedProjectId]);if(removed)persistData()}
   let html=focusedWorkSection?'':'<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2><p class="field-help">Todo lo que añadas aquí queda vinculado al proyecto seleccionado.</p></div></div>'+projectSelect();
   if(!projects.length){workspace.innerHTML=html+'<section class="module-panel"><h3>Empieza creando tu primera obra</h3><p>Después podrás guardar sus planos, mediciones, materiales y presupuestos en el mismo proyecto.</p><button class="primary-button" id="emptyCreateProject">＋ Crear proyecto</button></section>';$('#emptyCreateProject')?.addEventListener('click',()=>$('#projectDialog').showModal());return;}
   if(projects.length){
