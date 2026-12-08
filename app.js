@@ -598,6 +598,65 @@ function renderPlanAnalysis(name,analysis,file=null){
  out.innerHTML='<div class="plan-result-header"><div><h3>Resultado de lectura</h3><p>'+esc(name)+' · '+pagesRead+' página(s) · '+(usedOcr?'OCR y texto digital':'texto digital')+(ocrConfidence!==null?' · confianza OCR '+Math.round(ocrConfidence)+' %':'')+'</p></div><span class="beta-tag">REVISABLE</span></div><div class="plan-result-note">Datos agrupados por tipo. Abre únicamente el apartado que quieras revisar. Las referencias extraídas del texto no se consideran ubicaciones confirmadas hasta comprobarlas en el dibujo.</div><div class="plan-editor-launch"><button type="button" class="primary-button" data-action="open-plan-editor">✎ Abrir editor gráfico del plano</button><small>Añade y corrige tabiques, puertas y ventanas sobre el dibujo.</small></div><form id="planReviewForm" class="data-form"><input type="hidden" name="sourcePlan" value="'+esc(name)+'">'+details('plan-rooms','Estancias',rooms.length,roomRows?'<p class="field-help">Corrige largo, ancho o superficie. Solo se guardarán las estancias marcadas.</p><div class="plan-review-list">'+roomRows+'</div>':'<p class="empty-projects">No se han identificado estancias con suficiente claridad.</p>')+details('plan-openings','Puertas y ventanas',openings.length,openingRows?'<p class="field-help">Revisa las cantidades y confirma la posición en el editor gráfico.</p><div class="plan-review-list">'+openingRows+'</div>':'<p class="empty-projects">No se han detectado huecos en el texto. Puedes añadirlos desde el editor.</p>')+details('plan-walls','Tabiques, muros y elementos',walls.length,wallRows?'<p class="field-help">Estas son referencias encontradas en el texto, no mediciones gráficas. Corrige o dibuja su trazado en el editor.</p><div class="plan-review-list">'+wallRows+'</div>':'<p class="empty-projects">No se han detectado descripciones de tabiques o muros.</p>')+details('plan-dimensions','Cotas y dimensiones',dims.length,dims.length?'<div class="dimension-chips">'+dims.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="empty-projects">No se encontraron cotas claras.</p>')+details('plan-original','Texto original del documento','i',clean?'<pre class="extracted-plan-text">'+esc(clean.slice(0,14000))+'</pre>':'<p class="empty-projects">No se ha podido extraer texto legible.</p>')+'<div class="live-total" id="planReviewTotal">Revisa los datos y guarda solo lo que necesites.</div><button class="primary-button" type="submit">Guardar datos seleccionados</button></form>';
  out.scrollIntoView({behavior:'smooth',block:'start'});
 }
+async function openPlanEditor(file){
+ if(!file?.blob){alert('No se encuentra el archivo original del plano. Vuelve a abrirlo desde la lista de documentos.');return}
+ let editor=$('#planGraphicEditor');
+ if(editor){editor.scrollIntoView({behavior:'smooth',block:'center'});return}
+ editor=document.createElement('section');editor.id='planGraphicEditor';editor.className='module-panel plan-graphic-editor';
+ editor.innerHTML='<div class="panel-heading"><div><h3>Editor gráfico del plano</h3><p>Marca correcciones directamente sobre el dibujo. El PDF original se conserva intacto.</p></div><button type="button" class="small-button" data-editor-close>Cerrar</button></div><div class="plan-editor-toolbar"><button type="button" class="active" data-editor-tool="select">Seleccionar / mover</button><button type="button" data-editor-tool="wall">＋ Tabique</button><button type="button" data-editor-tool="door">＋ Puerta</button><button type="button" data-editor-tool="window">＋ Ventana</button><button type="button" class="danger-button" data-editor-delete>Eliminar seleccionado</button><button type="button" class="primary-button" data-editor-save>Guardar cambios</button></div><p class="field-help">Selecciona un elemento para moverlo. Para dibujar un tabique, arrastra sobre el plano. Para añadir puertas o ventanas, toca su ubicación.</p><div class="plan-editor-stage"><canvas class="plan-editor-canvas"></canvas><svg class="plan-editor-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" aria-label="Capa editable de elementos del plano"></svg></div><p class="plan-editor-feedback" aria-live="polite">Cargando dibujo…</p><p class="field-help">Las marcas se guardan como una capa editable asociada al documento; no modifican los píxeles ni las líneas originales del PDF.</p>';
+ $('#planAnalysis')?.append(editor);
+ const canvas=editor.querySelector('canvas'),ctx=canvas.getContext('2d'),svg=editor.querySelector('svg');
+ let elements=Array.isArray(file.analysis?.editorElements)?file.analysis.editorElements.map(x=>({...x})):[],tool='select',selected=null,drawing=null,moving=null,renderWidth=1000,renderHeight=1000;
+ const feedback=message=>{const el=editor.querySelector('.plan-editor-feedback');if(el)el.textContent=message};
+ const point=e=>{const r=svg.getBoundingClientRect();return{x:Math.max(0,Math.min(1000,(e.clientX-r.left)/r.width*1000)),y:Math.max(0,Math.min(1000,(e.clientY-r.top)/r.height*1000))}};
+ const drawElements=()=>{
+  svg.innerHTML=elements.map(item=>{
+   const active=item.id===selected,stroke=active?'#ffb84d':'#39d6bb';
+   if(item.type==='wall')return '<line data-id="'+esc(item.id)+'" x1="'+item.x1+'" y1="'+item.y1+'" x2="'+item.x2+'" y2="'+item.y2+'" stroke="'+stroke+'" stroke-width="'+(active?9:6)+'" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+   if(item.type==='door')return '<g data-id="'+esc(item.id)+'"><circle cx="'+item.x1+'" cy="'+item.y1+'" r="13" fill="#ffb84d" fill-opacity=".2" stroke="'+stroke+'" stroke-width="4" vector-effect="non-scaling-stroke"/><path d="M '+(item.x1-10)+' '+(item.y1+10)+' L '+(item.x1+10)+' '+(item.y1-10)+'" stroke="'+stroke+'" stroke-width="4" vector-effect="non-scaling-stroke"/></g>';
+   return '<g data-id="'+esc(item.id)+'"><rect x="'+(item.x1-12)+'" y="'+(item.y1-12)+'" width="24" height="24" fill="#39a9ff" fill-opacity=".22" stroke="'+stroke+'" stroke-width="4" vector-effect="non-scaling-stroke"/><path d="M '+(item.x1-12)+' '+item.y1+' H '+(item.x1+12)+'" stroke="'+stroke+'" stroke-width="3" vector-effect="non-scaling-stroke"/></g>';
+  }).join('');
+ };
+ const setTool=next=>{tool=next;editor.querySelectorAll('[data-editor-tool]').forEach(b=>b.classList.toggle('active',b.dataset.editorTool===tool));feedback(({select:'Selecciona una marca para moverla.',wall:'Arrastra sobre el dibujo para trazar un tabique.',door:'Toca el dibujo donde está la puerta.',window:'Toca el dibujo donde está la ventana.'})[tool])};
+ try{
+  if(file.blob.type==='application/pdf'||/\.pdf$/i.test(file.name)){
+   const pdfjs=await loadPdfJs(),pdf=await pdfjs.getDocument({data:await file.blob.arrayBuffer()}).promise,page=await pdf.getPage(1),viewport=page.getViewport({scale:1.6});
+   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);renderWidth=canvas.width;renderHeight=canvas.height;
+   await page.render({canvasContext:ctx,viewport}).promise;page.cleanup?.();await pdf.destroy?.();
+  }else{
+   const bitmap=await createImageBitmap(file.blob);renderWidth=bitmap.width;renderHeight=bitmap.height;canvas.width=renderWidth;canvas.height=renderHeight;ctx.drawImage(bitmap,0,0);bitmap.close();
+  }
+  editor.querySelector('.plan-editor-stage').style.aspectRatio=renderWidth+'/'+renderHeight;
+  drawElements();setTool('select');feedback('Plano cargado. Añade o corrige elementos y pulsa «Guardar cambios».');
+ }catch(error){feedback('No se pudo representar el plano: '+(error.message||error));return}
+ editor.querySelectorAll('[data-editor-tool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.editorTool)));
+ editor.querySelector('[data-editor-close]').addEventListener('click',()=>editor.remove());
+ editor.querySelector('[data-editor-delete]').addEventListener('click',()=>{if(!selected){feedback('Selecciona primero un elemento.');return}elements=elements.filter(x=>x.id!==selected);selected=null;drawElements();feedback('Elemento eliminado de la capa de edición.');});
+ editor.querySelector('[data-editor-save]').addEventListener('click',async()=>{
+  try{file.analysis={...(file.analysis||{}),editorElements:elements,editorUpdatedAt:new Date().toISOString()};await saveFileAnalysis(file.id,file.analysis);feedback('Cambios guardados en este documento. El plano original permanece intacto.');}
+  catch(error){feedback('No se pudieron guardar los cambios: '+(error.message||error));}
+ });
+ svg.addEventListener('pointerdown',e=>{
+  e.preventDefault();const p=point(e),target=e.target.closest('[data-id]');
+  if(tool==='select'){
+   selected=target?.dataset.id||null;
+   if(selected){const item=elements.find(x=>x.id===selected);moving={id:selected,start:p,original:{...item}};svg.setPointerCapture?.(e.pointerId);}
+   drawElements();return;
+  }
+  if(tool==='door'||tool==='window'){
+   const item={id:uid(),type:tool,x1:p.x,y1:p.y,x2:p.x,y2:p.y};elements.push(item);selected=item.id;drawElements();return;
+  }
+  if(tool==='wall'){const item={id:uid(),type:'wall',x1:p.x,y1:p.y,x2:p.x,y2:p.y};elements.push(item);selected=item.id;drawing=item;svg.setPointerCapture?.(e.pointerId);drawElements();}
+ });
+ svg.addEventListener('pointermove',e=>{
+  const p=point(e);
+  if(drawing){drawing.x2=p.x;drawing.y2=p.y;drawElements();return}
+  if(moving){const item=elements.find(x=>x.id===moving.id);if(!item)return;const dx=p.x-moving.start.x,dy=p.y-moving.start.y;item.x1=moving.original.x1+dx;item.y1=moving.original.y1+dy;if(item.type==='wall'){item.x2=moving.original.x2+dx;item.y2=moving.original.y2+dy}drawElements();}
+ });
+ const finish=()=>{if(drawing){if(Math.hypot(drawing.x2-drawing.x1,drawing.y2-drawing.y1)<4)elements=elements.filter(x=>x.id!==drawing.id);drawing=null;}moving=null;drawElements()};
+ svg.addEventListener('pointerup',finish);svg.addEventListener('pointercancel',finish);
+ editor.scrollIntoView({behavior:'smooth',block:'center'});
+}
 async function saveFileAnalysis(id,analysis){
  const db=await openDb();return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),request=store.get(Number(id));
@@ -722,7 +781,7 @@ workspace.addEventListener('submit',event=>{
  const d=dataFor();if(!d)return;const fd=new FormData(form);
  if(form.id==='planReviewForm'){
   const sourcePlan=String(fd.get('sourcePlan')||''),selectedRooms=[...form.querySelectorAll('input[name="roomSelected"]:checked')],selectedOpenings=[...form.querySelectorAll('input[name="openingSelected"]:checked')],pending=[];
-  for(const checkbox of selectedRooms){const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=area>0?area:(length>0&&width>0?length*width:0);if(finalArea<=0){alert('Completa la superficie de '+checkbox.closest('.plan-review-row').querySelector('strong').textContent+'.');return}const roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;pending.push({id:uid(),name:roomName,unit:'m²',length:length>0?length:finalArea,width:width>0?width:1,height:0,quantity:1,result:finalArea,sourcePlan,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:new Date().toISOString()})}
+  for(const checkbox of selectedRooms){const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=length>0&&width>0?Number((length*width).toFixed(2)):(area>0?area:0);if(finalArea<=0){alert('Completa la superficie de '+checkbox.closest('.plan-review-row').querySelector('strong').textContent+'.');return}const roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;pending.push({id:uid(),name:roomName,unit:'m²',length:length>0?length:finalArea,width:width>0?width:1,height:0,quantity:1,result:finalArea,sourcePlan,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:new Date().toISOString()})}
   for(const checkbox of selectedOpenings){const i=checkbox.value,row=checkbox.closest('.plan-review-row'),label=row.querySelector('strong').textContent,qty=num(fd.get('openingQty_'+i));if(qty<=0){alert('Revisa la cantidad de '+label+'.');return}const kind=/ventana/i.test(label)?'Ventanas':'Puertas';pending.push({id:uid(),name:kind+' · '+label,unit:'ud',length:1,width:1,height:0,quantity:qty,result:qty,sourcePlan,verifiedDimension:'Cantidad detectada en texto; ubicación pendiente de comprobación gráfica',reviewed:true,updatedAt:new Date().toISOString()})}
   if(!pending.length){alert('Marca al menos una estancia para guardar.');return}
   const pendingOpenings=pending.filter(x=>x.unit==='ud'&&/puertas|ventanas/i.test(x.name));
@@ -768,6 +827,7 @@ function exportCsv(filename,rows){
 }
 workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
+ if(action==='open-plan-editor'){await openPlanEditor(window.__lqddCurrentPlanFile);return}
  if(action==='new-project'){dialog.showModal();return}
  if(action==='project-home'){showView('inicio');return}
  if(action==='delete-project'){
