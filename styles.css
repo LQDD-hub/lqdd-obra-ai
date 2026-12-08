@@ -342,3 +342,12 @@ img, svg{
 #lqddEditorStatus[data-kind=ok]{border-color:#3f7965;color:#c3e9d8}
 #lqddPlanOverlay{max-width:none!important}
 @media(max-width:600px){.work-section-heading{margin-top:0}.lqdd-editor-tools button{min-height:50px}}
+
+
+/* LQDD · barra CAD compacta y vértices táctiles */
+.lqdd-editor-tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:9px 0 11px}
+.lqdd-editor-tools button{min-width:0;min-height:34px!important;padding:5px 4px!important;border-radius:8px!important;font-size:11px!important;line-height:1.15!important;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
+.lqdd-editor-tools button.is-active{outline:2px solid #f2c66e;background:#29445f;color:#ffe0a0}
+#lqddPlanOverlay{touch-action:pan-x pan-y pinch-zoom;}
+#lqddPlanOverlay.is-editing{touch-action:none}
+@media(max-width:600px){.lqdd-editor{padding:9px}.lqdd-editor-head{flex-direction:row;align-items:center}.lqdd-editor-head h3{font-size:16px}.lqdd-editor-tools{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.lqdd-editor-tools button{min-height:32px!important;padding:4px 2px!important;font-size:10px!important}.lqdd-editor-head .small-button{min-height:32px;padding:5px 9px}}
