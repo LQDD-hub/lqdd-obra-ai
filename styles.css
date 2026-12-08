@@ -351,3 +351,19 @@ img, svg{
 #lqddPlanOverlay{touch-action:pan-x pan-y pinch-zoom;}
 #lqddPlanOverlay.is-editing{touch-action:none!important}
 @media(max-width:600px){.lqdd-editor{padding:9px}.lqdd-editor-head{flex-direction:row;align-items:center}.lqdd-editor-head h3{font-size:16px}.lqdd-editor-tools{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.lqdd-editor-tools button{min-height:32px!important;padding:4px 2px!important;font-size:10px!important}.lqdd-editor-head .small-button{min-height:32px;padding:5px 9px}}
+
+
+/* LQDD CAD workspace: herramientas y plano visibles a la vez */
+.lqdd-cad-layout{display:grid;grid-template-columns:minmax(210px,260px) minmax(0,1fr);gap:12px;align-items:start;margin:12px 0}
+.lqdd-cad-layout>.lqdd-editor{grid-column:1;grid-row:1;margin:0;padding:12px;position:sticky;top:8px;max-height:calc(100vh - 24px);overflow:auto;overscroll-behavior:contain}
+.lqdd-cad-layout>#planViewerStage{grid-column:2;grid-row:1;min-width:0;max-height:calc(100vh - 170px);height:min(76vh,820px);min-height:320px;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
+.lqdd-cad-layout .lqdd-editor-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px}
+.lqdd-cad-layout .lqdd-editor-head h3{font-size:15px;line-height:1.25}
+.lqdd-cad-layout .lqdd-editor-head .field-help{font-size:11px;line-height:1.4}
+.lqdd-cad-layout .lqdd-editor-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:9px 0}
+.lqdd-cad-layout .lqdd-editor-tools button{min-width:0;min-height:36px!important;padding:5px 4px!important;font-size:11px!important;line-height:1.15!important;overflow-wrap:anywhere}
+.lqdd-cad-layout #lqddEditorStatus{font-size:11px;line-height:1.4;padding:8px;margin:8px 0;min-height:0}
+.lqdd-cad-layout .lqdd-editor-list{font-size:11px}.lqdd-cad-layout .lqdd-editor-group{margin:6px 0}.lqdd-cad-layout .lqdd-editor-group>summary{padding:9px;font-size:12px}.lqdd-cad-layout .lqdd-editor-group-body{padding:0 7px 7px}.lqdd-cad-layout .lqdd-editor-row{padding:7px 2px}.lqdd-cad-layout .lqdd-editor-row b{font-size:11px}.lqdd-cad-layout .lqdd-editor-row small{font-size:10px}
+#lqddAddPoint{border-color:#d6a64d;background:#3a301f;color:#ffe0a0}#lqddAddPoint:disabled{opacity:.4}
+#planViewer:fullscreen .lqdd-cad-layout{flex:1;min-height:0;grid-template-columns:minmax(190px,235px) minmax(0,1fr)}#planViewer:fullscreen .lqdd-cad-layout>#planViewerStage{height:auto;max-height:none;min-height:0}#planViewer:fullscreen .lqdd-cad-layout>.lqdd-editor{max-height:calc(100vh - 115px)}
+@media(max-width:760px){.lqdd-cad-layout{display:flex;flex-direction:column;gap:8px}.lqdd-cad-layout>.lqdd-editor{position:sticky;top:0;z-index:8;width:100%;max-height:none;overflow:visible;padding:8px;border-radius:12px;box-shadow:0 5px 18px #0005}.lqdd-cad-layout .lqdd-editor-head{grid-template-columns:minmax(0,1fr) auto;align-items:center}.lqdd-cad-layout .lqdd-editor-head>div>.eyebrow,.lqdd-cad-layout .lqdd-editor-head>div>.field-help{display:none}.lqdd-cad-layout .lqdd-editor-head h3{margin:0;font-size:14px}.lqdd-cad-layout .lqdd-editor-tools{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:7px 0}.lqdd-cad-layout .lqdd-editor-tools button{min-height:32px!important;padding:4px 2px!important;font-size:10px!important;border-radius:7px!important}.lqdd-cad-layout #lqddEditorStatus{margin:5px 0;padding:6px 8px;font-size:10px;line-height:1.3}.lqdd-cad-layout>#planViewerStage{order:2;width:100%;height:62vh;max-height:62vh;min-height:260px;padding:4px}.lqdd-cad-layout .lqdd-editor-list,.lqdd-cad-layout>.lqdd-editor>p:last-child{display:none}#planViewer:fullscreen .lqdd-cad-layout{display:flex;flex-direction:column;gap:5px}#planViewer:fullscreen .lqdd-cad-layout>.lqdd-editor{position:relative;max-height:none;overflow:visible}#planViewer:fullscreen .lqdd-cad-layout>#planViewerStage{flex:1;height:auto;max-height:none;min-height:0}}
