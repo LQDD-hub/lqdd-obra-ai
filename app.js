@@ -137,7 +137,9 @@ function persistData(){try{localStorage.setItem(STORAGE_DATA,JSON.stringify(proj
 window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  const d=dataFor();
  if(!d||!Array.isArray(items)||!items.length)return {ok:false,message:'Abre un proyecto y selecciona elementos del plano.'};
- const imported=[];
+ const imported=[],skipped=[];
+ const keyOf=m=>[String(m.sourcePlan||'').trim().toLowerCase(),String(m.category||'').trim().toLowerCase(),String(m.name||'').trim().toLowerCase(),String(m.unit||'').trim(),Number(m.length||0).toFixed(3),Number(m.width||0).toFixed(3),Number(m.height||0).toFixed(3),Number(m.result||0).toFixed(3)].join('|');
+ const known=new Set(d.measurements.filter(m=>m.sourcePlan).map(keyOf));
  for(const item of items){
   const category=String(item.category||'estancia'),area=Number(item.area)||0,perimeter=Number(item.perimeter)||0,line=Number(item.length)||0;
   let unit=String(item.unit||'m²'),result=area,name=String(item.name||'Elemento del plano');
@@ -146,11 +148,13 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
   else if(!(area>0)){continue;}
   if(!(result>0))continue;
   const m={id:uid(),name:name.slice(0,100),category,unit,length:Number(item.length)||(category==='estancia'?perimeter:line),width:Number(item.width)||0,height:Number(item.height)||0,quantity:1,result,area,perimeter,openingArea:Number(item.openingArea)||0,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Trazado manual o contorno revisado sobre el plano y escala calibrada. Verificar cotas y geometría antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
-  d.measurements.push(m);imported.push(m);
+  const key=keyOf(m);
+  if(known.has(key)){skipped.push(m);continue}
+  known.add(key);d.measurements.push(m);imported.push(m);
  }
- if(!imported.length)return {ok:false,message:'No hay elementos con dimensiones válidas para importar.'};
+ if(!imported.length)return {ok:false,count:0,skipped:skipped.length,message:skipped.length?'Estos elementos del plano ya estaban en Mediciones. No se han vuelto a duplicar.':'No hay elementos con dimensiones válidas para importar.'};
  const saved=persistData();if(saved)renderModule();
- return {ok:saved,count:imported.length,message:saved?imported.length+' elemento(s) del plano incorporados a Mediciones. Revisa cada ficha antes de presupuestar.':'No se pudieron guardar las mediciones.'};
+ return {ok:saved,count:imported.length,skipped:skipped.length,message:saved?imported.length+' elemento(s) añadidos'+(skipped.length?' · '+skipped.length+' repetido(s) omitidos':'')+'.':'No se pudieron guardar las mediciones.'};
 };
 function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
 function project(){return projects.find(p=>p.id===selectedProjectId)||null}
@@ -189,6 +193,14 @@ function showView(view,options={}){
 }
 // Navegación delegada para botones principales y pestañas creadas dinámicamente.
 document.addEventListener('click',event=>{
+ const homeTab=event.target.closest('[data-home-tab]');
+ if(homeTab){
+  event.preventDefault();
+  const tab=homeTab.dataset.homeTab;
+  const pid=selectedProjectId||projects[0]?.id;
+  if(pid){selectedProjectId=pid;showView('obra');activeWorkTab=tab;renderModule();window.scrollTo(0,0)}else showView('proyectos');
+  return;
+ }
  const button=event.target.closest('[data-view]');
  if(!button)return;
  const view=button.dataset.view;
