@@ -31,7 +31,7 @@ function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECT
 async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
 function cloudStatus(message,kind='info'){
  let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
- const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
+ const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Datos del proyecto sincronizados':'Datos del proyecto sincronizados','Error de sincronización':'Error de sincronización'};
  el.textContent=labels[message]||message;el.dataset.kind=kind;
 }
 function openCloudDialog(){
@@ -113,7 +113,7 @@ async function syncCloudToRemote(){
    const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});
    if(dataError)throw dataError;
   }
-  cloudStatus('Nube sincronizada','ok');
+  cloudStatus('Datos del proyecto sincronizados','ok');
  }catch(err){cloudStatus('Error de sincronización','error');console.error('LQDD cloud sync:',err)}
  finally{cloudSyncBusy=false}
 }
@@ -930,7 +930,6 @@ async function openPlanViewer(file){
    const image=stage.querySelector('.plan-viewer-image');
    image.src=url;
    if(image.decode)await image.decode();else await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject});
-   window.LQDDPlanEditor?.mount?.();
   }
  }catch(error){stage.innerHTML='<p class="empty-projects">No se pudo mostrar este archivo. Puedes descargarlo o volver a intentarlo. '+esc(error.message||String(error))+'</p>'}
 }
@@ -1057,7 +1056,7 @@ workspace.addEventListener('click',async event=>{
   deletedProjectIds=[...new Set([...deletedProjectIds,p.id])];persistDeletionQueue();projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();
   try{await deleteProjectFiles(p.id)}catch(error){console.warn('No se pudieron borrar todos los archivos locales del proyecto:',error)}
   selectedProjectId=projects[0]?.id||null;showView('inicio');
-  if(cloudUser){try{await flushCloudDeletions();cloudStatus('Nube sincronizada','ok')}catch(error){cloudStatus('Error de sincronización','error');alert('El proyecto se ha quitado del teléfono, pero no se pudo confirmar su borrado en la nube. Se volverá a intentar al recuperar la conexión.')}}
+  if(cloudUser){try{await flushCloudDeletions();cloudStatus('Datos del proyecto sincronizados','ok')}catch(error){cloudStatus('Error de sincronización','error');alert('El proyecto se ha quitado del teléfono, pero no se pudo confirmar su borrado en la nube. Se volverá a intentar al recuperar la conexión.')}}
   return;
  }
  if(action==='calculate-plan-room'){
