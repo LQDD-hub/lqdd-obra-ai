@@ -364,9 +364,9 @@ function applyLabourSpeech(){
  const raw=String(form.elements.namedItem('voiceText').value||'').trim();
  const normalized=normalizeConstructionSpeech(raw);
  const unitMatch=normalized.match(/(m2|m²|metros? cuadrados?|metro cuadrado|ml|metros? lineales?|metro lineal|m3|m³|metros? cubicos?|metro cubico|unidades?|uds?|horas?|jornadas?)/i);
- const priceMatch=normalized.match(/(?:a|por|precio(?: de)?|cada metro(?: cuadrado| lineal)? a)\s*(\d+(?:\.\d+)?)/i)||normalized.match(/(\d+(?:\.\d+)?)\s*(?:euros?|€)\s*(?:por|el)?\s*(?:metro|m2|m²|ml|m3|unidad)?/i);
- const qtyMatch=normalized.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|metros? cuadrados?|metro cuadrado|ml|metros? lineales?|metro lineal|m3|m³|metros? cubicos?|metro cubico|unidades?|uds?|horas?|jornadas?)/i);
- const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
+ const priceMatch=normalized.match(/(?:a|por|precio(?: de)?|cada metro(?: cuadrado| lineal)? a)\\s*(\\d+(?:\\.\\d+)?)/i)||normalized.match(/(\\d+(?:\\.\\d+)?)\\s*(?:euros?|€)\\s*(?:por|el)?\\s*(?:metro|m2|m²|ml|m3|unidad)?/i);
+ const qtyMatch=normalized.match(/(\\d+(?:\\.\\d+)?)\\s*(?:m2|m²|metros? cuadrados?|metro cuadrado|ml|metros? lineales?|metro lineal|m3|m³|metros? cubicos?|metro cubico|unidades?|uds?|horas?|jornadas?)/i);
+ const unit=unitMatch?(/m2|m²|cuadrad/i.test(unitMatch[0])?'m²':/ml|lineal/i.test(unitMatch[0])?'ml':/m3|m³|cub/i.test(unitMatch[0])?'m³':/hora/i.test(unitMatch[0])?'h':/jornada/i.test(unitMatch[0])?'jornada':'ud'):'';
  const quantity=qtyMatch?Number(qtyMatch[1]):0,price=priceMatch?Number(priceMatch[1]):0;
  if(unit)form.elements.namedItem('unit').value=unit;
  if(quantity>0)form.elements.namedItem('quantity').value=quantity;
@@ -376,7 +376,7 @@ function applyLabourSpeech(){
  let name=raw;
  if(qtyMatch)name=name.replace(qtyMatch[0],' ');
  if(priceMatch)name=name.replace(priceMatch[0],' ');
- name=name.replace(/\b(a|por|el|la|de|euros?|metro|metros|cuadrados?|lineales?)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'');
+ name=name.replace(/\\s+/g,' ').replace(/\\b(a|por|precio|cada|euros?|euro)\\b/gi,' ').trim();
  if(name.length>2)form.elements.namedItem('name').value=name.charAt(0).toUpperCase()+name.slice(1);
  const selected=measurementsForSelectedProject().find(m=>raw.toLowerCase().includes(m.name.toLowerCase()));
  if(selected){form.elements.namedItem('measurementId').value=selected.id;form.elements.namedItem('quantity').value=selected.result;form.elements.namedItem('unit').value=selected.unit}
@@ -464,23 +464,37 @@ function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4
  return {area,brickCount,theoreticalBricks:theoretical,mortarWetM3:mortarWet,cementBags25:Math.ceil(cementKg/25),sandM3,jointCm,wastePct,mix:'1:'+mixSandParts,dryFactor:1.33};
 }
 function parseMeasurementSpeech(value){
- const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(),text=normalizeConstructionSpeech(value);
- const workType=/tabique|pared|muro|fabrica/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+ const text=normalizeConstructionSpeech(value);
+ const workType=/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
  const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
- let length=voiceDimension(text,'largo|longitud','m',true),width=voiceDimension(text,'ancho|anchura','m',true),height=voiceDimension(text,'alto|altura','m',true),thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
+ let length=voiceDimension(text,'largo|longitud','m',true);
+ let width=voiceDimension(text,'ancho|anchura','m',true);
+ let height=voiceDimension(text,'alto|altura','m',true);
+ let thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
+ // Si se dictan dos medidas juntas («cinco por cuarenta y dos» o «5 x 4,20»),
+ // reconocer ambas aunque no se diga «largo» y «ancho».
+ const pair=text.match(/(?:^|\\b)(\\d+(?:\\.\\d+)?)\\s*(?:m(?:etros?)?\\s*)?(?:por|x|×)\\s*(\\d+(?:\\.\\d+)?)(?:\\s*m(?:etros?)?)?(?:\\b|$)/i);
+ if(pair){
+  if(!(length>0))length=Number(pair[1]);
+  const second=Number(pair[2]);
+  if(workType==='tabique'||workType==='alicatado'){if(!(height>0))height=second}
+  else if(!(width>0))width=second;
+ }
  if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
  if(!length&&workType==='pilar')length=height;
- const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
+ const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
  const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
  let brick=null,estimate=null;
  if(brickText){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
-  const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
+  const triplet=brickText.match(/(\\d+(?:\\.\\d+)?)\\s*(?:cm)?\\s*(?:x|por)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:cm)?\\s*(?:x|por)\\s*(\\d+(?:\\.\\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
-  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*(?::|\/|a)\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\\d+(?:\\.\\d+)?)\\s*(?:%|por ciento)\\s*(?:de\\s*)?merma|merma\\s*(?:de)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\\d+)\\s*(?::|\\/|a)\\s*(\\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
   if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
- const quantity=1;
+ const quantityMatch=text.match(/(?:cantidad|repeticiones?|veces|unidades?)\\s*(?:de)?\\s*(\\d+(?:\\.\\d+)?)/i);
+ const quantity=quantityMatch?Number(quantityMatch[1]):1;
  return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
 }
 function renderVoiceMaterialEstimate(p){
@@ -516,21 +530,24 @@ function applyMeasurementSpeech(){
  p.name=spokenWorkName(raw,p.name);
  const set=(field,value)=>{const input=form.elements.namedItem(field);if(input&&Number.isFinite(Number(value))&&Number(value)>0)input.value=String(value)};
  const name=form.elements.namedItem('name');if(name&&raw.trim()&&p.name)name.value=p.name;
- const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
- // Para muros/tabiques, el parser asigna la segunda dimensión al alto.
+ const unit=form.elements.namedItem('unit');if(unit&&p.unit)unit.value=p.unit;
+ // En tabiques y revestimientos la segunda dimensión corresponde a la altura.
  set('length',p.length);
  set('width',p.width);
  if(p.height>0)set('height',p.height);
- const quantity=form.elements.namedItem('quantity');if(quantity&&!(Number(quantity.value)>0))quantity.value=String(p.quantity||1);
+ const quantity=form.elements.namedItem('quantity');if(quantity&&p.quantity>0)quantity.value=String(p.quantity);
  updateMeasurementTotal();
  const total=document.getElementById('measurementLiveTotal');
  if(total&&!(p.length>0&&(p.width>0||p.unit==='ml')))total.textContent='No he podido reconocer todas las dimensiones. Revisa el dictado o completa las casillas.';
 }
 function updateMeasurementTotal(){
  const form=document.getElementById('measurementForm');if(!form)return;
- const unit=String.raw`\s*(milimetros?|mm|centimetros?|cm|metros?|m)?`;
+ const unit=form.elements.namedItem('unit').value;
+ const l=num(form.elements.namedItem('length').value),w=num(form.elements.namedItem('width').value);
+ const h=num(form.elements.namedItem('height').value),q=num(form.elements.namedItem('quantity').value)||1;
  const valid=unit==='m²'?l>0&&w>0:unit==='m³'?l>0&&w>0&&h>0:unit==='ml'?l>0:q>0;
- const out=document.getElementById('measurementLiveTotal');if(out)out.textContent=valid?'Resultado calculado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Resultado: faltan dimensiones';
+ const out=document.getElementById('measurementLiveTotal');
+ if(out)out.textContent=valid?'Resultado calculado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Resultado: faltan dimensiones';
  if(measurementReviewReady)renderMeasurementReview();
 }
 function readMeasurementDraft(form){
@@ -1185,13 +1202,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=82',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=83',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v82'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v82');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v83'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v83');
     window.location.reload();
    }
   });
