@@ -1156,7 +1156,7 @@ workspace.addEventListener('click',async event=>{
  }
  if(action==='delete-material-group'){
   const groupId=button.dataset.id;if(!confirm('¿Borrar todos los materiales de este cálculo? Esta acción no se puede deshacer.'))return;
-  const removed=d.materials.filter(x=>x.calculationGroupId===groupId);const ids=new Set(removed.map(x=>x.id));d.materials=d.materials.filter(x=>x.calculationGroupId!==groupId);d.budget=d.budget.filter(x=>!ids.has(x.materialId));if(persistData())renderModule();return;
+  const belongsToGroup=x=>(x.calculationGroupId||('legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials')))===groupId;const removed=d.materials.filter(belongsToGroup);if(!removed.length){alert('No se encontraron materiales para borrar en este cálculo. Recarga la obra y vuelve a intentarlo.');return}const ids=new Set(removed.map(x=>x.id));d.materials=d.materials.filter(x=>!belongsToGroup(x));d.budget=d.budget.filter(x=>!ids.has(x.materialId));if(persistData()){renderModule();}else{alert('No se pudo guardar el borrado en este dispositivo. Comprueba el almacenamiento e inténtalo de nuevo.')}return;
  }
  if(action==='edit-budget'){
   const item=d.budget.find(x=>x.id===button.dataset.id);if(!item)return;
