@@ -413,19 +413,19 @@ function parseSpanishConstructionNumber(phrase){
 }
 function normalizeConstructionSpeech(value){
  let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/,/g,'.').trim();
- const atom='(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\\d+(?:\\.\\d+)?)';
- const sequence=atom+'(?:\\s+y\\s+'+atom+')*';
+ const atom='(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\\.\d+)?)';
+ const sequence=atom+'(?:\s+y\s+'+atom+')*';
  // Decimales hablados: «dos con veintiuno», «dos con uno»,
  // «seis coma setenta y ocho» o «dos con cero cinco».
- const decimal=new RegExp('\\b('+sequence+')\\s+(?:coma|punto|con)\\s+('+sequence+')\\b','g');
+ const decimal=new RegExp('\b('+sequence+')\s+(?:coma|punto|con)\s+('+sequence+')\b','g');
  t=t.replace(decimal,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(right);
   if(a===null||b===null)return whole;
-  const fraction=/^cero(?:\\s|$)/.test(right)?String(Math.round(b)).padStart(2,'0'):String(Math.round(b));
+  const fraction=/^cero(?:\s|$)/.test(right)?String(Math.round(b)).padStart(2,'0'):String(Math.round(b));
   return String(a)+'.'+fraction;
  });
  // Medidas con unidad explícita: «tres metros con veinte» y «tres metros y medio».
- const withUnit=new RegExp('\\b('+sequence+')\\s+metros?\\s+(?:con|y)\\s+('+sequence+'|medio|media)\\b','g');
+ const withUnit=new RegExp('\b('+sequence+')\s+metros?\s+(?:con|y)\s+('+sequence+'|medio|media)\b','g');
  t=t.replace(withUnit,(whole,left,right)=>{
   const a=parseSpanishConstructionNumber(left);
   if(a===null)return whole;
@@ -434,19 +434,19 @@ function normalizeConstructionSpeech(value){
   return b===null?whole:String(a)+'.'+String(Math.round(b))+' m';
  });
  // Convertir el resto de números escritos con palabras sin alterar cifras.
- const words=new RegExp('\\b('+sequence+')\\b','g');
+ const words=new RegExp('\b('+sequence+')\b','g');
  t=t.replace(words,whole=>{
   const n=parseSpanishConstructionNumber(whole);
   return n===null?whole:String(n);
  });
- return t.replace(/\\s+/g,' ');
+ return t.replace(/\s+/g,' ');
 }
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
- const number='(\\d+(?:\\.\\d+)?)';
- const unit='\\s*(milimetros?|mm|centimetros?|cm|metros?|m)?';
- const after=new RegExp(pattern+'\\s*(?:de|:)?\\s*'+number+unit,'gi');
- const before=new RegExp(number+unit+'\\s*(?:de\\s*)?'+pattern+'\\b','gi');
+ const number='(\d+(?:\\.\d+)?)';
+ const unit='\s*(milimetros?|mm|centimetros?|cm|metros?|m)?';
+ const after=new RegExp(pattern+'\s*(?:de|:)?\s*'+number+unit,'gi');
+ const before=new RegExp(number+unit+'\s*(?:de\s*)?'+pattern+'\b','gi');
  for(const m of text.matchAll(after))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  for(const m of text.matchAll(before))matches.push({match:m,index:m.index,value:m[1],unit:m[2]});
  if(!matches.length)return 0;
@@ -702,8 +702,8 @@ function applyQuickEntry(formId){
  const form=document.getElementById(formId);if(!form)return;const speech=String(form.elements.namedItem('voiceText').value||'').toLowerCase().replace(/,/g,'.'),parsed=parseQuickEntry(speech);
  const mapping=formId==='materialForm'?{name:parsed.name,quantity:parsed.quantity,materialUnit:parsed.unit,unitPrice:parsed.unitPrice}:{name:parsed.name,quantity:parsed.quantity,unit:parsed.unit,unitPrice:parsed.unitPrice};
  if(formId==='materialForm'){
-  const spokenName=speech.match(/(?:necesito|usar|utilizar|poner|colocar|comprar|emplear)\\s+(?:el\\s+|la\\s+|los\\s+|las\\s+)?(.+)$/i);
-  if(spokenName){let label=spokenName[1].replace(/\\b(para|la obra|de obra)\\b/gi,' ').replace(/\\s+/g,' ').trim();if(label)mapping.name=label.charAt(0).toUpperCase()+label.slice(1)}
+  const spokenName=speech.match(/(?:necesito|usar|utilizar|poner|colocar|comprar|emplear)\s+(?:el\s+|la\s+|los\s+|las\s+)?(.+)$/i);
+  if(spokenName){let label=spokenName[1].replace(/\b(para|la obra|de obra)\b/gi,' ').replace(/\s+/g,' ').trim();if(label)mapping.name=label.charAt(0).toUpperCase()+label.slice(1)}
   if(['m²','m³','ml','m2','m3'].includes(String(parsed.unit).toLowerCase())){delete mapping.quantity;delete mapping.materialUnit}
  }
  Object.entries(mapping).forEach(([key,value])=>{const input=form.elements.namedItem(key);if(input&&value)input.value=value});
@@ -830,8 +830,8 @@ function renderPlanAnalysis(name,analysis){
  const openingRows=parsed.openings.map((item,i)=>{const match=item.match(/(\d+)\s+(puertas?|ventanas?)/i),qty=match?Number(match[1]):0;return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" '+(match?'checked':'')+'><span><strong>'+esc(item)+'</strong><small>Mención OCR: no confirma cantidad ni ubicación. Comprueba el dibujo y ajusta unidades.</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="0" step="1" value="'+qty+'"></label></div>'}).join('');
  const accordion=(id,title,items,body,empty)=>'<details class="plan-accordion" id="'+id+'"><summary><span>'+title+'</span><small>'+items+'</small></summary><div class="plan-accordion-body">'+(body||'<p class="field-help">'+empty+'</p>')+'</div></details>';
  const dims=parsed.dimensions||[];
- const initialDoorUnits=doors.reduce((sum,item)=>sum+Number((item.match(/(\\d+)\\s+puertas?/i)||[])[1]||0),0);
- const initialWindowUnits=windows.reduce((sum,item)=>sum+Number((item.match(/(\\d+)\\s+ventanas?/i)||[])[1]||0),0);
+ const initialDoorUnits=doors.reduce((sum,item)=>sum+Number((item.match(/(\d+)\s+puertas?/i)||[])[1]||0),0);
+ const initialWindowUnits=windows.reduce((sum,item)=>sum+Number((item.match(/(\d+)\s+ventanas?/i)||[])[1]||0),0);
  const roomBody=roomRows||'';
  const doorBody=openingRows?openingRows.split('</div><div class="plan-review-row">').filter(Boolean).map((x,i)=>x).join('</div><div class="plan-review-row">'):'';
  const wallsBody=parsed.walls.length?'<ul class="plan-detected-list">'+parsed.walls.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
@@ -842,7 +842,7 @@ function renderPlanAnalysis(name,analysis){
   let doorTotal=0,windowTotal=0;
   reviewForm?.querySelectorAll('input[name="openingSelected"]:checked').forEach(check=>{
    const index=Number(check.value),item=parsed.openings[index]||'',qty=Math.max(0,Math.floor(num(reviewForm.elements.namedItem('openingQty_'+index)?.value)));
-   if(/\\bventana/i.test(item))windowTotal+=qty;else if(/\\bpuerta/i.test(item))doorTotal+=qty;
+   if(/\bventana/i.test(item))windowTotal+=qty;else if(/\bpuerta/i.test(item))doorTotal+=qty;
   });
   const doorCount=$('#planDoorUnitCount'),windowCount=$('#planWindowUnitCount');
   if(doorCount)doorCount.textContent=doorTotal;
@@ -1092,7 +1092,7 @@ workspace.addEventListener('click',async event=>{
   form.scrollIntoView({behavior:'smooth',block:'center'});return;
  }
  if(action==='use-plan-dimension'){
-  const form=$('#planReviewForm');if(!form)return;const value=button.dataset.value||'',match=value.match(/(\\d+(?:[.,]\\d+)?)/);
+  const form=$('#planReviewForm');if(!form)return;const value=button.dataset.value||'',match=value.match(/(\d+(?:[.,]\d+)?)/);
   if(match){const n=Number(match[1].replace(',','.'));const target=form.elements.namedItem('length');if(target&&!target.value)target.value=n;else{const width=form.elements.namedItem('width');if(width&&!width.value)width.value=n;else{const height=form.elements.namedItem('height');if(height&&!height.value)height.value=n}}}
   form.elements.namedItem('verifiedDimension').value=value;form.scrollIntoView({behavior:'smooth',block:'center'});return;
  }
