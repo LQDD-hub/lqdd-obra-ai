@@ -14,4 +14,4 @@ jobs:
         with:
           node-version: 22
       - run: node --check app.js
-      - run: node --check plan-editor.js
+      - run: node --check src/modules/plans/plan-editor.js
