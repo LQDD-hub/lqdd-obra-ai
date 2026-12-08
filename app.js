@@ -848,7 +848,7 @@ function renderPlanAnalysis(name,analysis){
   if(doorCount)doorCount.textContent=doorTotal;
   if(windowCount)windowCount.textContent=windowTotal;
  };
- reviewForm?.addEventListener('input',event=>{if(/^openingQty_/.test(event.target.name)||event.target.name==='openingSelected')updateOpeningTotals()});
+ reviewForm?.addEventListener('input',event=>{if(/^openingQty_/.test(event.target.name)){const index=event.target.name.replace('openingQty_',''),checkbox=reviewForm.querySelector('input[name="openingSelected"][value="'+index+'"]');if(checkbox)checkbox.checked=num(event.target.value)>0;updateOpeningTotals()}else if(event.target.name==='openingSelected')updateOpeningTotals()});
  reviewForm?.addEventListener('change',event=>{if(event.target.name==='openingSelected'||event.target.name.startsWith('openingQty_'))updateOpeningTotals()});
  updateOpeningTotals();
 }
