@@ -17,7 +17,7 @@ test('interpreta largo y alto de un tabique', () => {
   );
   assert.equal(result.workType, 'tabique');
   assert.equal(result.length, 4.5);
-  assert.equal(result.height, 3.25);
+  assert.equal(result.width, 3.25);
   assert.equal(result.unit, 'm²');
 });
 
@@ -26,5 +26,5 @@ test('interpreta dimensiones habladas sin etiquetas completas', () => {
     'voy a hacer un tabique de pladur de tres con cuarenta y cinco de largo por dos cincuenta y ocho'
   );
   assert.equal(result.length, 3.45);
-  assert.equal(result.height, 2.58);
+  assert.equal(result.width, 2.58);
 });
