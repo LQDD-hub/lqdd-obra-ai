@@ -1,7 +1,7 @@
 /* LQDD OBRA AI · Editor geométrico de planos */
 (()=>{'use strict';
 const $=s=>document.querySelector(s);
-let stage=null,base=null,layer=null,ctx=null,rooms=[],objects=[],draft=[],scale=null,mode='idle',drag=null,source='',pageKey='',cvLoading=null,candidates=[],history=[],future=[],mountedBase=null,loadedKey='';
+let stage=null,base=null,layer=null,ctx=null,rooms=[],objects=[],draft=[],scale=null,mode='idle',drag=null,source='',pageKey='',cvLoading=null,candidates=[],history=[],future=[],mountedBase=null,loadedKey='',touchPointers=new Set(),touchPinching=false;
 const key=()=> 'lqdd-plan-editor-v3:'+source+'|'+pageKey;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(t,error=false){const n=$('#lqddEditorStatus');if(n){n.textContent=t;n.dataset.kind=error?'error':'ok'}}
@@ -53,7 +53,7 @@ function mount(){
  const nextKey=key(),newDocument=base!==mountedBase||nextKey!==loadedKey;
  if(newDocument){load();loadedKey=nextKey;mountedBase=base}
  layer=stage.querySelector('#lqddPlanOverlay');
- if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.addEventListener('pointerdown',down);layer.addEventListener('pointermove',move);layer.addEventListener('pointerup',up);layer.addEventListener('pointercancel',up)}
+ if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){touchPointers.add(e.pointerId);if(touchPointers.size>1){touchPinching=true;return}return}down(e)});layer.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;move(e)});layer.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){if(!touchPinching&&touchPointers.size===1)down(e);touchPointers.delete(e.pointerId);if(!touchPointers.size)touchPinching=false;return}up(e)});layer.addEventListener('pointercancel',e=>{if(e.pointerType==='touch'){touchPointers.delete(e.pointerId);touchPinching=false;return}up(e)})}
  ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;list();
  if(newDocument)msg('Editor preparado. Dibuja estancias, paredes y huecos; calibra la escala para obtener medidas reales.');
 }
