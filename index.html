@@ -52,13 +52,14 @@
         <section id="projectWorkspace" class="project-workspace" hidden aria-live="polite"></section>
         <section class="home-workflow">
           <div class="section-heading"><div><p class="eyebrow">HERRAMIENTAS DE OBRA</p><h2>¿Qué necesitas hacer?</h2><p class="subheading">Accede directamente a cada apartado. Todo queda guardado dentro de tu proyecto.</p></div></div>
-          <div class="tools-grid">
-            <button class="tool-card" data-home-tab="planos"><span class="tool-symbol">▧</span><b>Planos</b><small>Abre, analiza y mide planos de obra.</small><span class="card-link">Abrir planos →</span></button>
-            <button class="tool-card" data-home-tab="mediciones"><span class="tool-symbol">⌗</span><b>Mediciones</b><small>Consulta y registra superficies, longitudes y unidades.</small><span class="card-link">Abrir mediciones →</span></button>
-            <button class="tool-card" data-home-tab="materiales"><span class="tool-symbol">▤</span><b>Materiales</b><small>Calcula materiales a partir de las mediciones.</small><span class="card-link">Abrir materiales →</span></button>
-            <button class="tool-card" data-home-tab="informes"><span class="tool-symbol">▤</span><b>Informes</b><small>Consulta resúmenes y documentación de la obra.</small><span class="card-link">Abrir informes →</span></button>
-            <button class="tool-card" data-home-tab="presupuestos"><span class="tool-symbol">€</span><b>Presupuestos</b><small>Organiza partidas, cantidades y costes.</small><span class="card-link">Abrir presupuestos →</span></button>
-            <button class="tool-card" data-view="mano-obra"><span class="tool-symbol">€/m²</span><b>Mano de obra</b><small>Calcula trabajos por superficie, longitud, volumen o unidad.</small><span class="card-link">Abrir mano de obra →</span></button>
+          <div class="tools-grid compact-tools">
+            <button class="tool-card compact-tool" data-home-tab="planos"><span class="tool-symbol">▧</span><b>Planos</b></button>
+            <button class="tool-card compact-tool" data-home-tab="mediciones"><span class="tool-symbol">⌗</span><b>Mediciones</b></button>
+            <button class="tool-card compact-tool" data-home-tab="materiales"><span class="tool-symbol">▤</span><b>Materiales</b></button>
+            <button class="tool-card compact-tool" data-home-tab="calculadora"><span class="tool-symbol">＋</span><b>Calculadora</b></button>
+            <button class="tool-card compact-tool" data-home-tab="presupuestos"><span class="tool-symbol">€</span><b>Presupuestos</b></button>
+            <button class="tool-card compact-tool" data-home-tab="informes"><span class="tool-symbol">▤</span><b>Informes</b></button>
+            <button class="tool-card compact-tool" data-view="mano-obra"><span class="tool-symbol">€/m²</span><b>Mano de obra</b></button>
           </div>
         </section>
         <footer>LQDD OBRA AI <span>·</span> Construcción con precisión.</footer>
@@ -77,7 +78,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
   <script src="src/modules/measurements/parser.js?v=1"></script>
-  <script src="app.js?v=107"></script>
+  <script src="app.js?v=108"></script>
   <script src="src/modules/plans/plan-editor.js?v=17"></script>
 </body>
 </html>
