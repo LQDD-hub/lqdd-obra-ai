@@ -331,3 +331,14 @@ img, svg{
 .lqdd-editor-tools #lqddDeleteLast,.lqdd-editor-tools #lqddClear{border-color:#89524c;background:#392729;color:#ffd2c9}
 .lqdd-editor-tools button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:600px){.lqdd-editor-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.lqdd-editor-tools button{min-height:48px;line-height:1.25;white-space:normal}}
+
+
+/* LQDD OBRA AI · navegación limpia y controles claros del editor */
+.work-section-heading{margin:4px 0 16px;padding:0 0 12px;border-bottom:1px solid rgba(148,178,205,.18)}
+.work-section-heading h2{margin:0;font:800 clamp(22px,3vw,30px) Manrope;color:#f7f8fb}
+.project-context{margin:10px 0 16px}
+#lqddEditorStatus{min-height:2.6em;padding:10px 12px;border:1px solid rgba(148,178,205,.2);border-radius:10px;background:rgba(255,255,255,.035)}
+#lqddEditorStatus[data-kind=error]{border-color:#9b5b51;color:#ffc6bd}
+#lqddEditorStatus[data-kind=ok]{border-color:#3f7965;color:#c3e9d8}
+#lqddPlanOverlay{max-width:none!important}
+@media(max-width:600px){.work-section-heading{margin-top:0}.lqdd-editor-tools button{min-height:50px}}
