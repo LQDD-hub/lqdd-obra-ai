@@ -376,7 +376,7 @@ function applyLabourSpeech(){
  let name=raw;
  if(qtyMatch)name=name.replace(qtyMatch[0],' ');
  if(priceMatch)name=name.replace(priceMatch[0],' ');
- name=name.replace(/\s+/g,' ').replace(/\b(a|por|precio|cada|euros?|euro)\b/gi,' ').trim();
+ name=name.replace(/\b(a|por|el|la|de|euros?|metro|metros|cuadrados?|lineales?)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s,.-]+|[\s,.-]+$/g,'');
  if(name.length>2)form.elements.namedItem('name').value=name.charAt(0).toUpperCase()+name.slice(1);
  const selected=measurementsForSelectedProject().find(m=>raw.toLowerCase().includes(m.name.toLowerCase()));
  if(selected){form.elements.namedItem('measurementId').value=selected.id;form.elements.namedItem('quantity').value=selected.result;form.elements.namedItem('unit').value=selected.unit}
