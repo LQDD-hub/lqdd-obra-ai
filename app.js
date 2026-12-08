@@ -536,6 +536,7 @@ function getAdvancedWorkArea(form){
   else if(Number(m.length)>0)length=Number(m.length);
  }else if(mode==='singleWall'){
   if(Number(m.length)>0)length=Number(m.length);
+  else if(m.unit==='m²'&&Number(m.result)>0)return Math.max(0,Number(m.result)-openings);
  }
  const gross=length*height;
  return Math.max(0,gross-openings);
