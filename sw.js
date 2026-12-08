@@ -1,5 +1,5 @@
-const CACHE='lqdd-obra-ai-v102';
-const FILES=['./','./index.html','./styles.css','./app.js?v=101','./plan-editor.js?v=14','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/Logotipo%20obra%20ia.png'];
+const CACHE='lqdd-obra-ai-v103';
+const FILES=['./','./index.html','./styles.css','./app.js?v=102','./plan-editor.js?v=15','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/Logotipo%20obra%20ia.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));
 });
