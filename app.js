@@ -21,7 +21,7 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
-let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
+let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, pendingMaterialMeasurementId=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
@@ -390,7 +390,7 @@ function renderPlans(){
 function renderMeasurements(){
  const d=dataFor(),editing=d.measurements.find(m=>m.id===editingMeasurementId),viewing=d.measurements.find(m=>m.id===viewingMeasurementId);
  const rows=d.measurements.map(m=>'<tr><td><strong>'+esc(m.name)+'</strong><br><button class="table-action" data-action="view-measurement" data-id="'+m.id+'">Ver detalle</button></td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+fmt(m.length)+' × '+fmt(m.width)+' × '+fmt(m.height)+'</td><td><strong>'+fmt(m.result)+' '+esc(m.unit)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action" data-action="import-measurement" data-id="'+m.id+'">Pasar a presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
- const detail=viewing?'<section class="measurement-detail-card"><div class="panel-heading"><div><p class="eyebrow">FICHA DE MEDICIÓN</p><h3>'+esc(viewing.name)+'</h3></div><button class="small-button" data-action="close-measurement-detail">Cerrar</button></div><div class="measurement-detail-grid"><div><small>Resultado</small><strong>'+fmt(viewing.result)+' '+esc(viewing.unit)+'</strong></div><div><small>Tipo de elemento</small><strong>'+esc(viewing.category||'Medición manual')+'</strong></div><div><small>Longitud / perímetro</small><strong>'+fmt(viewing.length)+' m</strong></div><div><small>Superficie</small><strong>'+fmt(viewing.area??(viewing.unit==='m²'?viewing.result:0))+' m²</strong></div><div><small>Perímetro</small><strong>'+fmt(viewing.perimeter??0)+' m</strong></div><div><small>Anchura</small><strong>'+fmt(viewing.width)+' m</strong></div><div><small>Altura / espesor</small><strong>'+fmt(viewing.height)+' m</strong></div><div><small>Repeticiones</small><strong>'+fmt(viewing.quantity)+'</strong></div><div><small>Plano de origen</small><strong>'+esc(viewing.sourcePlan||'No indicado')+'</strong></div><div><small>Última actualización</small><strong>'+esc(viewing.updatedAt?new Date(viewing.updatedAt).toLocaleString('es-ES'):'No disponible')+'</strong></div></div><p class="field-help">'+esc(viewing.verifiedDimension||'Revisa las dimensiones y confirma las cotas antes de ejecutar la obra.')+'</p><div class="form-actions"><button class="primary-button" data-action="edit-measurement" data-id="'+viewing.id+'">Editar medición</button><button class="small-button danger-button" data-action="delete-measurement" data-id="'+viewing.id+'">Eliminar medición</button></div></section>':'';
+ const detail=viewing?'<section class="measurement-detail-card"><div class="panel-heading"><div><p class="eyebrow">FICHA DE MEDICIÓN</p><h3>'+esc(viewing.name)+'</h3></div><button class="small-button" data-action="close-measurement-detail">Cerrar</button></div><div class="measurement-detail-grid"><div><small>Resultado</small><strong>'+fmt(viewing.result)+' '+esc(viewing.unit)+'</strong></div><div><small>Tipo de elemento</small><strong>'+esc(viewing.category||'Medición manual')+'</strong></div><div><small>Longitud / perímetro</small><strong>'+fmt(viewing.length)+' m</strong></div><div><small>Superficie</small><strong>'+fmt(viewing.area??(viewing.unit==='m²'?viewing.result:0))+' m²</strong></div><div><small>Perímetro</small><strong>'+fmt(viewing.perimeter??0)+' m</strong></div><div><small>Anchura</small><strong>'+fmt(viewing.width)+' m</strong></div><div><small>Altura / espesor</small><strong>'+fmt(viewing.height)+' m</strong></div><div><small>Repeticiones</small><strong>'+fmt(viewing.quantity)+'</strong></div><div><small>Plano de origen</small><strong>'+esc(viewing.sourcePlan||'No indicado')+'</strong></div><div><small>Última actualización</small><strong>'+esc(viewing.updatedAt?new Date(viewing.updatedAt).toLocaleString('es-ES'):'No disponible')+'</strong></div></div><p class="field-help">'+esc(viewing.verifiedDimension||'Revisa las dimensiones y confirma las cotas antes de ejecutar la obra.')+'</p><div class="form-actions"><button class="primary-button" data-action="calculate-materials-from-measurement" data-id="'+viewing.id+'">Calcular materiales</button><button class="small-button" data-action="edit-measurement" data-id="'+viewing.id+'">Editar medición</button><button class="small-button danger-button" data-action="delete-measurement" data-id="'+viewing.id+'">Eliminar medición</button></div></section>':'';
  return '<section class="module-panel"><div class="panel-heading"><div><h3>'+(editing?'Editar medición':'Nueva medición')+'</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Dicta la medición<textarea name="voiceText" rows="2" placeholder="Ej. Tabique del salón, 3,20 m de largo por 2,50 m de alto"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Interpretar y calcular</button></div><details class="measurement-adjustments" '+(editing||measurementReviewReady?'open':'')+'><summary>Revisar o corregir datos manualmente</summary><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div></details><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><div id="measurementReview" class="measurement-review" hidden></div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="'+(editing?'submit':'button')+'" '+(editing?'':'data-action="parse-measurement"')+'>'+(editing?'Guardar cambios':'Interpretar y revisar')+'</button>'+'<button class="small-button" type="button" data-action="clear-measurement-draft">Borrar</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section>'+detail+'<section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto. Pulsa «Ver detalle» para consultar cada uno.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 const measurementParser=globalThis.LQDDMeasurementParser;
@@ -540,6 +540,37 @@ function materialReferencePrice(item){
 }
 function estimateMaterialCost(item){const price=materialReferencePrice(item);return {unitPrice:price,estimatedCost:price>0?item.calculated*price:0,priced:price>0}}
 function updateAdvancedMaterialPreview(){const f=$('#materialForm'),out=$('#advancedCalcResult');if(!f||!out)return;const area=getAdvancedWorkArea(f),areaField=f.elements.namedItem('advancedArea');if(areaField)areaField.value=area?area.toFixed(2):'';const items=buildAdvancedMaterialBill(f),system=f.elements.namedItem('advancedSystem')?.value,mode=f.elements.namedItem('advancedSurfaceMode')?.value||'floor',needsWall=['masonry','drywall','gypsum','render'].includes(system),warning=needsWall&&mode==='floor'?'<p class="calc-warning">Este sistema trabaja sobre paredes. No se utilizarán los m² del suelo como m² de pared. Selecciona «Paredes de la estancia» o «Un tabique».</p>':'';out.innerHTML=items?'<strong>Superficie de cálculo: '+fmt(area)+' m²</strong><p>'+esc(advancedSurfaceLabel(f))+'</p><strong>Descompuesto estimado:</strong><ul>'+items.map(x=>{const p=estimateMaterialCost(x);return '<li>'+esc(x.name)+': '+formatMaterialQuantity(x.calculated,x.materialUnit)+(p.priced?' · '+fmt(p.estimatedCost)+' € aprox.':' · precio pendiente')+'</li>'}).join('')+'</ul><strong>Coste orientativo de materiales: '+fmt(items.reduce((sum,x)=>sum+estimateMaterialCost(x).estimatedCost,0))+' €</strong><p class="formula-note">Estimación de suministro. Revisa huecos, juntas, espesor, formato y desperdicio antes de comprar.</p>':warning+'Selecciona la superficie correcta y comprueba las dimensiones antes de calcular.'}
+function inferMaterialSetupFromMeasurement(measurement){
+ const source=[measurement?.name,measurement?.category,measurement?.workType,measurement?.description].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+ if(/pladur|carton yeso|yeso laminado|trasdosado|falso techo/.test(source))return {system:'drywall',mode:'singleWall',label:'Tabique de placa de yeso laminado'};
+ if(/alicatado|azulejo|baldosa|solado|pavimento/.test(source))return {system:'tile',mode:'floor',label:'Alicatado / solado'};
+ if(/enfoscado|revoco|revestimiento mortero/.test(source))return {system:'render',mode:'singleWall',label:'Enfoscado / revoco'};
+ if(/enlucido|yeso/.test(source))return {system:'gypsum',mode:'singleWall',label:'Enlucido de yeso'};
+ if(/ladrillo|bloque|fabrica|tabique|muro|pared|cerramiento/.test(source))return {system:'masonry',mode:'singleWall',label:'Fábrica de ladrillo / bloque'};
+ if(/zanja|hormigon|solera/.test(source))return {system:'concrete',mode:'floor',label:'Hormigón'};
+ return null;
+}
+function prepareMaterialsFromMeasurement(measurementId){
+ const measurement=dataFor()?.measurements.find(m=>m.id===measurementId)||(pendingPlanMeasurement?.id===measurementId?pendingPlanMeasurement:null);
+ const form=$('#materialForm');if(!measurement||!form)return false;
+ const setup=inferMaterialSetupFromMeasurement(measurement);
+ const select=form.elements.namedItem('advancedMeasurement'),system=form.elements.namedItem('advancedSystem'),mode=form.elements.namedItem('advancedSurfaceMode');
+ if(select)select.value=measurement.id;
+ if(setup&&system)system.value=setup.system;
+ if(setup&&mode)mode.value=setup.mode;
+ form.querySelectorAll('[data-system-field]').forEach(label=>{label.hidden=!label.dataset.systemField.split(' ').includes(system?.value||'masonry')});
+ const length=form.elements.namedItem('advancedWallLength'),height=form.elements.namedItem('advancedWallHeight'),area=form.elements.namedItem('advancedArea');
+ if(setup?.mode==='singleWall'){
+  if(length)length.value=measurement.length>0?String(measurement.length):'';
+  if(height)height.value=measurement.width>0?String(measurement.width):'2.5';
+ }else if(setup?.mode==='floor'){
+  if(area)area.value=measurement.unit==='m²'?String(measurement.result||0):'';
+ }else if(length&&measurement.length>0&&measurement.width>0){
+  length.value=String(2*(measurement.length+measurement.width));
+ }
+ updateAdvancedMaterialPreview();
+ return true;
+}
 function updateAdvancedSystemFields(){
  const form=$('#materialForm');if(!form)return;
  const system=form.elements.namedItem('advancedSystem')?.value||'masonry',mode=form.elements.namedItem('advancedSurfaceMode');if(mode)mode.value=['masonry','drywall','gypsum','render'].includes(system)?'roomWalls':'floor';
@@ -1054,9 +1085,8 @@ workspace.addEventListener('click',async event=>{
   const send=action==='send-measurement-to-materials';
   saveMeasurementToProject(d,m);
   if(send){
-   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
-   const select=$('#materialForm select[name="advancedMeasurement"]');
-   if(select){select.value=m.id;updateMaterialLinkedTotal();select.scrollIntoView({behavior:'smooth',block:'center'})}
+   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';pendingMaterialMeasurementId=m.id;renderModule();
+   if(prepareMaterialsFromMeasurement(m.id)){const select=$('#materialForm select[name="advancedMeasurement"]');select?.scrollIntoView({behavior:'smooth',block:'center'})}
    else alert('La medición se ha guardado en el proyecto. Abre Materiales para calcular sus materiales.');
   }else alert('Medición guardada en el proyecto.');
   return;
@@ -1073,6 +1103,13 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
+ if(action==='calculate-materials-from-measurement'){
+  const measurementId=button.dataset.id;
+  pendingMaterialMeasurementId=measurementId;advancedMaterialDraft=null;scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
+  if(prepareMaterialsFromMeasurement(measurementId)){const select=$('#materialForm select[name="advancedMeasurement"]');select?.scrollIntoView({behavior:'smooth',block:'center'})}
+  else alert('No se ha podido recuperar la medición. Comprueba que sigue guardada en este proyecto.');
+  return;
+ }
  if(action==='view-measurement'){viewingMeasurementId=button.dataset.id;renderModule();return}
  if(action==='close-measurement-detail'){viewingMeasurementId=null;renderModule();return}
  if(action==='edit-measurement'){event.preventDefault();event.stopPropagation();editingMeasurementId=button.dataset.id;viewingMeasurementId=null;renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
