@@ -31,8 +31,8 @@ Prototipo inicial de interfaz. Todavía no incluye almacenamiento en la nube, le
 - Materiales vinculados a mediciones, consumo, merma y precio unitario definidos por el usuario.
 - Presupuestos con partidas manuales o importadas desde mediciones y materiales.
 - Informes imprimibles o guardables como PDF desde el navegador y exportación CSV.
-- Asistente local de comprobación básica de datos. No es todavía un modelo de IA ni interpreta planos automáticamente.
+- Lectura local de texto digital y OCR en PDF e imágenes, con extracción preliminar de etiquetas y cotas. No es todavía un modelo de IA multimodal ni reconoce de forma fiable la geometría, las estancias o la posición de puertas y ventanas. El editor geométrico permite dibujar y calibrar manualmente elementos sobre el plano.
 
 ## Límites importantes
 
-Los datos se guardan en el navegador/dispositivo. No hay sincronización entre dispositivos ni copias de seguridad en servidor. Las mediciones y rendimientos deben introducirse y revisarse por una persona competente; la aplicación no deduce cotas ni certifica cálculos de obra.
+Los proyectos, mediciones, materiales y presupuestos pueden sincronizarse con Supabase cuando el usuario inicia sesión. Los archivos PDF e imágenes de planos se guardan en IndexedDB del dispositivo y, en esta versión, no se sincronizan entre dispositivos ni tienen copia de seguridad en servidor. No debe confundirse el estado de sincronización de los datos del proyecto con la sincronización de los documentos. Las mediciones y rendimientos deben introducirse y revisarse por una persona competente; la aplicación no deduce cotas ni certifica cálculos de obra.
