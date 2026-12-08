@@ -848,7 +848,7 @@ function renderPlanAnalysis(name,analysis){
   if(doorCount)doorCount.textContent=doorTotal;
   if(windowCount)windowCount.textContent=windowTotal;
  };
- reviewForm?.addEventListener('input',event=>{if(event.target.name==='openingQty_'+event.target.name.split('_').pop()||event.target.name==='openingSelected')updateOpeningTotals()});
+ reviewForm?.addEventListener('input',event=>{if(/^openingQty_/.test(event.target.name)||event.target.name==='openingSelected')updateOpeningTotals()});
  reviewForm?.addEventListener('change',event=>{if(event.target.name==='openingSelected'||event.target.name.startsWith('openingQty_'))updateOpeningTotals()});
  updateOpeningTotals();
 }
