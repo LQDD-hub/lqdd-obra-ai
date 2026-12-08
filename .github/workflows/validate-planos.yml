@@ -1,0 +1,18 @@
+name: Validate LQDD OBRA AI
+on:
+  push:
+    branches:
+      - fix/planos-estabilidad-modulos
+  pull_request:
+    branches:
+      - main
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check app.js
+      - run: node --check plan-editor.js
