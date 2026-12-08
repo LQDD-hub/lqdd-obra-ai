@@ -554,23 +554,27 @@ function classifyPlanText(text){
    const existing=rooms.find(room=>room.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s–-]+/g,'')===roomKey);if(existing&&!existing.area){existing.area=area;existing.length=length>0?length:existing.length;existing.width=width>0?width:existing.width;existing.source=(match[0]+' '+segment).trim()}
   }
  }
- const addUnique=(target,value)=>{const v=String(value||'').trim(),key=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»\"']/g,'').replace(/[^a-z0-9]+/g,' ').trim();if(v&&!target.some(item=>String(item).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»\"']/g,'').replace(/[^a-z0-9]+/g,' ').trim()===key))target.push(v)};
+ const addUnique=(target,value)=>{const v=String(value||'').trim(),key=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»"']/g,'').replace(/[^a-z0-9]+/g,' ').trim();if(v&&!target.some(item=>String(item).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[“”«»"']/g,'').replace(/[^a-z0-9]+/g,' ').trim()===key))target.push(v)};
  for(const line of lines){
-  if(/\b(escala|normativa|nota|observaci[oó]n|cota)\b/i.test(line))addUnique(notes,line);
+  if(/\b(escala|normativa|nota|observaci[oó]n|cota)\b/i.test(line))addUnique(notes,line.slice(0,180));
  }
  const clauses=flat.split(/\s*[•·]\s*|(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
+ const countWords={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
  for(const clause of clauses){
-  const countWords={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
   const counts=[...clause.matchAll(/\b(\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(puertas?|ventanas?|tabiques?)\b/gi)];
-  let hasDoorOrWindow=false,hasWall=false;
+  let hasDoor=false,hasWindow=false,hasWall=false;
   for(const item of counts){
    const amount=countWords[item[1].toLowerCase()]||Number(item[1]),kind=item[2].toLowerCase();
-   if(kind.startsWith('puerta')){addUnique(openings,amount+' puertas mencionadas en el texto; no localizadas gráficamente');hasDoorOrWindow=true}
-   else if(kind.startsWith('ventana')){addUnique(openings,amount+' ventanas mencionadas en el texto; no localizadas gráficamente');hasDoorOrWindow=true}
-   else{addUnique(walls,amount+' tabiques mencionados en el texto; no medidos gráficamente');hasWall=true}
+   if(kind.startsWith('puerta')){addUnique(openings,amount+' '+(amount===1?'puerta':'puertas'));hasDoor=true}
+   else if(kind.startsWith('ventana')){addUnique(openings,amount+' '+(amount===1?'ventana':'ventanas'));hasWindow=true}
+   else{addUnique(walls,amount+' '+(amount===1?'tabique':'tabiques'));hasWall=true}
   }
-  if(/\b(puerta|ventana)\b/i.test(clause)&&!hasDoorOrWindow)addUnique(openings,clause);
-  if(/\b(tabique|muro|fachada|cerramiento|ladrillo|secci[oó]n)\b/i.test(clause)&&!hasWall)addUnique(walls,clause);
+  if(/\bpuerta\b/i.test(clause)&&!hasDoor)addUnique(openings,'Puerta · revisar tipo, posición y sentido de apertura en el dibujo');
+  if(/\bventana\b/i.test(clause)&&!hasWindow)addUnique(openings,'Ventana · revisar tipo, posición y dimensiones en el dibujo');
+  if(/\bmuro exterior\b/i.test(clause))addUnique(walls,'Muro exterior · línea de cerramiento exterior');
+  if(/\btabique interior\b/i.test(clause))addUnique(walls,'Tabique interior · distribución interior');
+  if(/\btabique\b/i.test(clause)&&!hasWall&&!/tabique interior/i.test(clause))addUnique(walls,'Tabique · espesor y trazado por comprobar');
+  if(/\b(fachada|cerramiento|pilar|columna)\b/i.test(clause))addUnique(walls,clause.match(/\b(fachada|cerramiento|pilar|columna)\b/i)[0]+' · revisar geometría en el dibujo');
  }
  return {rooms:rooms.slice(0,40),openings:openings.slice(0,30),walls:walls.slice(0,30),notes:notes.slice(0,30),dimensions:extractDimensionCandidates(text)};
 }
