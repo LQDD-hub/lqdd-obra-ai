@@ -525,7 +525,7 @@ function getAdvancedWorkArea(form){
  const v=n=>num(form.elements.namedItem(n)?.value),mode=form.elements.namedItem('advancedSurfaceMode')?.value||'floor',id=String(form.elements.namedItem('advancedMeasurement')?.value||''),m=dataFor()?.measurements.find(x=>x.id===id)||(pendingPlanMeasurement?.id===id?pendingPlanMeasurement:null);
  if(!m)return Math.max(0,v('advancedArea'));
  const openings=Math.max(0,v('advancedOpeningArea')||Number(m.openingArea)||0);
- if(mode==='floor')return Math.max(0,Number(m.unit)==='m²'?Number(m.result)||0:v('advancedArea'));
+ if(mode==='floor')return Math.max(0,m.unit==='m²'?(Number(m.result)||0):v('advancedArea'));
  const height=Math.max(0,Number(m.height)||v('advancedWallHeight'));
  let length=Math.max(0,v('advancedWallLength'));
  if(mode==='roomWalls'){
