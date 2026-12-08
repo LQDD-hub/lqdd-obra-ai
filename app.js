@@ -926,7 +926,11 @@ async function openPlanViewer(file){
    const api=await loadPdfJs();const pdf=await api.getDocument({data:await file.blob.arrayBuffer()}).promise;
    activePlanViewer.pdf=pdf;activePlanViewer.pages=pdf.numPages;await renderPlanViewerPage();
   }else{
-   stage.innerHTML='<div class="plan-image-wrap"><img class="plan-viewer-image" src="'+url+'" alt="Vista previa del plano '+esc(file.name)+'"></div>';
+   stage.innerHTML='<div class="plan-image-wrap"><img class="plan-viewer-image" alt="Vista previa del plano '+esc(file.name)+'"></div>';
+   const image=stage.querySelector('.plan-viewer-image');
+   image.src=url;
+   if(image.decode)await image.decode();else await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject});
+   window.LQDDPlanEditor?.mount?.();
   }
  }catch(error){stage.innerHTML='<p class="empty-projects">No se pudo mostrar este archivo. Puedes descargarlo o volver a intentarlo. '+esc(error.message||String(error))+'</p>'}
 }
@@ -937,6 +941,9 @@ async function renderPlanViewerPage(){
  await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;stage.replaceChildren(canvas);
  const label=$('#planViewerPage');if(label)label.textContent='Página '+state.page+' de '+state.pages;
  const prev=$('[data-viewer="prev"]'),next=$('[data-viewer="next"]');if(prev)prev.disabled=state.page<=1;if(next)next.disabled=state.page>=state.pages;
+ // Reancla la capa editable cuando se sustituye el lienzo al cambiar de página.
+ const editor=$('#lqddPlanEditor');
+ if(editor&&!editor.hidden)window.LQDDPlanEditor?.mount?.();
 }
 async function renderFiles(){
  const list=$('#projectFileList');if(!list||!selectedProjectId)return;
@@ -1156,13 +1163,13 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=80',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=96',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
    if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v80'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v80');
+   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v96'){
+    sessionStorage.setItem('lqdd-sw-reloaded','v96');
     window.location.reload();
    }
   });
@@ -1174,8 +1181,5 @@ try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
 cloudStatus('Conectar cuenta','info');
 initCloud();
 window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
-document.addEventListener('copy',event=>event.preventDefault());
-document.addEventListener('cut',event=>event.preventDefault());
-document.addEventListener('contextmenu',event=>event.preventDefault());
 document.addEventListener('dragstart',event=>{if(event.target instanceof HTMLImageElement)event.preventDefault()});
 })();
