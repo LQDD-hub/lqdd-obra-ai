@@ -21,7 +21,7 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
-let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, pendingMaterialMeasurementId=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
+let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
@@ -1085,7 +1085,7 @@ workspace.addEventListener('click',async event=>{
   const send=action==='send-measurement-to-materials';
   saveMeasurementToProject(d,m);
   if(send){
-   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';pendingMaterialMeasurementId=m.id;renderModule();
+   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
    if(prepareMaterialsFromMeasurement(m.id)){const select=$('#materialForm select[name="advancedMeasurement"]');select?.scrollIntoView({behavior:'smooth',block:'center'})}
    else alert('La medición se ha guardado en el proyecto. Abre Materiales para calcular sus materiales.');
   }else alert('Medición guardada en el proyecto.');
@@ -1105,7 +1105,7 @@ workspace.addEventListener('click',async event=>{
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
  if(action==='calculate-materials-from-measurement'){
   const measurementId=button.dataset.id;
-  pendingMaterialMeasurementId=measurementId;advancedMaterialDraft=null;scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
+  advancedMaterialDraft=null;scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
   if(prepareMaterialsFromMeasurement(measurementId)){const select=$('#materialForm select[name="advancedMeasurement"]');select?.scrollIntoView({behavior:'smooth',block:'center'})}
   else alert('No se ha podido recuperar la medición. Comprueba que sigue guardada en este proyecto.');
   return;
