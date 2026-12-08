@@ -318,3 +318,8 @@ img, svg{
 .lqdd-editor-group>summary{color:#f2c66e}
 .lqdd-editor-group-body{padding:0 10px 10px;border-top:1px solid rgba(148,178,205,.12)}
 @media(max-width:600px){.plan-summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-accordion>summary{padding:13px}.plan-review-actions{display:grid}.plan-review-actions button{width:100%}}
+
+
+/* Lectura de planos: separar referencias OCR de geometría trazada */
+.plan-geometry-status{margin:1rem 0;padding:1rem 1.1rem;border:1px solid rgba(51,166,255,.35);border-left:4px solid #33a6ff;border-radius:14px;background:rgba(51,166,255,.08);color:var(--text-secondary,#b8c5d5);line-height:1.55;font-size:.92rem}
+.plan-geometry-status strong{display:block;color:var(--text-primary,#f3f6fa);margin-bottom:.25rem}
