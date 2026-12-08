@@ -924,7 +924,7 @@ async function openPlanViewer(file){
  panel.hidden=false;title.textContent=file.name;stage.innerHTML='<p class="field-help">Preparando vista previa…</p>';
  panel.scrollIntoView({behavior:'smooth',block:'start'});
  try{
-  if(file.blob.type==='application/pdf'||/\\.pdf$/i.test(file.name)){
+  if(file.blob.type==='application/pdf'||/\.pdf$/i.test(file.name)){
    const api=await loadPdfJs();const pdf=await api.getDocument({data:await file.blob.arrayBuffer()}).promise;
    activePlanViewer.pdf=pdf;activePlanViewer.pages=pdf.numPages;await renderPlanViewerPage();
   }else{
