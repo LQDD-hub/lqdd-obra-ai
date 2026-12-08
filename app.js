@@ -201,7 +201,9 @@ document.addEventListener('click',event=>{
   if(pid){selectedProjectId=pid;showView('obra');activeWorkTab=tab;renderModule();window.scrollTo(0,0)}else showView('proyectos');
   return;
  }
- const button=event.target.closest('[data-view]');
+ const allProjects=event.target.closest('[data-action="view-all-projects"]');
+ if(allProjects){event.preventDefault();showView('proyectos');return}
+  const button=event.target.closest('[data-view]');
  if(!button)return;
  const view=button.dataset.view;
  if(!MODULES[view])return;
@@ -249,7 +251,16 @@ projectForm?.addEventListener('submit',event=>{
 });
 function renderProjects(){
   $('#projectCount').textContent=projects.length;
-  const stats=$$('.stat-card');
+  const projectStat=$('#projectCount')?.closest('.stat-card');
+  if(projectStat){
+    projectStat.setAttribute('role','button');projectStat.setAttribute('tabindex','0');
+    projectStat.setAttribute('aria-label','Ver todos los proyectos');
+    projectStat.style.cursor='pointer';
+    projectStat.querySelector('em').textContent='Ver todos los proyectos →';
+    projectStat.onclick=()=>showView('proyectos');
+    projectStat.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showView('proyectos')}};
+  }
+  const stats=$('.stat-card');
   if(stats[1])stats[1].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.measurements?.length||0),0),0);
   if(stats[1]){stats[1].querySelector('em').textContent='Registros de medición · Abrir';stats[1].setAttribute('role','button');stats[1].setAttribute('tabindex','0');stats[1].style.cursor='pointer';stats[1].onclick=()=>{if(projects.length)showProjectSection('mediciones',selectedProjectId||projects[0].id)}}
   if(stats[2])stats[2].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.materials?.length||0),0),0);
@@ -260,10 +271,10 @@ function renderProjects(){
   if(stats[3]){stats[3].setAttribute('role','button');stats[3].setAttribute('tabindex','0');stats[3].style.cursor='pointer';stats[3].onclick=()=>{if(projects.length)showProjectSection('presupuestos',selectedProjectId||projects[0].id)}}
   let section=$('#savedProjects');
   if(!section){section=document.createElement('section');section.id='savedProjects';section.className='saved-projects';$('.stats-grid').after(section)}
-  section.innerHTML='<div class="section-heading"><div><p class="eyebrow">TUS OBRAS</p><h2>Proyectos recientes</h2></div><span class="beta-tag">'+projects.length+' PROYECTOS</span></div>';
+  section.innerHTML='<div class="section-heading"><div><p class="eyebrow">TUS OBRAS</p><h2>Proyectos recientes</h2></div><button type="button" class="beta-tag" data-action="view-all-projects">'+projects.length+' PROYECTOS · VER TODOS →</button></div>';
   if(!projects.length){section.insertAdjacentHTML('beforeend','<p class="empty-projects">Todavía no tienes proyectos. Pulsa «Nuevo proyecto» para crear tu primera obra.</p>');return}
   const grid=document.createElement('div');grid.className='project-grid';
-  projects.forEach(p=>{
+  projects.slice(0,5).forEach(p=>{
     const card=document.createElement('article');card.className='project-card';
     const title=document.createElement('strong');title.textContent=p.name;
     const loc=document.createElement('small');loc.textContent=p.location||'Ubicación no indicada';
