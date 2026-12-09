@@ -93,7 +93,8 @@ function refreshProfileIdentity(){
  document.querySelectorAll('[data-profile-subtitle]').forEach(el=>el.textContent=cloudUser?.email||'Crea tu cuenta LQDD');
  document.querySelectorAll('[data-profile-avatar]').forEach(el=>{
   if(cloudUser&&profile.photoUrl){el.innerHTML='<img src="'+esc(profile.photoUrl)+'" alt="" referrerpolicy="no-referrer">';}
-  else el.textContent=cloudUser?(name.trim()[0]||'L').toUpperCase():'＋';
+  else if(cloudUser)el.textContent=(name.trim()[0]||'?').toUpperCase();
+  else el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-4 3.2-6 7.5-6s6.8 2 7.5 6"/></svg>';
  });
  const access=document.querySelector('#cloudAccessButton');
  if(access){access.textContent=cloudUser?'Mi cuenta':'Iniciar sesión';access.setAttribute('aria-label',cloudUser?'Abrir mi cuenta':'Iniciar sesión o crear cuenta');}
