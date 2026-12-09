@@ -191,7 +191,7 @@
 
   document.addEventListener('click', event => {
     const trigger = event.target.closest('#profileTopButton, #profileSidebarButton, #cloudAccessButton');
-    if (!trigger) return;
+    if (!trigger || !window.LQDDAccountBridge?.client) return;
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
     openAccount();
   }, true);
