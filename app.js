@@ -99,6 +99,7 @@ function refreshProfileIdentity(){
  if(access){access.textContent=cloudUser?'Mi cuenta':'Iniciar sesión';access.setAttribute('aria-label',cloudUser?'Abrir mi cuenta':'Iniciar sesión o crear cuenta');}
  const avatar=document.querySelector('#profileTopButton');
  if(avatar)avatar.setAttribute('aria-label',cloudUser?'Abrir perfil de '+name:'Crear cuenta o iniciar sesión');
+ window.dispatchEvent(new CustomEvent('lqdd:account-changed',{detail:{user:cloudUser}}));
 }
 function openAccountArea(){
  if(cloudUser)openProfileDialog();
@@ -1301,6 +1302,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
   });
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
+window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
 const cloudAccessButton=$('#cloudAccessButton');
 cloudAccessButton?.addEventListener('click',openAccountArea);
 $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
