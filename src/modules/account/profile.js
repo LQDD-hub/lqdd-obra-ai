@@ -1,7 +1,7 @@
 /* LQDD OBRA AI · Perfil y sesión de usuario */
 (() => {
   'use strict';
-  const URL = 'https://ddcwvzluxvznuxkgrsfi.supabase.co';
+  const SUPABASE_URL = 'https://ddcwvzluxvznuxkgrsfi.supabase.co';
   const KEY = 'sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
   const BUCKET = 'user-avatars';
   let client = null, user = null, photoFile = null, removePhoto = false, dialog = null;
@@ -197,7 +197,7 @@
 
   async function init() {
     if (!window.supabase?.createClient) return;
-    client = window.supabase.createClient(URL, KEY);
+    client = window.supabase.createClient(SUPABASE_URL, KEY);
     const { data, error } = await client.auth.getSession();
     if (error) console.warn('LQDD profile session:', error.message);
     user = data?.session?.user || null;
