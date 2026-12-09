@@ -577,3 +577,13 @@ img, svg{
 .profile-dialog input{width:100%;box-sizing:border-box}
 .profile-avatar-preview{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;overflow:hidden;margin:2px auto 8px;background:linear-gradient(135deg,#f6c45c,#f28a36);color:#142235;font-size:30px;font-weight:800;border:3px solid rgba(233,179,77,.6)}
 @media(max-width:600px){.profile-dialog{padding:20px;max-height:90vh}.profile-open{min-height:54px}}
+
+/* Menú desplegable de cuenta: solo el avatar queda visible en la cabecera */
+.account-menu-wrap{position:relative;display:flex;align-items:center}
+.account-dropdown{position:absolute;z-index:1200;right:0;top:calc(100% + 10px);width:min(230px,82vw);padding:8px;border:1px solid #40536a;border-radius:13px;background:#0d1a2a;box-shadow:0 16px 38px #0008;display:grid;gap:4px}
+.account-dropdown[hidden]{display:none}
+.account-dropdown-heading{padding:10px 11px 9px;color:#aab8ca;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:1px solid #293b50;margin-bottom:3px}
+.account-dropdown button{width:100%;border:0;border-radius:8px;background:transparent;color:#edf3fa;text-align:left;padding:11px;font:600 12px 'DM Sans';cursor:pointer}
+.account-dropdown button:hover{background:#1b3048;color:#f2c56c}
+.profile-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(max-width:600px){.top-actions{gap:8px}.account-dropdown{right:0}}
