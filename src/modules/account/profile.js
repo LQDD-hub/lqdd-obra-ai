@@ -107,6 +107,7 @@
     const login = !user;
     $('#accountLoginFields').hidden = !login;
     $('#accountProfileFields').hidden = login;
+    ['accountEmail','accountPassword'].forEach(id => { const field = $('#' + id); field.disabled = !login; field.required = login; });
     $('#accountMode').hidden = !login;
     $('#accountLogoutRow').hidden = login;
     $('#accountSubmit').hidden = !login;
