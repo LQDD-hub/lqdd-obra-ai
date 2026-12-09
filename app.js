@@ -30,9 +30,8 @@ try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]'
 function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
 async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
 function cloudStatus(message,kind='info'){
- let el=$('#cloudStatus');if(!el){el=document.createElement('button');el.id='cloudStatus';el.type='button';el.className='cloud-status';document.body.append(el);el.addEventListener('click',openCloudDialog)}
- const labels={'Conectar cuenta':'Inicio de sesión','Nube no disponible':'Inicio de sesión','Sincronizando…':'Sincronizando…','Nube conectada':'Nube conectada','Nube sincronizada':'Nube sincronizada','Error de sincronización':'Error de sincronización'};
- el.textContent=labels[message]||message;el.dataset.kind=kind;
+ const el=$('#cloudStatus');
+ if(el)el.remove();
 }
 function openCloudDialog(){
  let dialog=$('#cloudDialog');
@@ -96,10 +95,16 @@ function refreshProfileIdentity(){
   else if(cloudUser)el.textContent=(name.trim()[0]||'?').toUpperCase();
   else el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-4 3.2-6 7.5-6s6.8 2 7.5 6"/></svg>';
  });
- const access=document.querySelector('#cloudAccessButton');
- if(access){access.textContent=cloudUser?'Mi cuenta':'Iniciar sesión';access.setAttribute('aria-label',cloudUser?'Abrir mi cuenta':'Iniciar sesión o crear cuenta');}
  const avatar=document.querySelector('#profileTopButton');
- if(avatar)avatar.setAttribute('aria-label',cloudUser?'Abrir perfil de '+name:'Crear cuenta o iniciar sesión');
+ if(avatar)avatar.setAttribute('aria-label',cloudUser?'Menú de cuenta de '+name:'Iniciar sesión o crear cuenta');
+ const dropdown=$('#accountDropdown');
+ if(dropdown){
+  const heading=$('#accountDropdownHeading');
+  if(heading)heading.textContent=cloudUser?name:'Cuenta LQDD';
+  dropdown.querySelector('[data-account-action="profile"]').hidden=!cloudUser;
+  dropdown.querySelector('[data-account-action="login"]').hidden=!!cloudUser;
+  dropdown.querySelector('[data-account-action="logout"]').hidden=!cloudUser;
+ }
  window.dispatchEvent(new CustomEvent('lqdd:account-changed',{detail:{user:cloudUser}}));
 }
 function openAccountArea(){
@@ -110,10 +115,16 @@ function openProfileDialog(){
  let dialog=$('#profileDialog');
  if(!dialog){
   dialog=document.createElement('dialog');dialog.id='profileDialog';dialog.className='dialog profile-dialog';
-  dialog.innerHTML='<form id="profileForm"><button type="button" class="dialog-close" id="profileClose" aria-label="Cerrar">×</button><p class="eyebrow">LQDD OBRA AI · CUENTA</p><h2>Mi perfil</h2><p class="field-help">Completa tus datos para identificar tus obras y documentos.</p><div class="profile-avatar-preview" id="profileAvatarPreview">L</div><label>Nombre y apellidos<input id="profileFullName" maxlength="100" autocomplete="name" placeholder="Tu nombre completo"></label><label>Nombre de usuario<input id="profileUsername" maxlength="40" autocomplete="nickname" placeholder="Ej. juan_obra"></label><label>Empresa o equipo<input id="profileCompany" maxlength="100" autocomplete="organization" placeholder="Nombre de empresa (opcional)"></label><label>Teléfono<input id="profilePhone" type="tel" maxlength="30" autocomplete="tel" placeholder="Teléfono (opcional)"></label><label>Foto de perfil (URL)<input id="profilePhotoUrl" type="url" maxlength="500" placeholder="https://..."></label><label>Correo de la cuenta<input id="profileEmail" type="email" readonly></label><p class="field-help" id="profileMessage" role="status"></p><div class="dialog-actions"><button type="button" class="secondary-button" id="profileCancel">Cancelar</button><button type="submit" class="primary-button" id="profileSave">Guardar perfil</button></div></form>';
+  dialog.innerHTML='<form id="profileForm"><button type="button" class="dialog-close" id="profileClose" aria-label="Cerrar">×</button><p class="eyebrow">LQDD OBRA AI · CUENTA</p><h2>Mi perfil</h2><p class="field-help">Completa tus datos para identificar tus obras y documentos.</p><div class="profile-avatar-preview" id="profileAvatarPreview">L</div><label>Nombre y apellidos<input id="profileFullName" maxlength="100" autocomplete="name" placeholder="Tu nombre completo"></label><label>Nombre de usuario<input id="profileUsername" maxlength="40" autocomplete="nickname" placeholder="Ej. juan_obra"></label><label>Empresa o equipo<input id="profileCompany" maxlength="100" autocomplete="organization" placeholder="Nombre de empresa (opcional)"></label><label>Teléfono<input id="profilePhone" type="tel" maxlength="30" autocomplete="tel" placeholder="Teléfono (opcional)"></label><label>Foto de perfil (URL)<input id="profilePhotoUrl" type="url" maxlength="500" placeholder="https://..."></label><label>Correo de la cuenta<input id="profileEmail" type="email" readonly></label><p class="field-help" id="profileMessage" role="status"></p><div class="dialog-actions"><button type="button" class="secondary-button" id="profileCancel">Cancelar</button><button type="button" class="secondary-button" id="profileLogout">Cerrar sesión</button><button type="submit" class="primary-button" id="profileSave">Guardar perfil</button></div></form>';
   document.body.append(dialog);
   $('#profileClose').addEventListener('click',()=>dialog.close());
   $('#profileCancel').addEventListener('click',()=>dialog.close());
+  $('#profileLogout').addEventListener('click',async()=>{
+   const button=$('#profileLogout');button.disabled=true;button.textContent='Cerrando sesión…';
+   try{const {error}=await cloudClient.auth.signOut();if(error)throw error;cloudUser=null;refreshProfileIdentity();dialog.close();closeAccountDropdown();cloudStatus('Conectar cuenta','info');}
+   catch(error){$('#profileMessage').textContent='No se pudo cerrar la sesión. '+String(error.message||'');}
+   finally{button.disabled=false;button.textContent='Cerrar sesión';}
+  });
   $('#profilePhotoUrl').addEventListener('input',()=>{const url=$('#profilePhotoUrl').value.trim(),preview=$('#profileAvatarPreview');preview.textContent='L';if(url){const img=document.createElement('img');img.src=url;img.alt='Vista previa de perfil';img.onerror=()=>{preview.textContent='L'};img.onload=()=>{preview.innerHTML='';preview.append(img)};}});
   $('#profileForm').addEventListener('submit',async event=>{
    event.preventDefault();
@@ -1291,7 +1302,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=120',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=121',{updateViaCache:'none'});
   await registration.update();
   let reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
@@ -1304,10 +1315,33 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
-const cloudAccessButton=$('#cloudAccessButton');
-cloudAccessButton?.addEventListener('click',openAccountArea);
+function closeAccountDropdown(){
+ const menu=$('#accountDropdown'),trigger=$('#profileTopButton');
+ if(menu)menu.hidden=true;
+ if(trigger)trigger.setAttribute('aria-expanded','false');
+}
+function toggleAccountDropdown(){
+ const menu=$('#accountDropdown'),trigger=$('#profileTopButton');
+ if(!menu||!trigger)return;
+ const opening=menu.hidden;
+ menu.hidden=!opening;trigger.setAttribute('aria-expanded',String(opening));
+}
+$('#profileTopButton')?.addEventListener('click',event=>{event.stopPropagation();toggleAccountDropdown()});
+$('#accountDropdown')?.addEventListener('click',async event=>{
+ const action=event.target.closest('[data-account-action]')?.dataset.accountAction;
+ if(!action)return;
+ closeAccountDropdown();
+ if(action==='profile'&&cloudUser)openProfileDialog();
+ else if(action==='login'&&!cloudUser)openCloudDialog();
+ else if(action==='logout'&&cloudUser){
+  const {error}=await cloudClient.auth.signOut();
+  if(error){console.error('LQDD sign out:',error);return;}
+  cloudUser=null;refreshProfileIdentity();cloudStatus('Conectar cuenta','info');
+ }
+});
+document.addEventListener('click',event=>{if(!event.target.closest('.account-menu-wrap'))closeAccountDropdown()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountDropdown()});
 $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
-$('#profileTopButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
 try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
 cloudStatus('Conectar cuenta','info');
