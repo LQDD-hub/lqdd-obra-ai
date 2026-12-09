@@ -52,7 +52,7 @@ function openCloudDialog(){
   });
   $('#cloudForm').addEventListener('submit',async e=>{
    e.preventDefault();const submit=$('#cloudSubmit');
-   if(submit.dataset.mode==='logout'){await cloudClient.auth.signOut();cloudUser=null;cloudStatus('Conectar cuenta','info');dialog.close();return}
+   if(submit.dataset.mode==='logout'){await cloudClient.auth.signOut();cloudUser=null;refreshProfileIdentity();cloudStatus('Conectar cuenta','info');dialog.close();return}
    const email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value;
    submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
    try{
@@ -60,7 +60,7 @@ function openCloudDialog(){
     const result=signup?await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:'https://lqdd-hub.github.io/lqdd-obra-ai/'}}):await cloudClient.auth.signInWithPassword({email,password});
     if(result.error)throw result.error;
     if(signup&&!result.data.session){$('#cloudTitle').textContent='Confirma tu correo electrónico';$('#cloudMessage').textContent='¡Ya casi tienes tu cuenta LQDD! Hemos enviado un correo de confirmación a '+email+'. Revisa tu bandeja de entrada y la carpeta de spam. Abre el mensaje y pulsa el enlace para activar tu cuenta. Después vuelve aquí y pulsa «Ya tengo cuenta» para iniciar sesión.';$('#cloudSubmit').disabled=true;$('#cloudMode').hidden=true;return}
-    cloudUser=result.data.user;dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
+    cloudUser=result.data.user;refreshProfileIdentity();dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
    }catch(err){const message=String(err.message||'');if(/For security purposes|after \d+ seconds|rate limit/i.test(message)){$('#cloudMessage').textContent='Por seguridad, espera unos segundos antes de volver a intentarlo. No pulses el botón repetidamente. Si ya solicitaste el registro, revisa también tu correo y la carpeta de spam.';}else if(/already registered|user already exists/i.test(message)){$('#cloudMessage').textContent='Este correo ya tiene una cuenta LQDD. Pulsa «Ya tengo cuenta» e inicia sesión.';}else if(/invalid login credentials/i.test(message)){$('#cloudMessage').textContent='El correo o la contraseña no son correctos. Comprueba los datos o crea una cuenta si todavía no tienes una.';}else{$('#cloudMessage').textContent='No se pudo completar la operación. '+message;}}
    finally{submit.disabled=false}
   });
@@ -176,7 +176,8 @@ async function initCloud(){
   cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
   cloudUser=data.session?.user||null;
-  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
+  refreshProfileIdentity();
+  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;refreshProfileIdentity();if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
   if(cloudUser)await syncCloudFromRemote();else cloudStatus('Conectar cuenta','info');
  }catch(err){cloudStatus('Nube no disponible','error');console.error('LQDD cloud init:',err)}
 }
