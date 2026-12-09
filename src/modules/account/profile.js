@@ -102,6 +102,8 @@
   }
 
   function openAccount() {
+    client = window.LQDDAccountBridge?.client || null;
+    user = window.LQDDAccountBridge?.user || null;
     if (!client) return;
     const d = ensureDialog();
     const login = !user;
@@ -195,15 +197,14 @@
     openAccount();
   }, true);
 
-  async function init() {
-    if (!window.supabase?.createClient) return;
-    client = window.supabase.createClient(SUPABASE_URL, KEY);
-    const { data, error } = await client.auth.getSession();
-    if (error) console.warn('LQDD profile session:', error.message);
-    user = data?.session?.user || null;
+  function init() {
+    const bridge = window.LQDDAccountBridge;
+    if (!bridge?.client) return;
+    client = bridge.client;
+    user = bridge.user || null;
     refreshIdentity();
-    client.auth.onAuthStateChange((_event, session) => {
-      user = session?.user || null;
+    window.addEventListener('lqdd:account-changed', event => {
+      user = event.detail?.user || null;
       refreshIdentity();
       if (dialog?.open && !user) dialog.close();
     });
