@@ -445,3 +445,20 @@ img, svg{
 .lqdd-editor-extra-tools button{min-width:0;min-height:38px;padding:7px 5px;font-size:11px;overflow-wrap:anywhere}
 @media(max-width:600px){.lqdd-cad-layout>#planViewerStage{height:52vh!important;max-height:520px!important;min-height:260px!important}.lqdd-editor-primary-tools{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.lqdd-editor-primary-tools button{min-height:42px!important;font-size:12px!important}.lqdd-editor-extra-tools>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.lqdd-editor-primary-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Editor de planos: controles en filas horizontales justo bajo el plano */
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-tools{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;width:100%!important}
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important;width:100%!important}
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools button{width:100%!important;min-width:0!important;min-height:42px!important;padding:7px 4px!important;font-size:12px!important;line-height:1.15!important;white-space:normal!important;overflow-wrap:anywhere!important}
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools{grid-column:1/-1!important;width:100%!important;margin:0!important}
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools>div{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important;width:100%!important}
+.lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools button{width:100%!important;min-width:0!important;min-height:38px!important;padding:6px 4px!important;font-size:11px!important;line-height:1.15!important;overflow-wrap:anywhere!important}
+@media(max-width:600px){
+ .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}
+ .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools button{min-height:44px!important;font-size:11px!important}
+ .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools>div{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+}
+@media(max-width:360px){
+ .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
