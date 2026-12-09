@@ -1,0 +1,23 @@
+/* Perfil de usuario LQDD OBRA AI */
+.profile-avatar-button{width:42px;height:42px;min-width:42px;padding:0;border:1px solid #9b793e;border-radius:13px;background:linear-gradient(145deg,#17283c,#0d1929);color:#f3c45f;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.profile-avatar-button svg,.avatar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.profile-avatar-button.has-photo,.avatar.has-photo{background:#142338;border-color:#d6ad5b}
+.profile-avatar-button img,.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.profile.profile-open{width:100%;border:1px solid transparent;background:transparent;color:#fff;text-align:left;cursor:pointer;border-radius:12px}
+.profile.profile-open:hover{background:#17283c;border-color:#354c67}
+.profile-chevron{margin-left:auto;color:#e5b95f;font-size:22px}
+.account-profile-dialog{max-height:min(90vh,850px);overflow:auto}
+.account-intro{margin:0 0 16px;color:#aab8ca;font-size:12px;line-height:1.5}
+.account-profile-dialog label{display:block;color:#e7edf5;font-size:12px;font-weight:600;margin:12px 0 6px}
+.account-profile-dialog input:not([type=file]){width:100%;min-height:42px}
+.account-photo-row{display:flex;align-items:center;gap:15px;margin:12px 0 18px}
+.account-photo-preview{width:76px;height:76px;flex:none;border-radius:22px;border:1px solid #a77f3d;background:#0c1a2b;color:#f1c15e;display:grid;place-items:center;overflow:hidden}
+.account-photo-preview svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.account-photo-preview img{width:100%;height:100%;object-fit:cover}
+.account-photo-actions{display:grid;gap:9px}
+.account-upload-button{display:inline-flex!important;align-items:center;justify-content:center;margin:0!important;padding:10px 12px;border-radius:8px;background:#273c53;color:#f4c66b!important;border:1px solid #52647a;cursor:pointer}
+.account-remove-photo{border:0;background:transparent;color:#aab8ca;text-align:left;font:11px 'DM Sans';cursor:pointer;padding:3px}
+.account-message{min-height:18px;margin:13px 0 0;color:#aab8ca;font-size:11px;line-height:1.5}
+.account-logout-row{display:flex;justify-content:flex-end;margin-top:12px}
+.account-profile-dialog [hidden]{display:none!important}
+@media(max-width:650px){.top-actions{gap:9px}.profile-avatar-button{width:38px;height:38px;min-width:38px}.account-profile-dialog{padding:21px}}
