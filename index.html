@@ -10,7 +10,6 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/app-icon.svg">
   <link rel="stylesheet" href="styles.css?v=119">
-  <link rel="stylesheet" href="src/modules/account/profile.css?v=1">
 </head>
 <body>
   <div class="app-shell">
@@ -27,14 +26,14 @@
       </nav>
       <div class="sidebar-bottom">
         <div class="ai-status"><i></i><span><b>IA en preparación</b><small>Modo de pruebas gratuito</small></span></div>
-        <button class="profile profile-open" id="profileSidebarButton" type="button"><div class="avatar" data-profile-avatar>L</div><span><b data-profile-name>Mi perfil</b><small data-profile-subtitle>Configura tu cuenta</small></span><span class="profile-chevron">›</span></button>
+        <button class="profile profile-open" id="profileSidebarButton" type="button"><div class="avatar" data-profile-avatar><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-4 3.2-6 7.5-6 4.3 0 6.8 2 7.5 6"/></svg></div><span><b data-profile-name>Mi perfil</b><small data-profile-subtitle>Configura tu cuenta</small></span><span class="profile-chevron">›</span></button>
       </div>
     </aside>
     <main class="main">
       <header class="topbar">
         <button class="menu-button" id="menuButton" aria-label="Abrir menú">☰</button>
         <div class="breadcrumb">LQDD <span>/</span> <b id="crumb">Inicio</b></div>
-        <div class="top-actions"><button class="install-button" id="cloudAccessButton" type="button">Iniciar sesión</button><span class="secure"><i></i> Entorno de trabajo</span><button class="install-button" id="installButton" hidden>＋ Instalar app</button><button class="avatar profile-avatar-button" id="profileTopButton" type="button" aria-label="Abrir mi perfil" data-profile-avatar>L</button></div>
+        <div class="top-actions"><button class="install-button" id="cloudAccessButton" type="button">Iniciar sesión</button><span class="secure"><i></i> Entorno de trabajo</span><button class="install-button" id="installButton" hidden>＋ Instalar app</button><button class="avatar profile-avatar-button" id="profileTopButton" type="button" aria-label="Abrir mi perfil" data-profile-avatar><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-4 3.2-6 7.5-6 4.3 0 6.8 2 7.5 6"/></svg></button></div>
       </header>
       <section class="content">
         <section class="home-hero">
@@ -77,8 +76,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
   <script src="src/modules/measurements/parser.js?v=2"></script>
-  <script src="app.js?v=119"></script>
+  <script src="app.js?v=120"></script>
   <script src="src/modules/plans/plan-editor.js?v=21"></script>
-  <script src="src/modules/account/profile.js?v=1"></script>
 </body>
 </html>
