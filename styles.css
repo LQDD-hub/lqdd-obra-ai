@@ -587,3 +587,65 @@ img, svg{
 .account-dropdown button:hover{background:#1b3048;color:#f2c56c}
 .profile-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(max-width:600px){.top-actions{gap:8px}.account-dropdown{right:0}}
+
+/* Presupuesto profesional imprimible y exportable a PDF */
+.quote-builder{margin:24px 0;padding:20px;border:1px solid #405772;border-radius:16px;background:#0d1a2a}
+.quote-builder-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.quote-builder-heading h3{margin:4px 0 7px}.quote-builder-heading p:not(.eyebrow){max-width:620px;color:#aab8ca;font-size:13px;line-height:1.55}
+.quote-builder-actions{display:flex;gap:9px;flex-wrap:wrap}
+.quote-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.quote-editor-grid>section{padding:15px;border:1px solid #30445c;border-radius:12px;background:#12243a}
+.quote-editor-grid h4{margin:0 0 12px;color:#f2c56c;font:800 13px Manrope}
+.quote-field{display:block;margin:10px 0;color:#dce5ef;font-size:11px;font-weight:700}
+.quote-field>span{display:block;margin-bottom:5px}
+.quote-field input,.quote-field textarea{box-sizing:border-box;width:100%;min-height:40px;padding:10px 11px;border:1px solid #405772;border-radius:8px;background:#091727;color:#f4f7fb;font:500 13px 'DM Sans',sans-serif}
+.quote-field textarea{resize:vertical}
+.quote-save-hint{margin:12px 0 0;color:#9eafc2;font-size:11px}
+.quote-sheet{max-width:900px;margin:22px auto;padding:42px;background:#fff;color:#172235;border:1px solid #d5dce5;border-radius:5px;box-shadow:0 14px 40px #0003;font:12px/1.5 Arial,sans-serif}
+.quote-sheet *{box-sizing:border-box;color:#172235}
+.quote-paper-header{display:flex;justify-content:space-between;gap:20px;padding-bottom:22px;border-bottom:3px solid #d89c37}
+.quote-paper-brand{margin:0;font:900 25px Arial,sans-serif;letter-spacing:2px;color:#13263c}
+.quote-paper-brand span{color:#c58b2e}
+.quote-paper-subtitle{margin:6px 0 0;color:#65758a;font-size:10px;font-weight:700;letter-spacing:1.4px}
+.quote-paper-number{text-align:right;display:grid;gap:3px}
+.quote-paper-number span{color:#9a6b1f;font-size:9px;font-weight:800;letter-spacing:1.4px}
+.quote-paper-number strong{font-size:17px}.quote-paper-number small{color:#65758a}
+.quote-parties{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:25px 0}
+.quote-parties section{min-height:115px;padding:13px 15px;background:#f4f6f8;border:1px solid #e0e5eb;border-radius:5px}
+.quote-parties h4,.quote-conditions h4{margin:0 0 9px;color:#a57425;font-size:9px;letter-spacing:1.1px}
+.quote-parties strong{font-size:13px}.quote-parties p{margin:2px 0;color:#536174;font-size:11px;overflow-wrap:anywhere}
+.quote-work-info{margin:18px 0 22px;padding:13px 15px;border-left:3px solid #d89c37;background:#f7f8fa}
+.quote-work-info span{display:block;margin-bottom:4px;color:#9a6b1f;font-size:9px;font-weight:800;letter-spacing:1px}
+.quote-work-info strong{font-size:15px}.quote-work-info p{margin:3px 0 0;color:#536174}
+.quote-table-title{margin:20px 0 9px;font-size:11px;letter-spacing:.7px}
+.quote-table-wrap{width:100%;overflow:visible}
+.quote-table{width:100%;border-collapse:collapse;font-size:10px}
+.quote-table th{padding:9px 7px;background:#172b43;color:#fff;text-align:left;font-size:9px}
+.quote-table td{padding:9px 7px;border-bottom:1px solid #e0e5eb;vertical-align:top}
+.quote-table tbody tr:nth-child(even){background:#f7f8fa}
+.quote-table .num{text-align:right;white-space:nowrap}.quote-line-number{color:#8b98a8;width:25px}.quote-empty{text-align:center;padding:25px!important;color:#65758a}
+.quote-totals{width:min(360px,100%);margin:18px 0 18px auto}
+.quote-totals>div{display:flex;justify-content:space-between;gap:16px;padding:6px 10px;border-bottom:1px solid #e6e9ed}
+.quote-totals span{color:#536174}.quote-totals strong{white-space:nowrap}
+.quote-totals .quote-grand-total-line{margin-top:5px;padding:13px 10px;background:#172b43;border:0}
+.quote-totals .quote-grand-total-line span,.quote-totals .quote-grand-total-line strong{color:#fff;font-size:14px;font-weight:800}
+.quote-conditions{margin-top:25px;padding-top:14px;border-top:1px solid #dce2e8}
+.quote-conditions p{margin:5px 0;color:#536174;white-space:normal}
+.quote-signatures{display:grid;grid-template-columns:1fr 1fr;gap:45px;margin:55px 0 20px}
+.quote-signatures>div{min-height:60px;border-top:1px solid #9aa5b2;padding-top:8px}
+.quote-signatures span,.quote-signatures small{display:block;color:#65758a;font-size:10px}
+.quote-paper-footer{margin:22px 0 0;padding-top:10px;border-top:1px solid #e0e5eb;color:#8490a0;text-align:center;font-size:9px}
+@media(max-width:650px){.quote-editor-grid{grid-template-columns:1fr}.quote-sheet{padding:20px 14px;margin:16px -4px}.quote-paper-header{gap:10px}.quote-paper-brand{font-size:20px}.quote-table{font-size:9px}.quote-table th,.quote-table td{padding:7px 4px}.quote-parties{gap:8px}.quote-parties section{padding:10px}.quote-builder-actions{width:100%}.quote-builder-actions button{flex:1}}
+@page{size:A4;margin:14mm}
+@media print{
+ body.printing-quote *{visibility:hidden!important}
+ body.printing-quote #budgetQuoteSheet,body.printing-quote #budgetQuoteSheet *{visibility:visible!important}
+ body.printing-quote #budgetQuoteSheet{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#172235!important}
+ body.printing-quote .quote-sheet *{color:#172235!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body.printing-quote .quote-table th,body.printing-quote .quote-grand-total-line{background:#172b43!important}
+ body.printing-quote .quote-table th,body.printing-quote .quote-grand-total-line *{color:#fff!important}
+ body.printing-quote .quote-paper-brand span{color:#c58b2e!important}
+ body.printing-quote .quote-parties section,body.printing-quote .quote-work-info,body.printing-quote .quote-table tbody tr:nth-child(even){background:#f4f6f8!important}
+ body.printing-quote .quote-sheet{break-inside:auto}
+ body.printing-quote .quote-table tr,body.printing-quote .quote-parties,body.printing-quote .quote-totals,body.printing-quote .quote-signatures{break-inside:avoid}
+}
