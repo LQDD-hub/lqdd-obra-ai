@@ -78,6 +78,58 @@ function openCloudDialog(){
  }
  dialog.showModal();
 }
+
+const PROFILE_STORAGE_KEY='lqdd-user-profile-v1';
+function readUserProfile(){
+ try{return JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}')||{}}catch{return {}}
+}
+function currentProfile(){
+ const local=readUserProfile(),meta=cloudUser?.user_metadata||{};
+ return {fullName:meta.full_name||local.fullName||'',username:meta.username||local.username||'',company:meta.company||local.company||'',phone:meta.phone||local.phone||'',photoUrl:meta.avatar_url||local.photoUrl||''};
+}
+function refreshProfileIdentity(){
+ const profile=currentProfile(),name=profile.fullName||profile.username||cloudUser?.email?.split('@')[0]||'Mi perfil';
+ document.querySelectorAll('[data-profile-name]').forEach(el=>el.textContent=name);
+ document.querySelectorAll('[data-profile-subtitle]').forEach(el=>el.textContent=cloudUser?.email||'Perfil de usuario');
+ document.querySelectorAll('[data-profile-avatar]').forEach(el=>{
+  if(profile.photoUrl){el.innerHTML='<img src="'+esc(profile.photoUrl)+'" alt="" referrerpolicy="no-referrer">';}
+  else el.textContent=(name.trim()[0]||'L').toUpperCase();
+ });
+}
+function openProfileDialog(){
+ let dialog=$('#profileDialog');
+ if(!dialog){
+  dialog=document.createElement('dialog');dialog.id='profileDialog';dialog.className='dialog profile-dialog';
+  dialog.innerHTML='<form id="profileForm"><button type="button" class="dialog-close" id="profileClose" aria-label="Cerrar">×</button><p class="eyebrow">LQDD OBRA AI · CUENTA</p><h2>Mi perfil</h2><p class="field-help">Completa tus datos para identificar tus obras y documentos.</p><div class="profile-avatar-preview" id="profileAvatarPreview">L</div><label>Nombre y apellidos<input id="profileFullName" maxlength="100" autocomplete="name" placeholder="Tu nombre completo"></label><label>Nombre de usuario<input id="profileUsername" maxlength="40" autocomplete="nickname" placeholder="Ej. juan_obra"></label><label>Empresa o equipo<input id="profileCompany" maxlength="100" autocomplete="organization" placeholder="Nombre de empresa (opcional)"></label><label>Teléfono<input id="profilePhone" type="tel" maxlength="30" autocomplete="tel" placeholder="Teléfono (opcional)"></label><label>Foto de perfil (URL)<input id="profilePhotoUrl" type="url" maxlength="500" placeholder="https://..."></label><label>Correo de la cuenta<input id="profileEmail" type="email" readonly></label><p class="field-help" id="profileMessage" role="status"></p><div class="dialog-actions"><button type="button" class="secondary-button" id="profileCancel">Cancelar</button><button type="submit" class="primary-button" id="profileSave">Guardar perfil</button></div></form>';
+  document.body.append(dialog);
+  $('#profileClose').addEventListener('click',()=>dialog.close());
+  $('#profileCancel').addEventListener('click',()=>dialog.close());
+  $('#profilePhotoUrl').addEventListener('input',()=>{const url=$('#profilePhotoUrl').value.trim(),preview=$('#profileAvatarPreview');preview.textContent='L';if(url){const img=document.createElement('img');img.src=url;img.alt='Vista previa de perfil';img.onerror=()=>{preview.textContent='L'};img.onload=()=>{preview.innerHTML='';preview.append(img)};}});
+  $('#profileForm').addEventListener('submit',async event=>{
+   event.preventDefault();
+   const save=$('#profileSave'),profile={fullName:$('#profileFullName').value.trim(),username:$('#profileUsername').value.trim(),company:$('#profileCompany').value.trim(),phone:$('#profilePhone').value.trim(),photoUrl:$('#profilePhotoUrl').value.trim()};
+   if(profile.username&&!/^[a-zA-Z0-9._-]{3,40}$/.test(profile.username)){ $('#profileMessage').textContent='El nombre de usuario debe tener entre 3 y 40 caracteres y solo puede incluir letras, números, punto, guion o guion bajo.';return;}
+   save.disabled=true;$('#profileMessage').textContent='Guardando perfil…';
+   try{
+    localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(profile));
+    if(cloudUser&&cloudClient){
+     const {data,error}=await cloudClient.auth.updateUser({data:{full_name:profile.fullName,username:profile.username,company:profile.company,phone:profile.phone,avatar_url:profile.photoUrl}});
+     if(error)throw error;
+     cloudUser=data.user||cloudUser;
+    }
+    refreshProfileIdentity();$('#profileMessage').textContent=cloudUser?'Perfil guardado en tu cuenta.':'Perfil guardado en este dispositivo. Inicia sesión para sincronizarlo con tu cuenta.'; 
+    setTimeout(()=>{if(dialog.open)dialog.close()},700);
+   }catch(error){$('#profileMessage').textContent='No se pudo sincronizar el perfil con la cuenta. Los datos quedan guardados en este dispositivo. '+String(error.message||'');}
+   finally{save.disabled=false}
+  });
+ }
+ const profile=currentProfile();
+ $('#profileFullName').value=profile.fullName;$('#profileUsername').value=profile.username;$('#profileCompany').value=profile.company;$('#profilePhone').value=profile.phone;$('#profilePhotoUrl').value=profile.photoUrl;$('#profileEmail').value=cloudUser?.email||'Sin sesión iniciada';$('#profileMessage').textContent=cloudUser?'Los cambios se guardarán en tu cuenta LQDD.':'Los cambios se guardarán en este dispositivo.';
+ const preview=$('#profileAvatarPreview');preview.textContent=(profile.fullName||profile.username||'L').trim()[0].toUpperCase();
+ if(profile.photoUrl){const img=document.createElement('img');img.src=profile.photoUrl;img.alt='Foto de perfil';img.onerror=()=>{preview.textContent=(profile.fullName||profile.username||'L').trim()[0].toUpperCase()};img.onload=()=>{preview.innerHTML='';preview.append(img)}}
+ dialog.showModal();
+}
+
 async function syncCloudFromRemote(){
  if(!cloudUser||!cloudClient)return;
  cloudStatus('Sincronizando…','busy');
@@ -1242,6 +1294,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
 });
 const cloudAccessButton=$('#cloudAccessButton');
 cloudAccessButton?.addEventListener('click',()=>openCloudDialog());
+$('#profileSidebarButton')?.addEventListener('click',openProfileDialog);
+$('#profileTopButton')?.addEventListener('click',openProfileDialog);
+refreshProfileIdentity();
 try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
 cloudStatus('Conectar cuenta','info');
 initCloud();
