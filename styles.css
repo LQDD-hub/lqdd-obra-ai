@@ -540,3 +540,23 @@ img, svg{
     min-height:38px!important;font-size:9px!important;padding:4px 2px!important;
   }
 }
+
+
+/* Presupuestos independientes por cálculo */
+.budget-document-card{margin:14px 0;border:1px solid var(--line,#3a5068);border-radius:16px;background:rgba(255,255,255,.025);overflow:hidden}
+.budget-document-card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px;cursor:pointer;list-style:none}
+.budget-document-card>summary::-webkit-details-marker{display:none}
+.budget-document-card>summary:after{content:"＋";font-size:1.15rem;color:var(--gold,#f5c45b);margin-left:4px}
+.budget-document-card[open]>summary:after{content:"−"}
+.budget-document-card>summary span{min-width:0;display:grid;gap:4px}
+.budget-document-card>summary small{font-size:.82rem;color:var(--muted,#aab8c8);font-weight:500}
+.budget-document-total{color:var(--gold,#f5c45b);white-space:nowrap}
+.budget-document-card .table-scroll{padding:0 12px 12px}
+.budget-project-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:14px 16px;margin:12px 0;border-radius:12px;background:rgba(255,190,75,.08)}
+.budget-project-heading span{color:var(--muted,#aab8c8)}
+.budget-project-heading strong{color:var(--gold,#f5c45b)}
+.budget-total-actions{display:grid;gap:12px;margin-top:22px}
+.budget-grand-total{padding:18px;border:1px solid var(--gold,#f5c45b);border-radius:14px;background:rgba(255,190,75,.08)}
+.budget-grand-total span{display:block;color:var(--muted,#aab8c8)}
+.budget-grand-total strong{display:block;margin-top:6px;color:var(--gold,#f5c45b);font-size:1.8rem}
+.budget-grand-total p{margin:8px 0 0;color:var(--muted,#aab8c8)}
