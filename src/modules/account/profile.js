@@ -1,8 +1,6 @@
 /* LQDD OBRA AI · Perfil y sesión de usuario */
 (() => {
   'use strict';
-  const SUPABASE_URL = 'https://ddcwvzluxvznuxkgrsfi.supabase.co';
-  const KEY = 'sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
   const BUCKET = 'user-avatars';
   let client = null, user = null, photoFile = null, removePhoto = false, dialog = null;
 
