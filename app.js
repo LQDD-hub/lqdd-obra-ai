@@ -89,12 +89,20 @@ function currentProfile(){
 }
 function refreshProfileIdentity(){
  const profile=currentProfile(),name=profile.fullName||profile.username||cloudUser?.email?.split('@')[0]||'Mi perfil';
- document.querySelectorAll('[data-profile-name]').forEach(el=>el.textContent=name);
- document.querySelectorAll('[data-profile-subtitle]').forEach(el=>el.textContent=cloudUser?.email||'Perfil de usuario');
+ document.querySelectorAll('[data-profile-name]').forEach(el=>el.textContent=cloudUser?name:'Iniciar sesión');
+ document.querySelectorAll('[data-profile-subtitle]').forEach(el=>el.textContent=cloudUser?.email||'Crea tu cuenta LQDD');
  document.querySelectorAll('[data-profile-avatar]').forEach(el=>{
-  if(profile.photoUrl){el.innerHTML='<img src="'+esc(profile.photoUrl)+'" alt="" referrerpolicy="no-referrer">';}
-  else el.textContent=(name.trim()[0]||'L').toUpperCase();
+  if(cloudUser&&profile.photoUrl){el.innerHTML='<img src="'+esc(profile.photoUrl)+'" alt="" referrerpolicy="no-referrer">';}
+  else el.textContent=cloudUser?(name.trim()[0]||'L').toUpperCase():'＋';
  });
+ const access=document.querySelector('#cloudAccessButton');
+ if(access){access.textContent=cloudUser?'Mi cuenta':'Iniciar sesión';access.setAttribute('aria-label',cloudUser?'Abrir mi cuenta':'Iniciar sesión o crear cuenta');}
+ const avatar=document.querySelector('#profileTopButton');
+ if(avatar)avatar.setAttribute('aria-label',cloudUser?'Abrir perfil de '+name:'Crear cuenta o iniciar sesión');
+}
+function openAccountArea(){
+ if(cloudUser)openProfileDialog();
+ else openCloudDialog();
 }
 function openProfileDialog(){
  let dialog=$('#profileDialog');
@@ -1294,9 +1302,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 const cloudAccessButton=$('#cloudAccessButton');
-cloudAccessButton?.addEventListener('click',()=>openCloudDialog());
-$('#profileSidebarButton')?.addEventListener('click',openProfileDialog);
-$('#profileTopButton')?.addEventListener('click',openProfileDialog);
+cloudAccessButton?.addEventListener('click',openAccountArea);
+$('#profileSidebarButton')?.addEventListener('click',openAccountArea);
+$('#profileTopButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
 try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
 cloudStatus('Conectar cuenta','info');
