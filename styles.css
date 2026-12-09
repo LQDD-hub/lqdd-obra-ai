@@ -492,3 +492,51 @@ img, svg{
 @media(max-width:370px){
  #planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools,#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools>div{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
+
+
+/* Ajuste fino móvil del editor CAD: reducir hueco del visor y tamaño de controles */
+#planViewer .lqdd-cad-layout{gap:5px!important}
+#planViewer .lqdd-cad-layout>#planViewerStage{
+  height:34vh!important;
+  max-height:390px!important;
+  min-height:210px!important;
+  margin-bottom:0!important;
+}
+#planViewer .lqdd-cad-layout>.lqdd-editor{margin-top:0!important;padding-top:0!important}
+#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-tools{gap:4px!important}
+#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools,
+#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools>div{
+  gap:4px!important;
+}
+#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools button{
+  min-height:44px!important;
+  padding:5px 3px!important;
+  font-size:10px!important;
+  border-radius:8px!important;
+}
+#planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools button{
+  min-height:40px!important;
+  padding:5px 3px!important;
+  font-size:10px!important;
+  border-radius:8px!important;
+}
+#planViewer .lqdd-cad-layout>.lqdd-editor #lqddEditorStatus{margin-top:4px!important;padding:6px 8px!important;font-size:10px!important}
+@media(max-width:600px){
+  #planViewer .lqdd-cad-layout{gap:4px!important}
+  #planViewer .lqdd-cad-layout>#planViewerStage{
+    height:32vh!important;
+    max-height:340px!important;
+    min-height:190px!important;
+  }
+  #planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools,
+  #planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools>div{
+    grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    gap:4px!important;
+  }
+  #planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-primary-tools button{
+    min-height:42px!important;font-size:9px!important;padding:4px 2px!important;
+  }
+  #planViewer .lqdd-cad-layout>.lqdd-editor .lqdd-editor-extra-tools button{
+    min-height:38px!important;font-size:9px!important;padding:4px 2px!important;
+  }
+}
