@@ -687,3 +687,39 @@ img, svg{
 .pc-snap-toggle input{width:18px;height:18px;accent-color:var(--orange)}
 .pc-snap-toggle select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:#0b1727;color:var(--text);padding:5px 8px}
 @media(max-width:520px){.pc-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.pc-selection{padding:10px}}
+
+/* Mobile-first plan canvas and nearby tool dock */
+.pc-mobile-workspace{display:flex;flex-direction:column;gap:9px}
+.pc-plan-head{display:flex;align-items:end;gap:8px}
+.pc-plan-head label{flex:1;display:grid;gap:4px;color:var(--muted);font-size:11px;font-weight:700}
+.pc-plan-head input{width:100%;min-height:38px;border:1px solid var(--line);border-radius:9px;background:#0b1727;color:var(--text);padding:7px 10px;font:600 13px 'DM Sans'}
+.pc-plan-head button{min-height:38px;flex:0 0 auto}
+.pc-plan-stage{order:0;margin:0}
+.pc-plan-stage .plan-creator-canvas{height:clamp(340px,52vh,560px);min-height:340px}
+.pc-tool-dock{order:1;position:sticky;bottom:5px;z-index:5;display:grid;gap:6px;padding:7px;border:1px solid var(--line);border-radius:13px;background:rgba(13,28,45,.97);box-shadow:0 5px 18px #0005;backdrop-filter:blur(8px)}
+.pc-main-tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.pc-main-tools .plan-creator-tool{min-width:0;min-height:55px;padding:4px 1px;font-size:10px;border-radius:9px}
+.pc-main-tools .plan-creator-tool span{font-size:17px}
+.pc-view-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.pc-view-tools button{min-height:35px;padding:5px 3px;font-size:11px}
+.pc-settings{order:2;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:9px 11px}
+.pc-settings summary{font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+.pc-settings .plan-creator-controls{margin-top:10px}
+.pc-settings .pc-snap-toggle{margin-top:9px}
+.pc-mobile-workspace>.plan-creator-status{order:3;margin:0;min-height:16px}
+.pc-mobile-workspace>.pc-selection{order:4}
+.pc-mobile-workspace>.plan-creator-actions{order:5}
+.pc-mobile-workspace>div:last-child{order:6}
+@media(max-width:520px){
+ .pc-mobile-workspace{gap:7px}
+ .pc-plan-stage .plan-creator-canvas{height:clamp(330px,49vh,510px);min-height:330px}
+ .pc-tool-dock{padding:6px;gap:5px}
+ .pc-main-tools{gap:4px}
+ .pc-main-tools .plan-creator-tool{min-height:51px;font-size:9px}
+ .pc-main-tools .plan-creator-tool span{font-size:16px}
+ .pc-view-tools button{font-size:10px;min-height:33px}
+}
+@media(min-width:700px){
+ .pc-plan-stage .plan-creator-canvas{height:min(68vh,720px);min-height:480px}
+ .pc-main-tools{grid-template-columns:repeat(6,minmax(75px,1fr))}
+}
