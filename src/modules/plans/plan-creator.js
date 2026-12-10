@@ -14,7 +14,7 @@ function status(t,error=false){const n=$('#pcStatus',root);if(n){n.textContent=t
 function snapshot(){undoStack.push(JSON.stringify(current));if(undoStack.length>40)undoStack.shift()}
 function snap(v){return snapEnabled?Math.round(v/snapStep)*snapStep:v}
 function snapPoint(p){return{x:snap(p.x),y:snap(p.y)}}
-function setTool(next){tool=next;$$('[data-pc-tool]',root).forEach(b=>b.classList.toggle('active',b.dataset.pcTool===tool));status(({wall:'Arrastra para dibujar un muro.',partition:'Arrastra para dibujar un tabique.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca un elemento para seleccionarlo; arrastra para moverlo o ajustar sus extremos.'})[tool])}
+function setTool(next){tool=next;$$('[data-pc-tool]',root).forEach(b=>b.classList.toggle('active',b.dataset.pcTool===tool));status(({wall:'Arrastra para dibujar un muro.',partition:'Arrastra para dibujar un tabique.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca un elemento para seleccionarlo; arrastra para moverlo o ajustar sus extremos.',delete:'Toca un muro, puerta o ventana para eliminarlo.'})[tool])}
 function geometry(){const canvas=$('#pcCanvas',root),r=canvas.getBoundingClientRect(),dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return{canvas,c,w:r.width,h:r.height}}
 function xy(p,g){return{x:g.w/2+p.x*scale,y:g.h/2+p.y*scale}}
 function world(e,g){const r=g.canvas.getBoundingClientRect();return{x:(e.clientX-r.left-g.w/2)/scale,y:(e.clientY-r.top-g.h/2)/scale}}
@@ -85,7 +85,7 @@ function onDown(e){
 function onMove(e){
  if(!drag)return;const g=geometry(),p=world(e,g);
  if(drag.kind==='draw'){drag.b=snapPoint(p);draw();return}
- if(drag.kind==='opening'){const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);if(!o||!w)return;const h=distPointSegment(p,w);o.t=Math.max(0,Math.min(1,h.t));renderSelection();draw();return}
+ if(drag.kind==='opening'){const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);if(!o||!w)return;const h=distPointSegment(p,w);o.t=Math.max(0,Math.min(1,Math.round((h.t*h.len)/.05)*.05/Math.max(.01,h.len)));renderSelection();draw();return}
  const w=current.walls.find(x=>x.id===drag.id);if(!w)return;const q=snapPoint(p);
  if(drag.kind==='start'){w.x1=q.x;w.y1=q.y}
  else if(drag.kind==='end'){w.x2=q.x;w.y2=q.y}
