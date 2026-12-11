@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+global.window=global;
+require('../src/modules/plans/voice-drawing.js');
+const parse=global.window?.LQDDPlanVoice?.parse||global.LQDDPlanVoice?.parse;
+assert.ok(parse,'El intérprete debe exponer parse');
+let r=parse('rectángulo de cinco por cuatro metros');
+assert.equal(r.commands[0].type,'rectangle');assert.equal(r.commands[0].width,5);assert.equal(r.commands[0].height,4);
+r=parse('muro exterior de cinco metros a cero grados, gira a la derecha, tabique interior de tres metros');
+assert.equal(r.commands.length,2);assert.equal(r.commands[0].kind,'wall');assert.equal(r.commands[0].length,5);assert.equal(r.commands[1].kind,'partition');assert.equal(r.commands[1].angle,-90);
+r=parse('puerta de ochenta centímetros a un metro del inicio, ventana de uno coma dos metros');
+assert.equal(r.commands[0].type,'opening');assert.equal(r.commands[0].width,.8);assert.equal(r.commands[0].offset,1);assert.equal(r.commands[1].width,1.2);
+console.log('Pruebas de dictado de planos: OK');
