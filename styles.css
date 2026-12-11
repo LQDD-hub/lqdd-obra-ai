@@ -740,3 +740,7 @@ img, svg{
 .pc-photo-card figcaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--muted)}
 .pc-photo-card button{min-height:28px;border:1px solid #a34a3d;border-radius:7px;background:#43231f;color:#ffd2c9;font-size:10px;font-weight:700}
 @media(max-width:520px){.pc-voice-panel,.pc-photo-panel{padding:9px}.pc-voice-actions{grid-template-columns:1fr 1fr}.pc-voice-actions [data-pc-apply-voice]{grid-column:1/-1}.pc-panel-heading{align-items:flex-start;flex-direction:column;gap:3px}}
+
+.pc-session-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
+.pc-session-tools button{min-height:42px;padding:7px 8px;font-size:11px}
+.pc-session-tools .pc-finish-drawing{border-color:#d18b36;background:#49321b;color:#ffe0a2;font-weight:800}
