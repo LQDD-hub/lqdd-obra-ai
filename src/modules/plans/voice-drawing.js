@@ -5,7 +5,7 @@ function normalize(input){
  let s=String(input||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,' ');
  s=s.replace(/\b(coma|con)\s+(cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,(m,a,b)=>'.'+words[b]);
  s=s.replace(/\b(cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos)\b/g,m=>words[m]);
- return s.replace(/(\d),(\d)/g,'$1.$2').replace(/\bmetros?\b/g,'m').replace(/\bcentimetros?\b/g,'cm').replace(/\s+/g,' ').trim();
+ return s.replace(/(\d),(\d)/g,'$1.$2').replace(/\s+\./g,'.').replace(/\.\s+/g,'.').replace(/\bmetros?\b/g,'m').replace(/\bcentimetros?\b/g,'cm').replace(/\s+/g,' ').trim();
 }
 function value(n,u){const v=Number(n);return u==='cm'?v/100:v}
 function parse(input){
@@ -31,7 +31,7 @@ function parse(input){
   const segment=part.match(/\b(tabique(?:\s+interior)?|muro(?:\s+exterior)?|pared)\s+(?:de\s+)?(\d+(?:\.\d+)?)\s*(m|cm)\b(?:.*?\b(?:a|con angulo)\s*(-?\d+(?:\.\d+)?)\s*(?:grados|°))?/);
   if(segment){
    const kind=segment[1].startsWith('tabique')?'partition':'wall';
-   commands.push({type:'segment',kind,length:value(segment[2],segment[3]),angle:segment[4]===undefined?null:Number(segment[4])+turn});
+   commands.push({type:'segment',kind,length:value(segment[2],segment[3]),angle:segment[4]===undefined?(turn===0?null:turn):Number(segment[4])+turn});
    segments++;turn=0;
   }
  }
