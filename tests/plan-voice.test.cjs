@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+global.window=global;
 require('../src/modules/plans/voice-drawing.js');
 const parse=global.window?.LQDDPlanVoice?.parse||global.LQDDPlanVoice?.parse;
 assert.ok(parse,'El intérprete debe exponer parse');
