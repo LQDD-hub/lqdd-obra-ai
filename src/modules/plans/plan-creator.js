@@ -110,6 +110,7 @@ function applyVoiceCommands(){
  const input=$('#pcVoiceText',root),result=window.LQDDPlanVoice?.parse(input?.value||'');
  if(!result){status('No se ha cargado el intérprete de voz. Recarga la aplicación.',true);return}
  if(result.errors.length){status(result.errors[0],true);return}
+ if(result.commands.some(command=>command.type==='rectangle')&&current.walls.length){status('El rectángulo inicial se dibuja en un plano vacío. Guarda o crea un plano nuevo antes de empezar otro rectángulo.',true);return}
  snapshot();let x=0,y=0,heading=0,lastWall=null,created=0;
  if(current.walls.length){const last=current.walls[current.walls.length-1];x=last.x2;y=last.y2;heading=Math.atan2(last.y2-last.y1,last.x2-last.x1)*180/Math.PI;lastWall=last}
  for(const command of result.commands){
