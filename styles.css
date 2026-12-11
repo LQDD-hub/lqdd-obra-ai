@@ -723,3 +723,20 @@ img, svg{
  .pc-plan-stage .plan-creator-canvas{height:min(68vh,720px);min-height:480px}
  .pc-main-tools{grid-template-columns:repeat(6,minmax(75px,1fr))}
 }
+
+/* Voice and photo tools isolated to the plan creator */
+.pc-voice-panel,.pc-photo-panel{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.pc-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pc-panel-heading strong{font-size:13px}
+.pc-panel-heading span{font-size:10px;color:var(--muted)}
+.pc-voice-panel textarea{width:100%;min-height:78px;resize:vertical;border:1px solid var(--line);border-radius:9px;background:#0b1727;color:var(--text);padding:10px;font:13px/1.45 'DM Sans',sans-serif}
+.pc-voice-actions{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:6px}
+.pc-voice-actions button{min-width:0;min-height:38px;padding:6px 5px;font-size:10px}
+.pc-photo-upload{display:flex;align-items:center;justify-content:center;min-height:42px;border:1px dashed var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+.pc-photo-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pc-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pc-photo-card{position:relative;display:grid;gap:5px;margin:0;padding:7px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.pc-photo-card img{width:100%;height:100px;object-fit:cover;border-radius:6px}
+.pc-photo-card figcaption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--muted)}
+.pc-photo-card button{min-height:28px;border:1px solid #a34a3d;border-radius:7px;background:#43231f;color:#ffd2c9;font-size:10px;font-weight:700}
+@media(max-width:520px){.pc-voice-panel,.pc-photo-panel{padding:9px}.pc-voice-actions{grid-template-columns:1fr 1fr}.pc-voice-actions [data-pc-apply-voice]{grid-column:1/-1}.pc-panel-heading{align-items:flex-start;flex-direction:column;gap:3px}}
