@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const STORE='lqdd-plan-creator-v1:';
-let root=null,projectId='',plans=[],current=null,tool='wall',scale=64,drag=null,selected=null,undoStack=[],snapEnabled=true,snapStep=.1,recognition=null,chainStart=null,chainKind=null;
+let root=null,projectId='',plans=[],current=null,tool='wall',scale=64,drag=null,selected=null,undoStack=[],snapEnabled=true,snapStep=.1,recognition=null,chainStart=null,chainKind=null,chainWallId=null;
 const uid=()=> 'pc-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
@@ -14,7 +14,7 @@ function status(t,error=false){const n=$('#pcStatus',root);if(n){n.textContent=t
 function snapshot(){undoStack.push(JSON.stringify(current));if(undoStack.length>40)undoStack.shift()}
 function snap(v){return snapEnabled?Math.round(v/snapStep)*snapStep:v}
 function snapPoint(p){return{x:snap(p.x),y:snap(p.y)}}
-function setTool(next){if(next!==tool&&next!=='wall'&&next!=='partition')chainStart=null;if((next==='wall'||next==='partition')&&chainKind&&chainKind!==next)chainStart=null;tool=next;if(next==='wall'||next==='partition')chainKind=next;$('[data-pc-tool]',root).forEach(b=>b.classList.toggle('active',b.dataset.pcTool===tool));status(({wall:'Arrastra para dibujar un muro.',partition:'Arrastra para dibujar un tabique.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca un elemento para seleccionarlo; arrastra para moverlo o ajustar sus extremos.',delete:'Toca un muro, puerta o ventana para eliminarlo.',addpoint:'Toca un muro para insertar un punto nuevo en su trazado.'})[tool])}
+function setTool(next){tool=next;if(next==='wall'||next==='partition')chainKind=next;$('[data-pc-tool]',root).forEach(b=>b.classList.toggle('active',b.dataset.pcTool===tool));status(({wall:'Arrastra para dibujar un muro.',partition:'Arrastra para dibujar un tabique.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca un elemento para seleccionarlo; arrastra para moverlo o ajustar sus extremos.',delete:'Toca un muro, puerta o ventana para eliminarlo.',addpoint:'Toca un muro para insertar un punto nuevo en su trazado.'})[tool])}
 function geometry(){const canvas=$('#pcCanvas',root),r=canvas.getBoundingClientRect(),dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return{canvas,c,w:r.width,h:r.height}}
 function xy(p,g){return{x:g.w/2+p.x*scale,y:g.h/2+p.y*scale}}
 function world(e,g){const r=g.canvas.getBoundingClientRect();return{x:(e.clientX-r.left-g.w/2)/scale,y:(e.clientY-r.top-g.h/2)/scale}}
@@ -55,11 +55,11 @@ function renderSelection(){
   box.innerHTML='<div class="pc-selection-title"><strong>'+(o.type==='window'?'Ventana seleccionada':'Puerta seleccionada')+'</strong><button type="button" data-pc-delete-selected>Eliminar</button></div><div class="pc-fields"><label>Anchura (m)<input id="pcOpeningSelectedWidth" type="number" min=".4" max="3" step=".05" value="'+num(o.width,1.2)+'"></label><label>Distancia desde inicio del muro (m)<input id="pcOpeningOffset" type="number" min="0" max="'+len.toFixed(2)+'" step=".01" value="'+(o.t*len).toFixed(2)+'"></label></div><button type="button" class="small-button" data-pc-apply-opening>Aplicar medidas</button><p class="field-help">Arrastra la puerta o ventana sobre el muro para cambiar su posición.</p>';
  }
 }
-function beginDraw(e,p){if(!chainStart)snapshot();const start=chainStart||snapPoint(p);drag={kind:'draw',a:{...start},b:snapPoint(p)};$('#pcCanvas',root).setPointerCapture?.(e.pointerId);draw()}
+function beginDraw(e,p){snapshot();const start=chainStart||snapPoint(p);drag={kind:'draw',a:{...start},b:snapPoint(p)};$('#pcCanvas',root).setPointerCapture?.(e.pointerId);draw()}
 function onDown(e){
  if(e.button!==undefined&&e.button!==0)return;const g=geometry(),p=world(e,g);
  if(tool==='wall'||tool==='partition'){beginDraw(e,p);return}
- if(tool==='addpoint'){const hit=nearestWall(p);if(!hit||hit.d>.32){status('Toca cerca de un muro para añadir un punto.',true);return}const w=hit.w,t=hit.t,len=hit.len; if(t<.08||t>.92){status('El punto debe quedar dentro del muro, no en sus extremos.',true);return}const blocked=(current.openings||[]).some(o=>o.wallId===w.id&&Math.abs(o.t-t)*len<(o.width/2+.08));if(blocked){status('No se puede añadir un punto encima de una puerta o ventana.',true);return}snapshot();const oldId=w.id,second={...w,id:uid(),x1:w.x1+(w.x2-w.x1)*t,y1:w.y1+(w.y2-w.y1)*t,x2:w.x2,y2:w.y2};w.x2=second.x1;w.y2=second.y1;current.walls.push(second);(current.openings||[]).filter(o=>o.wallId===oldId).forEach(o=>{if(o.t>t){o.wallId=second.id;o.t=(o.t-t)/(1-t)}else{o.t=o.t/t}});selectElement('wall',w.id);setTool('select');status('Punto añadido. Ahora puedes arrastrar el nuevo extremo para cambiar la dirección del muro.');return}
+ if(tool==='addpoint'){const hit=nearestWall(p);if(!hit||hit.d>.32){status('Toca cerca de un muro para añadir un punto.',true);return}const w=hit.w,t=hit.t,len=hit.len; if(t<.08||t>.92){status('El punto debe quedar dentro del muro, no en sus extremos.',true);return}const blocked=(current.openings||[]).some(o=>o.wallId===w.id&&Math.abs(o.t-t)*len<(o.width/2+.08));if(blocked){status('No se puede añadir un punto encima de una puerta o ventana.',true);return}snapshot();const oldId=w.id,second={...w,id:uid(),x1:w.x1+(w.x2-w.x1)*t,y1:w.y1+(w.y2-w.y1)*t,x2:w.x2,y2:w.y2};w.x2=second.x1;w.y2=second.y1;current.walls.push(second);if(chainWallId===oldId)chainWallId=second.id;(current.openings||[]).filter(o=>o.wallId===oldId).forEach(o=>{if(o.t>t){o.wallId=second.id;o.t=(o.t-t)/(1-t)}else{o.t=o.t/t}});selectElement('wall',w.id);setTool('select');status('Punto añadido. Ahora puedes arrastrar el nuevo extremo para cambiar la dirección del muro.');return}
  if(tool==='select'){
   const opening=findOpening(p);
   if(opening){selectElement('opening',opening.o.id);snapshot();drag={kind:'opening',id:opening.o.id};$('#pcCanvas',root).setPointerCapture?.(e.pointerId);return}
@@ -89,13 +89,13 @@ function onMove(e){
  if(drag.kind==='opening'){const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);if(!o||!w)return;const h=distPointSegment(p,w);o.t=Math.max(0,Math.min(1,Math.round((h.t*h.len)/.05)*.05/Math.max(.01,h.len)));renderSelection();draw();return}
  const w=current.walls.find(x=>x.id===drag.id);if(!w)return;const q=snapPoint(p);
  if(drag.kind==='start'){w.x1=q.x;w.y1=q.y}
- else if(drag.kind==='end'){w.x2=q.x;w.y2=q.y}
+ else if(drag.kind==='end'){w.x2=q.x;w.y2=q.y;if(drag.id===chainWallId)chainStart={x:q.x,y:q.y}}
  else if(drag.kind==='move'){const dx=q.x-drag.last.x,dy=q.y-drag.last.y;w.x1+=dx;w.y1+=dy;w.x2+=dx;w.y2+=dy;drag.last=q}
  renderSelection();draw()
 }
 function onUp(){
  if(!drag)return;const d=drag;drag=null;
- if(d.kind==='draw'){const a=d.a,b=d.b,len=Math.hypot(b.x-a.x,b.y-a.y);if(len<.15){if(!chainStart)undoStack.pop();draw();status('Arrastra un poco más para dibujar el muro.',true);return}const kind=tool==='partition'?'partition':'wall';const w={id:uid(),kind,x1:a.x,y1:a.y,x2:b.x,y2:b.y,thickness:Number($('#pcThickness',root).value)||.15};current.walls.push(w);chainStart={x:b.x,y:b.y};chainKind=kind;selectElement('wall',w.id);status((w.kind==='partition'?'Tabique':'Muro')+' creado · '+fmt(len)+' m. Sigue arrastrando desde el último punto o pulsa «Terminar trazado».')}
+ if(d.kind==='draw'){const a=d.a,b=d.b,len=Math.hypot(b.x-a.x,b.y-a.y);if(len<.15){undoStack.pop();draw();status('Arrastra un poco más para dibujar el muro.',true);return}const kind=tool==='partition'?'partition':'wall';const w={id:uid(),kind,x1:a.x,y1:a.y,x2:b.x,y2:b.y,thickness:Number($('#pcThickness',root).value)||.15};current.walls.push(w);chainStart={x:b.x,y:b.y};chainKind=kind;chainWallId=w.id;selectElement('wall',w.id);status((w.kind==='partition'?'Tabique':'Muro')+' creado · '+fmt(len)+' m. Sigue arrastrando desde el último punto o pulsa «Terminar trazado».')}
  else{renderSelection();draw();status('Elemento actualizado. Pulsa Guardar para conservar los cambios.')}
 }
 function applyWall(){
@@ -126,7 +126,9 @@ function applyVoiceCommands(){
    const wall={id:uid(),kind:command.kind,x1:x,y1:y,x2:x+Math.cos(angle)*command.length,y2:y+Math.sin(angle)*command.length,thickness:num($('#pcThickness',root)?.value,.15)};
    current.walls.push(wall);lastWall=wall;x=wall.x2;y=wall.y2;heading=command.angle===null?heading:command.angle;created++;
   }else if(command.type==='opening'){
-   if(!lastWall){status('Primero dibuja un muro o tabique para colocar la puerta o ventana.',true);continue}
+   if(!lastWall){status('He reconocido la puerta o ventana, pero primero dibuja o dicta la longitud del muro donde irá colocada.',true);continue}
+   /* recognized opening requires an existing host wall */
+   if(false){status('Primero dibuja un muro o tabique para colocar la puerta o ventana.',true);continue}
    const length=Math.hypot(lastWall.x2-lastWall.x1,lastWall.y2-lastWall.y1),width=Math.min(command.width,Math.max(.25,length-.05));
    const offset=command.offset===null?length/2:command.offset;
    const opening={id:uid(),type:command.kind,wallId:lastWall.id,t:Math.max(width/(2*length),Math.min(1-width/(2*length),offset/length)),width};
@@ -184,8 +186,8 @@ function onClick(e){
  if(b.hasAttribute('data-pc-apply-wall')){applyWall();return}
  if(b.hasAttribute('data-pc-apply-opening')){applyOpening();return}
  if(b.hasAttribute('data-pc-delete-selected')){snapshot();if(selected?.kind==='wall'){current.walls=current.walls.filter(w=>w.id!==selected.id);current.openings=current.openings.filter(o=>o.wallId!==selected.id)}else if(selected?.kind==='opening')current.openings=current.openings.filter(o=>o.id!==selected.id);selected=null;renderSelection();draw();status('Elemento eliminado. Pulsa Guardar.');return}
- if(b.hasAttribute('data-pc-new')){chainStart=null;chainKind=null;current=fresh('Plano nuevo');selected=null;undoStack=[];render();return}
- if(b.dataset.pcOpen){chainStart=null;chainKind=null;current=plans.find(p=>p.id===b.dataset.pcOpen);selected=null;undoStack=[];render();return}
+ if(b.hasAttribute('data-pc-new')){chainStart=null;chainKind=null;chainWallId=null;current=fresh('Plano nuevo');selected=null;undoStack=[];render();return}
+ if(b.dataset.pcOpen){chainStart=null;chainKind=null;chainWallId=null;current=plans.find(p=>p.id===b.dataset.pcOpen);selected=null;undoStack=[];render();return}
  if(b.dataset.pcDelete){if(!confirm('¿Borrar este plano guardado?'))return;plans=plans.filter(p=>p.id!==b.dataset.pcDelete);if(current.id===b.dataset.pcDelete)current=plans[0]||fresh();persist();render();return}
  if(b.hasAttribute('data-pc-undo')){const previous=undoStack.pop();if(previous){current=JSON.parse(previous);selected=null;render()}else status('No hay más acciones que deshacer.');return}
  if(b.dataset.pcZoom){scale=Math.max(28,Math.min(180,scale+(b.dataset.pcZoom==='in'?12:-12)));draw();return}
