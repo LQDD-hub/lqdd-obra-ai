@@ -112,6 +112,7 @@ function applyVoiceCommands(){
  if(!result){status('No se ha cargado el intérprete de voz. Recarga la aplicación.',true);return}
  if(result.errors.length){status(result.errors[0],true);return}
  if(result.commands.some(command=>command.type==='rectangle')&&current.walls.length){status('El rectángulo inicial se dibuja en un plano vacío. Guarda o crea un plano nuevo antes de empezar otro rectángulo.',true);return}
+ if(result.commands.some(command=>command.type==='opening')&&!current.walls.length&&!result.commands.some(command=>command.type==='rectangle'||command.type==='segment')){status('He reconocido la puerta o ventana, pero falta la longitud del muro donde quieres colocarla. Dicta primero el muro y después el hueco.',true);return}
  snapshot();let x=0,y=0,heading=0,lastWall=null,created=0;
  if(current.walls.length){const last=current.walls[current.walls.length-1];x=last.x2;y=last.y2;heading=Math.atan2(last.y2-last.y1,last.x2-last.x1)*180/Math.PI;lastWall=last}
  for(const command of result.commands){
@@ -127,8 +128,6 @@ function applyVoiceCommands(){
    current.walls.push(wall);lastWall=wall;x=wall.x2;y=wall.y2;heading=command.angle===null?heading:command.angle;created++;
   }else if(command.type==='opening'){
    if(!lastWall){status('He reconocido la puerta o ventana, pero primero dibuja o dicta la longitud del muro donde irá colocada.',true);continue}
-   /* recognized opening requires an existing host wall */
-   if(false){status('Primero dibuja un muro o tabique para colocar la puerta o ventana.',true);continue}
    const length=Math.hypot(lastWall.x2-lastWall.x1,lastWall.y2-lastWall.y1),width=Math.min(command.width,Math.max(.25,length-.05));
    const offset=command.offset===null?length/2:command.offset;
    const opening={id:uid(),type:command.kind,wallId:lastWall.id,t:Math.max(width/(2*length),Math.min(1-width/(2*length),offset/length)),width};
@@ -177,7 +176,7 @@ function onChange(e){if(e.target.id==='pcPhotosInput'){addPhotos(e.target.files)
 function onClick(e){
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.pcTool){setTool(b.dataset.pcTool);return}
- if(b.hasAttribute('data-pc-finish')){chainStart=null;chainKind=null;status('Trazado terminado. Selecciona Muro o Tabique para empezar otro independiente.');return}
+ if(b.hasAttribute('data-pc-finish')){chainStart=null;chainKind=null;chainWallId=null;status('Trazado terminado. Selecciona Muro o Tabique para empezar otro independiente.');return}
  if(b.hasAttribute('data-pc-listen')){startVoice();return}
  if(b.hasAttribute('data-pc-stop')){if(recognition){recognition.stop();recognition=null}return}
  if(b.hasAttribute('data-pc-apply-voice')){applyVoiceCommands();return}
