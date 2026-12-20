@@ -670,7 +670,7 @@ img, svg{
 .plan-creator-controls label{display:grid;gap:5px;color:var(--muted);font-size:11px;font-weight:700}
 .plan-creator-stage{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#f5f7fa;touch-action:none}
 .plan-creator-canvas{display:block;width:100%;height:min(62vh,520px);min-height:320px;touch-action:none;cursor:crosshair}
-.plan-creator-stage-hint{position:absolute;left:10px;top:10px;pointer-events:none;background:#0b1727dc;color:#fff;border-radius:8px;padding:6px 9px;font-size:10px}
+.plan-creator-stage-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .plan-creator-actions{display:flex;gap:8px;flex-wrap:wrap}
 .plan-creator-actions button{flex:1;min-width:88px}
 .plan-creator-status{min-height:18px;color:var(--muted);font-size:12px}
