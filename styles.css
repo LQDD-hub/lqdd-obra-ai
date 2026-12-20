@@ -750,3 +750,14 @@ img, svg{
 .pc-session-tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
 .pc-session-tools button{min-height:42px;padding:7px 8px;font-size:11px}
 .pc-session-tools .pc-finish-drawing{border-color:#d18b36;background:#49321b;color:#ffe0a2;font-weight:800}
+
+@media(max-width:700px){
+ #planViewer .plan-viewer-controls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+ #planViewer .plan-viewer-controls button{grid-column:span 2;min-width:0;width:100%;padding:6px 2px;white-space:normal;overflow-wrap:anywhere;line-height:1.15;font-size:12px;min-height:42px}
+ #planViewer .plan-viewer-controls #planViewerPage{grid-area:1/2/2/6;min-width:0}
+ #planViewer [data-viewer="prev"]{grid-area:1/1/2/2!important}
+ #planViewer [data-viewer="next"]{grid-area:1/6/2/7!important}
+ #planViewer .plan-viewer-toolbar,#planViewerStage,#planViewer .plan-viewer-controls{min-width:0}
+ #planViewerStage{scrollbar-gutter:auto}
+ .plan-workspace{min-width:0;padding:12px}
+}
