@@ -761,3 +761,18 @@ img, svg{
  #planViewerStage{scrollbar-gutter:auto}
  .plan-workspace{min-width:0;padding:12px}
 }
+
+#planCreatorPanel{margin:14px 0;min-width:0}
+#planCreatorPanel>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:14px;border:1px solid #806538;border-radius:12px;background:#28251e;color:#ffda90;font-size:15px;font-weight:750}
+#planCreatorPanel>summary::-webkit-details-marker{display:none}
+#planCreatorPanel>summary::after{content:'＋';font-size:20px}
+#planCreatorPanel[open]>summary::after{content:'−'}
+#planCreatorMount{margin-top:10px}
+#planCreatorMount .pc-finish-drawing:enabled{background:#ffbf59;color:#132032}
+#planCreatorMount .pc-finish-drawing:disabled{opacity:.52}
+@media(max-width:520px){
+ #planCreatorMount .pc-main-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #planCreatorMount .pc-main-tools button{display:flex;align-items:center;justify-content:center;gap:3px;min-height:39px;font-size:11px}
+ #planCreatorMount .pc-main-tools button span{font-size:13px;margin:0}
+ #planCreatorMount .pc-session-tools{margin:0}
+}
