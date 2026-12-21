@@ -218,7 +218,7 @@ function setTool(next){
  });
  $$('[data-pc-trace-kind]',root).forEach(b=>{const active=tool==='trace'&&b.dataset.pcTraceKind===traceKind;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
  $('[data-pc-finish]',root).disabled=!pending;
- const text=({trace:'Toca el inicio y el final del tramo.',pan:'Arrastra con un dedo para desplazar la vista, sin mover piezas.',wall:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',partition:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca una pieza para moverla o elige otra herramienta.',delete:'Toca la pieza que quieras eliminar.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
+ const text=({trace:'Toca el inicio y el final del tramo.',pan:'Arrastra con un dedo para desplazar la vista, sin mover piezas.',wall:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',partition:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca una pieza para seleccionarla. Vuelve a tocarla y arrastra para moverla.',delete:'Toca la pieza que quieras eliminar.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
  $('.plan-creator-stage-hint',root).textContent=text;
  status(text);
 }
@@ -619,21 +619,20 @@ function onDown(e){
  if(tool==='pan'&&!pending){drag={kind:'pan',pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},startPan:{x:panX,y:panY}};e.currentTarget.setPointerCapture?.(e.pointerId);return}
  const p=world(e,canvasSize());
  if(pending){
-  const opening=findOpening(p);
-  if(opening){
-   if(opening.o.id!==pending)finishPiece();
-   grabOpening(e,opening.o);return;
-  }
-  if(selected?.kind==='wall')grabWall(e,p,current.walls.find(w=>w.id===pending));
+  if(selected?.kind==='wall'){grabWall(e,p,current.walls.find(w=>w.id===pending));return}
+  const opening=findOpening(p,10);
+  if(opening?.o.id===pending)grabOpening(e,opening.o);
+  else status('Termina la pieza actual antes de seleccionar otra.');
   return;
  }
  if(tool==='trace')return trace(p);
  if(tool==='addpoint'){const hit=nearestWall(p);if(!hit||hit.d>.32){status('Toca cerca de un muro para añadir un punto.',true);return}const w=hit.w,t=hit.t,len=hit.len; if(t<.08||t>.92){status('El punto debe quedar dentro del muro, no en sus extremos.',true);return}const blocked=(current.openings||[]).some(o=>o.wallId===w.id&&Math.abs(o.t-t)*len<(o.width/2+.08));if(blocked){status('No se puede añadir un punto encima de una puerta o ventana.',true);return}snapshot();const oldId=w.id,second={...w,id:uid(),x1:w.x1+(w.x2-w.x1)*t,y1:w.y1+(w.y2-w.y1)*t,x2:w.x2,y2:w.y2};w.x2=second.x1;w.y2=second.y1;current.walls.push(second);(current.openings||[]).filter(o=>o.wallId===oldId).forEach(o=>{if(o.t>t){o.wallId=second.id;o.t=(o.t-t)/(1-t)}else{o.t=o.t/t}});selectElement('wall',w.id);setTool('select');status('Punto añadido. Ahora puedes arrastrar el nuevo extremo para cambiar la dirección del muro.');return}
  if(tool==='select'){
-  const opening=findOpening(p);
-  if(opening){grabOpening(e,opening.o);return}
+  const opening=findOpening(p,10);
   const hit=nearestWall(p);
-  if(hit&&hit.d*scale<=Math.max(23,(hit.w.thickness||.15)*scale/2+6)){grabWall(e,p,hit.w);return}
+  const wallHit=hit&&hit.d*scale<=Math.max(10,(hit.w.thickness||.15)*scale/2+3);
+  if(opening&&(!wallHit||opening.d<=hit.d*scale+0.5)){if(selected?.kind==='opening'&&selected.id===opening.o.id)grabOpening(e,opening.o);else selectElement('opening',opening.o.id);return}
+  if(wallHit){if(selected?.kind==='wall'&&selected.id===hit.w.id)grabWall(e,p,hit.w);else selectElement('wall',hit.w.id);return}
 
 
 
@@ -641,7 +640,6 @@ function onDown(e){
 
   selected=null;renderSelection();draw();status('Toca un muro, puerta o ventana para seleccionarlo.');return
  }
- if(tool==='window'||tool==='door'){const existing=findOpening(p,10,tool);if(existing){setTool('select');grabOpening(e,existing.o);return}}
  const hit=nearestWall(p);
  if(!hit||hit.d*scale>Math.max(18,(hit.w.thickness||.15)*scale/2+6)){status('Toca directamente sobre un muro para colocar el hueco.',true);return}
  if(tool==='window'||tool==='door'){
