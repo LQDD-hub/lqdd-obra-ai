@@ -451,3 +451,72 @@ test('Compra · cantidades de envases y unidades sueltas, precio de origen y val
  d.inventory[key].stock='0';d.inventory[key].price='';assert.equal(a.supply(x,d).unitPrice,1.2);
  assert.equal(a.supply(x,d).calculated,5);
 });
+
+test('Biblioteca técnica · 23 tipos, medidas reales, giro y representación 3D',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={elementCatalog,newElement,elementCorners,elementLocal,elementParts,validElement,modelGeometry};})();'),context);
+ const api=context.api;
+ assert.equal(Object.keys(api.elementCatalog).length,23);
+ for(const type of Object.keys(api.elementCatalog)){
+  const o=api.newElement(type,{x:3,y:4});assert.ok(api.validElement(o),type);assert.equal(o.x,3);assert.equal(o.y,4);
+  const parts=api.elementParts(o);
+  assert.equal(parts.length===0,!!api.elementCatalog[type][6]);
+  assert.ok(parts.every(p=>p.z0>=0&&p.z1<=o.height+1e-8));
+ }
+ const bed=api.newElement('bed',{x:3,y:4});bed.angle=90;
+ const corners=api.elementCorners(bed);const dx=Math.max(...corners.map(p=>p.x))-Math.min(...corners.map(p=>p.x)),dy=Math.max(...corners.map(p=>p.y))-Math.min(...corners.map(p=>p.y));
+ assert.ok(Math.abs(dx-2)<1e-8);assert.ok(Math.abs(dy-1.5)<1e-8);
+ assert.equal(api.validElement({...bed,width:0}),false);
+ const light=api.newElement('light',{x:1,y:1});assert.equal(api.validElement({...light,height:1}),false);
+ const geometry=api.modelGeometry({walls:[],openings:[],elements:[bed,light]});
+ assert.ok(geometry.objects.length>=3);assert.ok(geometry.objects.every(p=>p.elementId===bed.id));
+});
+test('Selección precisa · tabiques, huecos, mobiliario e instalaciones sin interferencias',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={newElement,findElement,pickPiece,setup:(p,z)=>{current=p;scale=z}};})();'),context);
+ const a=context.api,bed=a.newElement('bed',{x:3,y:2}),switcher=a.newElement('switch',{x:1,y:0});
+ const plan={walls:[{id:'m',kind:'wall',x1:0,y1:0,x2:5,y2:0,thickness:.15},{id:'t',kind:'partition',x1:0,y1:.12,x2:5,y2:.12,thickness:.08}],openings:[{id:'v',type:'window',wallId:'m',t:.5,width:.8}],elements:[bed,switcher]};
+ a.setup(plan,50);
+ assert.equal(a.pickPiece({x:1,y:.03},'partition').id,'t');
+ assert.equal(a.pickPiece({x:1,y:.11},'wall').id,'m');
+ assert.equal(a.pickPiece({x:2.5,y:0},'openings').id,'v');
+ assert.equal(a.pickPiece({x:1,y:0},'installations').id,switcher.id);
+ assert.equal(a.pickPiece({x:3,y:2},'objects').id,bed.id);
+ assert.equal(a.pickPiece({x:3,y:2},'walls'),null);
+ plan.layers={objects:false};
+ assert.equal(a.pickPiece({x:3,y:2},'objects'),null);
+ assert.equal(a.pickPiece({x:1,y:0},'installations').id,switcher.id);
+});
+test('Colocación, arrastre, inspector, duplicado, borrado y guardado independiente del plano',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const nodes=new Map(),storage=new Map();const get=k=>{if(!nodes.has(k))nodes.set(k,{style:{},dataset:{},value:'',classList:{toggle(){}},setAttribute(){},getBoundingClientRect:()=>({width:400,height:400,left:0,top:0})});return nodes.get(k)};
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},confirm:()=>true,getNode:get};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={onDown,onMove,onUp,applyElement,duplicateElement,removeSelected,persist,keepBeforeSwitch,historyStep,setup:p=>{current=p;root={querySelector:s=>getNode(s),querySelectorAll:()=>[]};catalogKind="bed";tool="element";scale=100;draw=()=>{};render=()=>{};renderSelection=()=>{};renderSaved=()=>{};status=()=>{}},state:()=>({current,selected,plans,undo:undoStack.length})};})();'),context);
+ const api=context.api,plan={id:'p',name:'Plano de prueba',walls:[],openings:[],elements:[]};api.setup(plan);
+ const pointer=(x,y)=>({clientX:x,clientY:y,pointerId:1,currentTarget:{setPointerCapture(){}}});
+ api.onDown(pointer(300,300));assert.equal(plan.elements.length,1);const o=plan.elements[0];assert.equal(o.x,1);assert.equal(o.y,1);
+ api.onDown(pointer(300,300));api.onMove(pointer(320,330));api.onUp(pointer(320,330));assert.ok(Math.abs(o.x-1.2)<1e-8);assert.ok(Math.abs(o.y-1.3)<1e-8);
+ for(const [key,value] of Object.entries({pcElementName:'Cama principal',pcObjectWidth:'1,60',pcObjectDepth:'2.10',pcObjectHeight:'.60',pcObjectAngle:'90',pcObjectX:'2',pcObjectY:'3'}))get('#'+key).value=value;
+ api.applyElement();assert.equal(o.name,'Cama principal');assert.equal(o.width,1.6);assert.equal(o.angle,90);
+ get('#pcObjectWidth').value='0';api.applyElement();assert.equal(o.width,1.6);
+ api.duplicateElement();assert.equal(plan.elements.length,2);assert.notEqual(plan.elements[0].id,plan.elements[1].id);
+ api.removeSelected();assert.equal(plan.elements.length,1);
+ assert.ok(api.persist());o.width=2;assert.equal(api.state().plans[0].elements[0].width,1.6);assert.ok(api.keepBeforeSwitch());assert.equal(api.state().plans[0].elements[0].width,2);
+ api.historyStep(false);assert.equal(api.state().current.elements.length,2);
+
+});
+test('Medición interior · resta espesores, conserva superficie entre ejes y rechaza recintos no compatibles',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={enclosures,roomInterior};})();'),context);
+ const a=context.api,rect=[[0,0],[6,0],[6,4],[0,4]];
+ const walls=rect.map(([x1,y1],i)=>({id:'m'+i,x1,y1,x2:rect[(i+1)%rect.length][0],y2:rect[(i+1)%rect.length][1],thickness:.2}));
+ const room=a.enclosures(walls)[0],inner=a.roomInterior(room,walls);
+ assert.equal(room.area,24);assert.ok(Math.abs(inner.area-22.04)<1e-8);assert.ok(Math.abs(inner.perimeter-19.2)<1e-8);
+ walls[0].thickness=.4;assert.ok(Math.abs(a.roomInterior(room,walls).area-21.46)<1e-8);
+ const l=[[0,0],[6,0],[6,2],[3,2],[3,4],[0,4]];
+ const lw=l.map(([x1,y1],i)=>({id:'l'+i,x1,y1,x2:l[(i+1)%l.length][0],y2:l[(i+1)%l.length][1],thickness:.15}));
+ assert.equal(a.roomInterior(a.enclosures(lw)[0],lw),null);
+});

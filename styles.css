@@ -1080,3 +1080,19 @@ dialog.ops{margin:auto}
 #mc .mc-shop-error:not(:empty){display:block;color:#ffb8ae;margin-top:8px}
 @media(max-width:360px){#mc .mc-shop-row{padding:9px}#mc .mc-shop-edit{grid-template-columns:1fr}}
 @media print{#mcPrint thead{display:table-header-group}#mcPrint th,#mcPrint td{padding:5px;font-size:9pt}}
+
+/* Biblioteca y selección por capas del editor técnico. */
+.pc-pick-bar,.pc-catalog-bar{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px;min-width:0}
+.pc-pick-bar{order:0;padding:4px 0}
+.pc-pick-bar label{font-size:12px;color:#c9d8e9;font-weight:700}
+.pc-pick-bar select,.pc-catalog-bar select,.pc-room-finish select{width:100%;min-width:0;max-width:100%;min-height:40px;padding:7px 8px;border:1px solid #405872;border-radius:9px;background:#0d1929;color:#edf5ff;font-size:14px}
+.pc-catalog-bar{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid #405872;padding-top:6px}
+.pc-catalog-bar button{min-height:42px;padding:6px 12px;white-space:nowrap;overflow-wrap:normal}
+.pc-catalog-bar button.active{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+.pc-layer-options{display:grid;gap:6px;padding:6px 0}
+.pc-object-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pc-object-actions button:first-child{grid-column:1/-1}
+.pc-object-actions button{min-height:42px;white-space:normal}
+.pc-room-row .pc-room-finish{grid-column:1/-1}
+.pc-room-finish select{font-size:13px}
+@media(max-width:520px){.pc-pick-bar select,.pc-catalog-bar select{font-size:13px}.pc-catalog-bar button{padding:6px 8px;font-size:12px}}
