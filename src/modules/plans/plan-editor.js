@@ -203,7 +203,7 @@ async function sendToCreator(){
  }
  const button=$('#lqddConvert');
  if(!button||button.disabled)return;
- button.disabled=true;
+ button.disabled=true;const originalLabel=button.textContent;button.textContent='Convirtiendo…';msg('Preparando una copia editable y reconociendo muros y posibles huecos…');
  try{
   const original=base,origin=key();
   if(original instanceof HTMLImageElement)await original.decode();
@@ -214,7 +214,7 @@ async function sendToCreator(){
   save(false);
   await window.LQDDImportDrawing({base,width,height,ratio:scale,source:origin,name:source+' · '+pageKey,rooms:structuredClone(rooms),objects:structuredClone(objects)})
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
- finally{button.disabled=false}
+ finally{button.disabled=false;button.textContent=originalLabel}
 }
 function startCopy(){
  open();
@@ -266,7 +266,7 @@ function askScale(forCopy=false){
  $('#lqddMove')?.classList.remove('is-active');
  for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
  $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value='';
- paint();msg(forCopy?'Para editar en metros, introduce una distancia real conocida del plano.':'Introduce la distancia real de una cota visible.');
+ paint();msg(forCopy?'Para convertir el plano original a piezas editables, introduce una distancia real conocida. Después detectaremos los muros y posibles huecos.':'Introduce la distancia real de una cota visible.');
  $('#lqddScaleForm').scrollIntoView({block:'nearest'});
 }
 function beginCalibration(raw){

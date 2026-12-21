@@ -1236,3 +1236,19 @@ dialog.ops{margin:auto}
 #planCreatorMount .pc-template-strip>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #planCreatorMount .pc-template-strip button{min-height:44px;font-size:12px;overflow-wrap:normal;flex-direction:row;gap:6px}
 @media(min-width:650px){#planCreatorMount .pc-template-strip>div{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Original y copias editables se gestionan por separado. */
+.pc-saved-overview{margin:12px 0;padding:10px;border:1px solid #405872;border-radius:12px;background:#142639}
+.pc-saved-overview h4,.pc-original-heading{margin:5px 0 9px;font-size:15px;color:#e3edf6}
+.pc-saved-overview .plan-creator-saved-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.pc-saved-overview .plan-creator-saved-item span{min-width:0;overflow-wrap:anywhere}
+.pc-saved-overview .plan-creator-saved-item small{display:block;color:#b0c6d9;font-size:11px}
+.pc-saved-overview .small-button,.pc-delete-plan{min-height:44px;font-size:12px;padding:6px 8px;white-space:nowrap}
+.pc-delete-plan{color:#ffb6a8!important;border-color:#985e5a!important;background:#3d2530!important}
+.pc-scan-summary{font-weight:700;color:#e4edf8;font-size:14px;line-height:1.35;margin:0}
+.pc-scan-row{display:grid;gap:6px;padding:8px;border:1px solid #405872;border-radius:10px;background:#172b40}
+.pc-scan-row strong{font-size:12px;color:#e4edf8}
+.pc-scan-row>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.pc-scan-row button{min-height:40px;font-size:12px;min-width:0;padding:4px}
+#planCreatorMount #pcScanQuick button{flex:1}
+@media(max-width:370px){.pc-saved-overview .plan-creator-saved-item{grid-template-columns:1fr 1fr}.pc-saved-overview .plan-creator-saved-item span{grid-column:1/-1}}
