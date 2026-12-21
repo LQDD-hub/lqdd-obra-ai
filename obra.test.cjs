@@ -452,12 +452,12 @@ test('Compra · cantidades de envases y unidades sueltas, precio de origen y val
  assert.equal(a.supply(x,d).calculated,5);
 });
 
-test('Biblioteca técnica · 23 tipos, medidas reales, giro y representación 3D',()=>{
+test('Biblioteca técnica · 24 tipos, medidas reales, giro y representación 3D',()=>{
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
  vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={elementCatalog,newElement,elementCorners,elementLocal,elementParts,validElement,modelGeometry};})();'),context);
  const api=context.api;
- assert.equal(Object.keys(api.elementCatalog).length,23);
+ assert.equal(Object.keys(api.elementCatalog).length,24);
  for(const type of Object.keys(api.elementCatalog)){
   const o=api.newElement(type,{x:3,y:4});assert.ok(api.validElement(o),type);assert.equal(o.x,3);assert.equal(o.y,4);
   const parts=api.elementParts(o);
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v163 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=163'));assert.ok(sw.includes(path+'?v=163'));}
- assert.ok(sw.includes('lqdd-obra-ai-v163'));assert.ok(script.includes("register('./sw.js?v=163'"));
+test('v164 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=164'));assert.ok(sw.includes(path+'?v=164'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v164'));assert.ok(script.includes("register('./sw.js?v=164'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -660,3 +660,4 @@ test('Control · ejemplo captura: los jornales se restan junto al material, y la
  const c=a.costs(d);assert.equal(c.costTotal,1481.74);assert.equal(c.margin,-92.77);assert.match(a.renderControl(d),/ops-loss/);
  d.budget=[];assert.equal(a.costs(d).hasQuote,false);assert.match(a.renderControl(d),/Incorpora tus partidas al presupuesto/);
 });
+

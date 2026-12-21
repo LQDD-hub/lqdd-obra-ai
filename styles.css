@@ -1160,3 +1160,16 @@ dialog.ops{margin:auto}
 .ops-cost-class{padding:8px 0;border-bottom:1px solid #dbe5ed}
 .ops .ops-cost-categories{margin-bottom:8px}
 @media(max-width:480px){.ops-cost-table{font-size:.73rem}.ops-cost-table th,.ops-cost-table td{padding:7px 4px}.ops-cost-table th:first-child{min-width:66px}.ops-result>div strong,.ops-payments>div strong{font-size:clamp(.95rem,4vw,1.3rem)}}
+
+
+/* Herramientas táctiles: plantillas y giro inmediato de piezas seleccionadas. */
+.pc-template-strip{display:grid;gap:6px;border:1px solid #405872;border-radius:12px;padding:8px;background:#142639}
+.pc-template-strip>strong{font-size:13px;color:#d4e5f6}
+.pc-template-strip>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.pc-template-strip button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;padding:4px 2px;font-size:11px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+.pc-template-strip button span{font-size:25px;line-height:1.1;color:#9acee8}
+.pc-template-strip button.active,.pc-template-strip button[aria-pressed=true]{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+.pc-smart-tools{display:flex;flex-wrap:wrap;gap:5px}
+.pc-smart-tools[hidden]{display:none}
+.pc-smart-tools button{flex:1 1 54px;min-height:42px;font-size:12px;white-space:normal;padding:5px}
+#pcObjectQuick button:last-child{flex-basis:110px}

@@ -1,0 +1,62 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+function api(){
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={joinPoint,joinTranslation,magnet,templateSegments,duplicateSegment,enclosures,furnitureFit,newElement,elementCorners,elementLocal,gapAtPoint,suggestOpeningOnWall,nearestOpeningT,pieceOptions,pickPiece,wallRuns,templateTap,rotateFurniture,alignFurniture,alignWallEnds,
+  setup:(p,z=64)=>{current=p;scale=z;snapEnabled=true;snapStep=.1;selected=null;templateStart=null;undoStack=[];redoStack=[];root={querySelector:s=>({value:s==='#pcThickness'?'.15':'2.5'}),querySelectorAll:()=>[]};status=()=>{};renderSelection=()=>{};draw=()=>{};updateHistoryButtons=()=>{};setTool=()=>{templateStart=null};},
+  template:k=>{templateKind=k;templateStart=null},select:(kind,id)=>selected={kind,id},filter:f=>pickFilter=f,history:()=>undoStack.length,plan:()=>current,
+  smart:v=>snapEnabled=v};})();`),context);
+ return context.api;
+}
+const wall=(id,x1,y1,x2,y2,kind='wall')=>({id,x1,y1,x2,y2,kind,thickness:.15,height:2.5});
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b);
+test('Plantillas generan perímetros cerrados, L, cuadrado y dos estancias sin cambiar los datos existentes',()=>{
+ const a=api();for(const [kind,count,area,rooms] of [['rect',4,24,1],['square',4,16,1],['l',6,18,1],['split',5,24,2]]){
+  const seg=a.templateSegments(kind,{x:0,y:0},{x:6,y:4}).map((x,i)=>({...x,id:'w'+i}));
+  assert.equal(seg.length,count);const result=a.enclosures(seg);assert.equal(result.length,rooms);near(result.reduce((s,r)=>s+r.area,0),area);
+ }
+ const seg=a.templateSegments('rect',{x:6,y:4},{x:0,y:0});assert.equal(seg.length,4);assert.equal(a.templateSegments('rect',{x:0,y:0},{x:.1,y:4}).length,0);
+ const p={walls:[],openings:[],elements:[]};a.setup(p);a.template('rect');a.templateTap({x:0,y:0});assert.equal(p.walls.length,0);a.templateTap({x:6,y:4});
+ assert.equal(p.walls.length,4);assert.equal(a.history(),1);assert.equal(a.enclosures(p.walls).length,1);
+ a.template('rect');a.templateTap({x:0,y:0});a.templateTap({x:6,y:4});assert.equal(p.walls.length,4);assert.equal(a.history(),1);
+});
+test('Encaje magnético: puntas, uniones en T, prolongación y traslación sin cambiar la longitud',()=>{
+ const a=api(),w=wall('a',0,2,3,2),z=wall('b',4,0,4,5),corner=wall('c',4,5,7,5);
+ a.setup({walls:[w,z,corner],openings:[],elements:[]},64);
+ const j=a.joinPoint({x:3.88,y:2.08},[w,z],w,.4,{x:0,y:2});near(j.x,4);near(j.y,2);
+ const end=a.joinPoint({x:4.15,y:4.87},[z,corner],null,.4);near(end.x,4);near(end.y,5);
+ const moved=a.joinTranslation({...w},.85,.04,[w,z,corner],.4);near(w.x2+moved.x,4);near(Math.hypot((w.x2+moved.x)-(w.x1+moved.x),(w.y2+moved.y)-(w.y1+moved.y)),3);
+ assert.equal(a.joinPoint({x:9,y:9},[w,z],null,.4),null);
+ a.smart(false);const free=a.magnet(w,2,3.98,2.1);near(free.x,3.98);near(free.y,2.1);
+ a.smart(true);const p={walls:[wall('a',0,2,3.8,2),z],openings:[],elements:[]};a.setup(p);a.select('wall','a');a.alignWallEnds();near(p.walls[0].x2,4);assert.equal(a.history(),1);
+});
+test('Sofá, sillón y silla giran en ambos sentidos, conservan dimensiones y encajan en la cara del muro',()=>{
+ const a=api(),w=wall('w',0,0,6,0),v=wall('v',6,0,6,5),p={walls:[w,v],openings:[],elements:[]};a.setup(p);
+ const sofa=a.newElement('sofa',{x:3,y:.62});p.elements.push(sofa);a.select('element',sofa.id);
+ a.rotateFurniture(-90);near(sofa.angle,270);a.rotateFurniture(90);near(sofa.angle,0);a.rotateFurniture(180);near(sofa.angle,180);a.rotateFurniture(180);near(sofa.angle,0);
+ const fit=a.furnitureFit(sofa,[w,v],[],.4);near(fit.x,3);near(fit.y,.51);near(fit.angle,0);
+ a.alignFurniture();near(sofa.y,.51);near(sofa.width,2.10);near(sofa.depth,.85);
+ assert.equal(a.furnitureFit({ ...sofa,y:.62},[w],[{wallId:'w',t:.5,width:.8}],.4),null);
+ assert.equal(a.furnitureFit({...sofa,x:5.7,y:.62},[w,v],[],.4),null);
+ const chair=a.newElement('chair',{x:5.6,y:2});const cf=a.furnitureFit(chair,[v],[],.4,true);near(cf.angle,90);near(cf.x,5.69);
+ const arm=a.newElement('armchair',{x:3,y:.65});assert.equal(arm.width,.9);assert.equal(a.elementCorners(arm).length,4);
+});
+test('Huecos sugeridos entre tramos o desde el fondo: sin duplicar ni inventar tipo, y sin solapar',()=>{
+ const a=api(),left=wall('left',0,0,2,0),right=wall('right',3.2,0,6,0),gap=a.gapAtPoint({x:2.6,y:.08},[left,right],.25);
+ near(gap.width,1.2);near(gap.x1,2);near(gap.x2,3.2);
+ assert.equal(a.gapAtPoint({x:2.6,y:.08},[left,right,wall('cover',2,0,3.2,0)],.25),null);
+ const w=wall('w',0,0,6,0),o={id:'door',type:'door',wallId:'w',width:.82,t:.42};
+ const proposed=a.suggestOpeningOnWall(gap,w,o,[]);near(proposed.width,1.2);near(proposed.t,2.6/6);assert.equal(proposed.type,'door');
+ const occupied={id:'existing',wallId:'w',width:1,t:2.6/6};
+ assert.equal(a.suggestOpeningOnWall(gap,w,o,[occupied]),null);
+ const close={...o,t:.175,width:1},block={id:'b',wallId:'w',t:.33,width:1};
+ const free=a.nearestOpeningT(close,w,[block],.4);near(free,(.33*6-1)/6);
+ assert.equal(a.nearestOpeningT({...o,width:7},w,[],1),null);
+});
+test('El filtro de piezas limita también el selector y excluye contornos diminutos',()=>{
+ const a=api(),w=wall('w',0,0,6,0),part=wall('t',0,1,6,1,'partition'),o={id:'o',type:'window',wallId:'w',t:.5,width:1},e=a.newElement('chair',{x:2,y:2});
+ a.setup({walls:[w,part],openings:[o],elements:[e]});
+ a.filter('openings');assert.deepEqual(Array.from(a.pieceOptions(),x=>x.value),['opening:o']);assert.equal(a.pickPiece({x:2,y:1},'openings'),null);
+ a.filter('objects');assert.deepEqual(Array.from(a.pieceOptions(),x=>x.value),['element:'+e.id]);
+ const microscopic=[wall('1',0,0,.05,0),wall('2',.05,0,.05,.05),wall('3',.05,.05,0,.05),wall('4',0,.05,0,0)];assert.equal(a.enclosures(microscopic).length,0);
+});

@@ -16,4 +16,6 @@ jobs:
       - run: node --check src/modules/measurements/parser.js
       - run: node --check app.js
       - run: node --check src/modules/plans/plan-editor.js
-      - run: node --test tests/measurement-parser.test.cjs
+      - run: node --check src/modules/plans/plan-creator.js
+      - run: node --test obra.test.cjs tests/*.test.cjs
+
