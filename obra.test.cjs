@@ -1,0 +1,87 @@
+// Ejecutar con node --test obra.test.cjs desde la raíz.
+const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
+const script=fs.readFileSync('app.js','utf8');
+function app(){
+ const nodes=new Map();
+ function element(id){
+  if(!nodes.has(id)) nodes.set(id,{
+   id,style:{},dataset:{},events:{},value:'',classList:{add(){},remove(){},toggle(){}},
+   addEventListener(type,listener){(this.events[type]??=[]).push(listener)},
+   querySelector:element,querySelectorAll:()=>[],closest(){return null},
+   setAttribute(){},removeAttribute(){},scrollIntoView(){},append(){},insertAdjacentHTML(){},
+  });
+  return nodes.get(id)
+ }
+ const document=element('document');
+ document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);
+ const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,
+  FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
+  localStorage:{getItem(){return null},setItem(){},removeItem(){}},alert:console.log,confirm:()=>true};
+ context.window.dispatchEvent=()=>{};context.window.scrollTo=()=>{};
+ vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
+ selectedProjectId=LOCAL;
+ globalThis.api={parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project};
+ globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
+ })();`),context);
+ return {...context.api,element,target:context.target}
+}
+const draft={name:'Tabique de bloques de hormigón',unit:'m²',length:11,width:3,quantity:1,doorCount:1,doorWidth:1,doorHeight:2,querySelectorAll:()=>[]};
+test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
+ const a=app(),m=a.readMeasurementDraft(draft);
+ assert.equal(m.result,31);assert.ok(m.valid);
+ assert.ok(!a.readMeasurementDraft({...draft,doorCount:20}).valid);
+ assert.ok(!a.readMeasurementDraft({...draft,doorHeight:0}).valid);
+ a.openSection('mediciones');const d=a.dataFor();a.saveMeasurementToProject(d,m);
+ assert.match(a.renderMeasurements(),/Tabique de bloques/);
+ a.openSection('materiales');const root=a.element('#mc');root.mc.load(m.id);
+ assert.match(a.element('#mcForm').innerHTML,/10568285" selected/);
+ const click=mc=>root.events.click[0]({target:{closest:()=>({dataset:{mc}})}});
+ root.isConnected=true;click('saveBudget');click('saveBudget');
+ assert.equal(d.materials[0].calculated,407);assert.equal(d.budget.length,3);
+ const total=d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0);
+ console.log('Materiales',d.materials.map(x=>[x.name,x.calculated,x.unitPrice]),total);
+ a.target('B');a.copyWork(d,'budget');a.copyWork(d,'budget');
+ assert.equal(a.dataFor('B').budget.length,3);assert.equal(a.dataFor('B').measurements.length,1);
+ a.saveMeasurementToProject(d,{...m,result:30});
+ assert.equal(d.materials[0].calculated,407);assert.ok(d.materials[0].stale);
+ assert.ok(!a.dataFor('B').materials[0].stale);
+});
+test('Las ocho familias calculan cantidades positivas',()=>{
+ const {materialsUI:c}=app();
+ for(const job of ['brick','block','drywall','tileWall','tileFloor','render','gypsum','concrete']){
+  const s={...c.initial(),area:33,job,height:2.5};
+  if(job==='block')c.setPiece(s,10568285);
+  const items=c.compute(s).items;
+  assert.ok(items.every(x=>Number.isFinite(x.calculated)&&x.calculated>0));
+  if(job==='block')assert.equal(items[0].calculated,434);
+ }
+ for(const [id,[price,url]] of Object.entries(c.checkedPrices)){
+  assert.ok(price>0&&url.endsWith(id+'.html'))
+ }
+});
+test('Mano de obra y presupuesto con recargo, descuento e IVA',()=>{
+ const a=app(),d=a.dataFor();
+ assert.equal(a.labourCategory('Tabique de bloques'),'bloque');
+ assert.equal(a.labourCategory('Tabique de pladur'),'pladur');
+ assert.match(a.renderLabourArea(),/Fontanería/);
+ d.budgetQuote={uplift:'10',discountRate:'5',vatRate:'21',style:'compact'};
+ d.budgetQuoteReady=true;
+ d.budget=[{type:'labor',name:'Interno',quantity:1,unitPrice:100},{name:'Trabajo',quantity:4,unitPrice:25}];
+ const html=a.renderBudget();
+ assert.match(html,/126,45/);assert.doesNotMatch(html,/Interno/);
+});
+test('Geometría de puertas y ventanas',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const o={id:1,t:.5,width:1,height:2,wallId:'w'};
+ const ctx={current:{openings:[o]}};
+ vm.runInNewContext(script.slice(script.indexOf('function fits('),script.indexOf('function selectElement')),ctx);
+ assert.ok(ctx.wallFits({id:'w'},4));assert.ok(!ctx.wallFits({id:'w'},.8));
+ assert.ok(!ctx.fits({...o,id:2,t:.6},4));assert.ok(ctx.fits({...o,id:2,t:.8},4))
+});
+test('Dictado con decimales y varias superficies',()=>{
+ const rows=app().parseBatch('Tabique de bloques 4,50 por 3,20 otra medición Suelo 3 por 2');
+ assert.equal(rows.length,2);
+ assert.ok(Math.abs(rows[0].result-14.4)<1e-8);
+ assert.equal(rows[1].result,6);assert.equal(rows[1].unit,'m²');
+});
