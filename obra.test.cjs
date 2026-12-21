@@ -19,9 +19,9 @@ function app(){
   localStorage:{getItem(){return null},setItem(){},removeItem(){}},alert:console.log,confirm:()=>true};
  context.window.dispatchEvent=()=>{};context.window.scrollTo=()=>{};
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project};
+ globalThis.api={supply,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target}
@@ -107,4 +107,48 @@ test('Plano importado · redimensionar sin girar y cota durante el arrastre',()=
  assert.equal(label(path,1),'0,50 m (-0,50 m)');
  assert.equal(resize(path,2,0),null);
  assert.equal(resize([path[0],path[0]],2,.01),null);
+});
+test('Control · los cobros no son gastos y las partidas internas no se facturan dos veces',()=>{
+ const a=app(),d=a.dataFor();
+ d.budgetQuote={number:'LQDD-2026-00009',vatRate:21,uplift:10,discountRate:5};
+ d.budget=[{type:'labor',quantity:1,unitPrice:900},{quantity:2,unitPrice:500}];
+ d.journal=[{kind:'Cobro',units:1,rate:300},{kind:'Jornada',name:'Ana',units:8,area:25,rate:18},{kind:'Materiales',units:1,rate:250},{kind:'Transporte',removed:true,units:1,rate:50}];
+ const result=a.costs(d);
+ assert.equal(result.spent,394);assert.equal(result.paid,300);assert.equal(result.margin,651);assert.equal(result.q.total,1264.45);
+ assert.match(a.renderControl(d),/Ana/);
+ assert.equal(a.nextQuoteNumber(2026),'LQDD-2026-00010');
+ d.approval={state:'Aceptado',version:a.stamp(d)};assert.equal(a.validStatus(d),'Aceptado');
+ d.budget[1].quantity=3;assert.equal(a.validStatus(d),'Borrador')
+});
+test('Compra · descontar existencias y redondear a bultos sin alterar el presupuesto',()=>{
+ const a=app(),d=a.dataFor(),x={name:'Bloque',materialUnit:'ud',unitPrice:.67,calculated:434};
+ const {key}=a.supply(x,d);d.inventory={[key]:{stock:40,pack:60}};
+ const y=a.supply(x,d);assert.equal(y.packages,7);assert.equal(y.calculated,420);assert.equal(x.calculated,434);
+ d.inventory[key].stock=500;assert.equal(a.supply(x,d).calculated,0)
+});
+test('Orden por voz · obra, bloque, puerta y mano de obra',()=>{
+ const a=app(),o=a.workOrder('En la obra de Huelin, añade un tabique de bloque de once metros de largo por tres de alto, descuenta una puerta de noventa por dos diez, calcula los materiales y añade la mano de obra a veinticinco euros el metro');
+ const p=a.parseMeasurementSpeech(o.measure);
+ assert.equal(o.site,'Huelin');assert.equal(o.rate,25);assert.equal(o.unclear,false);
+ assert.equal(o.holes.door.width,.9);assert.equal(o.holes.door.height,2.1);
+ assert.equal(p.length*p.width,33);
+ assert.equal(a.workOrder('dos ventanas de 1,20 por 1,10').holes.window.count,2)
+});
+test('Planos · unión de esquinas, separación de dos estancias y contornos abiertos',()=>{
+ const src=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const walls=[[0,0,6,0],[6,0,6,4],[6,4,0,4],[0,4,0,0]].map(([x1,y1,x2,y2],id)=>({x1,y1,x2,y2,id}));
+ const ctx={current:{walls},snapEnabled:true,scale:70};
+ vm.runInNewContext(src.slice(src.indexOf('function enclosures'),src.indexOf('function planRooms')),ctx);
+ assert.equal(ctx.enclosures(walls.slice(0,3)).length,0);
+ assert.equal(ctx.enclosures(walls)[0].area,24);
+ assert.equal(ctx.magnet(walls[0],2,5.97,.05).x,6);
+ walls.push({id:4,x1:3,y1:0,x2:3,y2:4});
+ const rooms=ctx.enclosures(walls);assert.equal(rooms.length,2);
+ for(const room of rooms){assert.equal(room.area,12);assert.equal(room.perimeter,14)}
+});
+test('Despiece · aprovechar franjas en un rectángulo y conservar piezas enteras',()=>{
+ const {layoutCuts}=app().materialsUI;
+ const r=layoutCuts(2.25,4,1,1);
+ assert.equal(r.grid,12);assert.equal(r.reused,9);
+ assert.equal(layoutCuts(2,4,1,1).reused,8);
 });
