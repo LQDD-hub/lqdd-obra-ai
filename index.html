@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/obra-192.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/launch-192.png">
-  <link rel="stylesheet" href="styles.css?v=149">
+  <link rel="stylesheet" href="styles.css?v=150">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
     <main class="main">
       <header class="topbar">
         <button class="menu-button" id="menuButton" aria-label="Abrir menú">☰</button>
-        <div class="breadcrumb">LQDD <span>/</span> <b id="crumb">Inicio</b></div>
+        <button type="button" class="small-button app-back-button no-print" id="appBackButton" aria-label="Volver a la sección anterior" hidden>← Atrás</button><div class="breadcrumb">LQDD <span>/</span> <b id="crumb">Inicio</b></div>
         <div class="top-actions"><button class="install-button" id="installButton" hidden>＋ Instalar app</button><div class="account-menu-wrap"><button class="avatar profile-avatar-button" id="profileTopButton" type="button" aria-label="Abrir menú de cuenta" aria-haspopup="true" aria-expanded="false" aria-controls="accountDropdown" data-profile-avatar><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-4 3.2-6 7.5-6 4.3 0 6.8 2 7.5 6"/></svg></button><div class="account-dropdown" id="accountDropdown" hidden><div class="account-dropdown-heading" id="accountDropdownHeading">Cuenta LQDD</div><button type="button" data-account-action="profile" hidden>Mi cuenta</button><button type="button" data-account-action="login">Iniciar sesión</button><button type="button" data-account-action="logout" hidden>Cerrar sesión</button></div></div></div>
       </header>
       <section class="content">
@@ -77,7 +77,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
   <script src="src/modules/measurements/parser.js?v=141"></script>
-  <script src="app.js?v=148"></script>
+  <script src="app.js?v=150"></script>
   <script src="src/modules/plans/plan-editor.js?v=141"></script>
   <script src="src/modules/plans/voice-drawing.js?v=1"></script>
   <script src="src/modules/plans/plan-creator.js?v=141"></script>

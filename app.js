@@ -252,7 +252,7 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
   known.add(key);d.measurements.push(m);imported.push(m);
  }
  if(!imported.length)return {ok:false,count:0,skipped:skipped.length,message:skipped.length?'Estos elementos del plano ya estaban en Mediciones. No se han vuelto a duplicar.':'No hay elementos con dimensiones válidas para importar.'};
- const saved=persistData();if(saved){activeWorkTab="mediciones";renderModule()}
+ const saved=persistData();if(saved){openSection('mediciones',selectedProjectId)}
  return {ok:saved,count:imported.length,skipped:skipped.length,message:saved?imported.length+' elemento(s) añadidos'+(skipped.length?' · '+skipped.length+' repetido(s) omitidos':'')+'.':'No se pudieron guardar las mediciones.'};
 };
 window.LQDDPlanCreatorProjectId=()=>selectedProjectId;
@@ -290,14 +290,8 @@ function reviewBatch(f,rows){
 }
 const LOCAL='local-borradores';
 const localWork={id:LOCAL,name:'Sin proyecto',location:'Solo en este dispositivo'};
-function openSection(tab,id=LOCAL){
- selectedProjectId=id;
- editingMeasurementId=viewingMeasurementId=laborDraft=labourEditingId=pendingPlanMeasurement=null;
- measurementReviewReady=false;
- const view=tab==='mano-obra'?'mano-obra':'obra';
- activeWorkTab=tab;
- showView(view,{tab});
- window.scrollTo(0,0);
+function openSection(tab,id=LOCAL,options={}){
+ return showView(tab==='mano-obra'?'mano-obra':'obra',{...options,tab,projectId:id});
 }
 function chooseProject(callback){
  const dialog=document.createElement('dialog');
@@ -368,7 +362,7 @@ function copyWork(source,kind,key){
  });
 }
 function contextBar(){
- return '<div class="work-context no-print"><label>Trabajar en<select id="workContext">'+[localWork,...projects].map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+(currentView==='mano-obra'||selectedProjectId!==LOCAL?'<button class="small-button" data-view="inicio">Inicio</button>':'')+'</div>';
+ return '<div class="work-context no-print"><label>Trabajar en<select id="workContext">'+[localWork,...projects].map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>' +'</div>';
 }
 workspace.addEventListener('change',e=>{
  if(e.target.id==='workContext')openSection(currentView==='mano-obra'?'mano-obra':activeWorkTab,e.target.value);
@@ -385,29 +379,101 @@ function showDashboard(){
   $('#savedProjects')?.removeAttribute('hidden');content.classList.remove('project-detail-mode');
 }
 function setHeader(view){
-  const item=MODULES[view]||MODULES.inicio;crumb.textContent=item[0];pageTitle.textContent=item[1];
+  const item=MODULES[view]||MODULES.inicio;crumb.textContent=view==='obra'&&activeWorkTab!=='resumen'?({control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Materiales',presupuestos:'Presupuestos',informes:'Informes'}[activeWorkTab]||item[0]):item[0];pageTitle.textContent=item[1];
   $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   sidebar.classList.remove('open');
 }
+// Una entrada de historial representa la sección, su obra y el detalle abierto.
+const WORK_TABS=new Set(['resumen','control','planos','mediciones','materiales','presupuestos','informes']);
+const routeScroll=new Map(),routeUI=new Map();
+let activeRoute=null;
+function routeFor(view,options={}){
+ const workTab=view==='obra'?(WORK_TABS.has(options.tab)?options.tab:'resumen'):view==='mano-obra'?'mano-obra':null;
+ const requested=options.projectId!==undefined?options.projectId:selectedProjectId;
+ const projectId=view==='inicio'||view==='proyectos'?null:projects.some(p=>p.id===requested)?requested:
+  (view==='mano-obra'||view==='obra'&&workTab!=='resumen')?LOCAL:projects[0]?.id||null;
+ return {lqddApp:true,routeVersion:2,view,workTab,projectId,
+  measurementId:view==='obra'&&workTab==='mediciones'&&options.measurementId?options.measurementId:null,
+  quoteOpen:view==='obra'&&workTab==='presupuestos'?(options.quoteOpen??!!projectData[projectId]?.budgetQuoteReady):false};
+}
+function sameRoute(a,b){
+ return !!a&&!!b&&['view','workTab','projectId','measurementId','quoteOpen'].every(k=>a[k]===b[k]);
+}
+function routeURL(r){
+ return location.pathname+location.search+'#lqdd-'+r.view+(r.view==='obra'&&r.workTab!=='resumen'?'-'+r.workTab:'');
+}
+function writeRoute(route,replace=false){
+ try{window.history[replace?'replaceState':'pushState'](route,'',routeURL(route))}catch{}
+}
+function updateRoute(patch){
+ if(!activeRoute)return;
+ activeRoute={...activeRoute,...patch};
+ writeRoute(activeRoute,true);
+}
+function captureRouteUI(prior){
+ if(!prior)return;
+ routeScroll.set(prior.key,window.scrollY||0);
+ if(!window.history)return;
+ const details=$$('details',workspace).map(el=>el.open);
+ const calculator=prior.workTab==='materiales'?$('#mc')?.mc?.snapshot?.():null;
+ routeUI.set(prior.key,{details,calculator,query:$('#projectSearch')?.value||'',pending:prior.workTab==='materiales'?pendingPlanMeasurement:null});
+ if(routeUI.size>100){const oldest=routeUI.keys().next().value;routeUI.delete(oldest);routeScroll.delete(oldest)}
+}
+function closeRouteDetail(options={}){
+ if(activeRoute?.nested&&activeRoute.depth>0){backToPrevious();return}
+ openSection(activeWorkTab,selectedProjectId,{...options,replace:true,force:true});
+}
+function backToPrevious(){
+ if(activeRoute?.depth>0&&window.history){window.history.back();return}
+ if(currentView==='obra'&&activeWorkTab!=='resumen'&&project()&&selectedProjectId!==LOCAL){openSection('resumen',selectedProjectId);return}
+ showView('inicio');
+}
 function showView(view,options={}){
-  if(!MODULES[view])return;
-  const previousView=currentView;
-  if(view==='obra'&&previousView!=='obra')activeWorkTab=options.tab||'resumen';
-  if((previousView==='obra'&&view!=='obra'&&activeWorkTab==='mediciones')||(previousView==='mediciones'&&view!=='mediciones')){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;}
-  if((previousView==='obra'&&view!=='obra'&&activeWorkTab==='materiales')||(previousView==='materiales'&&view!=='materiales'))advancedMaterialDraft=null;
-  if(previousView==='mano-obra'&&view!=='mano-obra'){laborDraft=null;labourEditingId=null;}
-  currentView=view;
-  if(['obra','mano-obra'].includes(view)){if(!project())selectedProjectId=projects[0]?.id||null;scopedProjectView=true;}else scopedProjectView=false;
-  if(!options.fromBack && view!==previousView){
-    try{history.pushState({lqddApp:true,view},'',location.pathname+location.search+'#lqdd-'+view)}catch{}
-  }
-  if(view==='inicio'){pendingPlanMeasurement=null;showDashboard();setHeader(view);renderProjects();return}
-  if(view==='proyectos'){dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderAllProjects();return}
+ if(!MODULES[view])return;
+ const target=routeFor(view,options),prior=activeRoute;
+ if(options.fromBack&&options.projectId&&options.projectId!==LOCAL&&!projects.some(p=>p.id===options.projectId)){
+  return showView('proyectos',{replace:true,force:true});
+ }
+ if(!options.fromBack&&sameRoute(prior,target)&&!options.force){sidebar.classList.remove('open');return;}
+ captureRouteUI(prior);
+ const nested=!!prior&&prior.view===target.view&&prior.workTab===target.workTab&&prior.projectId===target.projectId&&((!!target.measurementId&&!prior.measurementId)||(target.quoteOpen&&!prior.quoteOpen));
+ const route=options.fromBack?{...target,key:options.key||uid(),depth:options.depth||0,nested:!!options.nested}:
+  {...target,key:options.replace&&prior?prior.key:uid(),depth:options.replace?(prior?.depth||0):(prior?.depth??-1)+1,nested};
+ const savedUI=options.fromBack?routeUI.get(route.key):null;
+ const changedContext=!prior||prior.view!==view||prior.workTab!==target.workTab||prior.projectId!==target.projectId;
+ if(changedContext){
+  editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;
+  advancedMaterialDraft=null;laborDraft=null;labourEditingId=null;
+  if(!options.keepPending)pendingPlanMeasurement=savedUI?.pending||null;
+ }
+ currentView=view;activeWorkTab=target.workTab||'resumen';
+ // Mantén la última obra seleccionada en Inicio, pero conserva la obra exacta de cada ruta.
+ if(view!=='inicio'&&view!=='proyectos')selectedProjectId=target.projectId;
+ if(view==='obra'&&activeWorkTab==='mediciones'){
+  viewingMeasurementId=target.measurementId&&dataFor()?.measurements.some(m=>m.id===target.measurementId)?target.measurementId:null;
+  if(!viewingMeasurementId)route.measurementId=null;
+ }
+ if(view==='obra'&&activeWorkTab==='presupuestos'&&dataFor())dataFor().budgetQuoteReady=target.quoteOpen;
+ scopedProjectView=['obra','mano-obra'].includes(view);
+ activeRoute=route;
+ if(!options.fromBack)writeRoute(route,!!options.replace);
+ const back=$('#appBackButton');if(back)back.hidden=view==='inicio';
+ setHeader(view);
+ if(view==='inicio'){showDashboard();renderProjects()}
+ else{
   dashboardParts.forEach(el=>el.hidden=true);
   $('#savedProjects')?.setAttribute('hidden','');
-  workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);
-  renderModule();
-  window.scrollTo(0,0);
+  workspace.hidden=false;content.classList.add('project-detail-mode');
+  if(view==='proyectos')renderAllProjects();else renderModule();
+  if(savedUI){
+   if(savedUI.calculator)$('#mc')?.mc?.restore?.(savedUI.calculator);
+   const search=$('#projectSearch');if(search&&savedUI.query){search.value=savedUI.query;search.dispatchEvent(new Event('input',{bubbles:true}))}
+   $$('details',workspace).forEach((el,i)=>{if(savedUI.details[i]!==undefined)el.open=savedUI.details[i]});
+  }
+ }
+ const y=options.fromBack?(routeScroll.get(route.key)||0):0;
+ window.scrollTo(0,y);
+ if(options.fromBack&&typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{if(activeRoute===route)window.scrollTo(0,y)});
 }
 // Navegación delegada para botones principales y pestañas creadas dinámicamente.
 document.addEventListener('click',event=>{
@@ -423,27 +489,26 @@ document.addEventListener('click',event=>{
   const button=event.target.closest('[data-view]');
  if(!button)return;
  const view=button.dataset.view;
- if(view==='mano-obra'&&currentView==='inicio'){openSection(view);return}
+ if(view==='mano-obra'&&currentView==='inicio'){event.preventDefault();openSection(view);return}
  if(!MODULES[view])return;
  event.preventDefault();
  try{showView(view)}catch(error){console.error('LQDD navigation error:',error);workspace.hidden=false;workspace.innerHTML='<section class="module-panel"><h3>No se pudo abrir este apartado</h3><p>Vuelve a intentarlo. Si continúa, recarga la aplicación.</p></section>'}
 });
 
 function keepAppHistory(){
- try{history.replaceState({lqddApp:true,view:'inicio'},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
+ try{window.history.scrollRestoration='manual'}catch{}
+ activeRoute={...routeFor('inicio'),key:uid(),depth:0};
+ writeRoute(activeRoute,true);
 }
 keepAppHistory();
 window.addEventListener('popstate',event=>{
  sidebar.classList.remove('open');
- const previousView=event.state?.view;
- const target=event.state?.lqddApp&&MODULES[previousView]?previousView:'inicio';
- if(target==='obra'&&event.state?.workTab){currentView='obra';activeWorkTab=event.state.workTab;scopedProjectView=true;workspace.hidden=false;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');content.classList.add('project-detail-mode');setHeader('obra');renderModule();window.scrollTo(0,0);return}
- showView(target,{fromBack:true});
- // Mantiene una entrada raíz dentro de la app: el botón Atrás no debe cerrar la PWA.
- if(target==='inicio'){
-  try{history.pushState({lqddApp:true,view:'inicio'},'',location.pathname+location.search+'#lqdd-inicio')}catch{}
- }
+ const state=event.state;
+ if(state?.lqddApp&&state.routeVersion===2&&MODULES[state.view]){
+  showView(state.view,{fromBack:true,tab:state.workTab,projectId:state.projectId,measurementId:state.measurementId,quoteOpen:state.quoteOpen,key:state.key,depth:state.depth,nested:state.nested});
+ }else showView('inicio',{fromBack:true,key:uid(),depth:0});
 });
+$('#appBackButton')?.addEventListener('click',backToPrevious);
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && sidebar.classList.contains('open')){
     sidebar.classList.remove('open');
@@ -465,7 +530,7 @@ projectForm?.addEventListener('submit',event=>{
   event.preventDefault();const name=$('#projectName').value.trim(),location=$('#projectLocation').value.trim();
   if(!name){alert('Escribe el nombre del proyecto.');return}
   const p=createProject(name,location);if(!p)return;
-  projectForm.reset();dialog.close();activeWorkTab='resumen';showView('obra');
+  projectForm.reset();dialog.close();openSection('resumen',p.id);
 });
 function renderProjects(){
   $('#projectCount').textContent=projects.length;
@@ -499,7 +564,7 @@ function renderProjects(){
     const date=document.createElement('small');date.textContent='Creado: '+new Date(p.createdAt||Date.now()).toLocaleDateString('es-ES');
     const copy=document.createElement('div');copy.className='project-card-copy';copy.append(title,loc,date);
     const icon=document.createElement('span');icon.className='project-card-icon';icon.textContent='▦';
-    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>{selectedProjectId=p.id;activeWorkTab='resumen';showView('obra')});
+    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>openSection('resumen',p.id));
     card.append(icon,copy,open);grid.append(card);
   });
   section.append(grid);
@@ -508,10 +573,17 @@ function renderAllProjects(){
  const cards=projects.map(p=>{
   const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
   const budgetLines=(d.budget||[]).filter(b=>b.type!=='labor');const total=budgetLines.reduce((sum,b)=>sum+num(b.quantity)*num(b.unitPrice),0);
-  return '<article class="project-overview-card"><div class="project-overview-head"><div><small>PROYECTO</small><h3>'+esc(p.name)+'</h3><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="primary-button" data-action="open-project" data-project-id="'+esc(p.id)+'">Abrir proyecto</button></div><div class="project-overview-stats"><span><b>'+(d.measurements||[]).length+'</b> mediciones</span><span><b>'+(d.materials||[]).length+'</b> materiales</span><span><b>' +budgetLines.length+'</b> partidas</span><span><b>'+fmt(total)+' €</b> presupuesto</span></div></article>';
+  return '<article class="project-overview-card" data-project-search="'+esc(p.name+' '+(p.location||''))+'"><div class="project-overview-head"><div><small>PROYECTO</small><h3>'+esc(p.name)+'</h3><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="primary-button" data-action="open-project" data-project-id="'+esc(p.id)+'">Abrir proyecto</button></div><div class="project-overview-stats"><span><b>'+(d.measurements||[]).length+'</b> mediciones</span><span><b>'+(d.materials||[]).length+'</b> materiales</span><span><b>' +budgetLines.length+'</b> partidas</span><span><b>'+fmt(total)+' €</b> presupuesto</span></div></article>';
  }).join('');
- workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">CARTERA DE OBRAS</p><h2>Todos tus proyectos</h2></div><button class="primary-button" data-action="new-project">＋ Nuevo proyecto</button></div>'+(cards?'<div class="all-projects-list">'+cards+'</div>':'<div class="no-project"><h3>Aún no tienes proyectos</h3><p>Crea tu primera obra para empezar a guardar planos, mediciones, materiales y presupuestos.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>');
+ workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">CARTERA DE OBRAS</p><h2>Todos tus proyectos</h2></div><button class="primary-button" data-action="new-project">＋ Nuevo proyecto</button></div>'+(cards?'<label class="project-search no-print">Buscar obra<input type="search" id="projectSearch" placeholder="Nombre o ubicación" autocomplete="off"></label><p class="empty-projects" id="projectSearchEmpty" hidden>No hay obras que coincidan.</p><div class="all-projects-list">'+cards+'</div>':'<div class="no-project"><h3>Aún no tienes proyectos</h3><p>Crea tu primera obra para empezar a guardar planos, mediciones, materiales y presupuestos.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>');
 }
+workspace.addEventListener('input',event=>{
+ if(event.target.id!=='projectSearch')return;
+ const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const query=normalize(event.target.value);let matches=0;
+ for(const card of $$('.project-overview-card',workspace)){card.hidden=!normalize(card.dataset.projectSearch).includes(query);if(!card.hidden)matches++}
+ const empty=$('#projectSearchEmpty');if(empty)empty.hidden=matches!==0;
+});
 function allProjectRows(type){
  const rows=[];
  projects.forEach(p=>{
@@ -546,11 +618,11 @@ function projectSelect(){
 function moduleTabs(){
  return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuesto']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
 }
-function showProjectSection(view,id){if(!MODULES[view])return;if(currentView==='materiales'&&view!=='materiales')advancedMaterialDraft=null;try{history.pushState({lqddApp:true,view},'',location.pathname+location.search+'#lqdd-'+view)}catch{}selectedProjectId=id;currentView=view;scopedProjectView=true;dashboardParts.forEach(el=>el.hidden=true);$('#savedProjects')?.setAttribute('hidden','');workspace.hidden=false;content.classList.add('project-detail-mode');setHeader(view);renderModule();window.scrollTo(0,0);}
+function showProjectSection(view,id){return WORK_TABS.has(view)?openSection(view,id):showView(view,{projectId:id})}
 function renderModule(){
   if(!scopedProjectView&&['mediciones','materiales','presupuestos'].includes(currentView)){
    workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">VISTA GENERAL · TODAS LAS OBRAS</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+globalModule(currentView);
-   updateAdvancedSystemFields();$('#globalProjectSelect',workspace)?.addEventListener('change',e=>{selectedProjectId=e.target.value;renderModule()});
+   updateAdvancedSystemFields();$('#globalProjectSelect',workspace)?.addEventListener('change',e=>showView(currentView,{tab:activeWorkTab,projectId:e.target.value}));
    return;
   }
   const focusedWorkSection=currentView==='obra'&&activeWorkTab!=='resumen';
@@ -575,7 +647,7 @@ function renderModule(){
   }
   workspace.innerHTML=html;updateAdvancedSystemFields();
   if(projects.length){
-    $('#activeProject',workspace)?.addEventListener('change',e=>{selectedProjectId=e.target.value;renderModule()});
+    $('#activeProject',workspace)?.addEventListener('change',e=>showView(currentView,{tab:activeWorkTab,projectId:e.target.value}));
     if(currentView==='obra'&&activeWorkTab==='planos')renderFiles();
   }
 }
@@ -585,7 +657,7 @@ function renderWorkArea(){
  if(activeWorkTab==='resumen')return '<section class="work-home"><div class="work-home-heading"><p class="eyebrow">TU OBRA · ÁREA DE TRABAJO</p><h2>¿Qué necesitas hacer?</h2><p class="field-help">Elige una sección. Todo queda organizado dentro de esta obra.</p></div><div class="work-shortcut-grid">'+cards.map(([id,icon,label,desc])=>'<button type="button" class="work-shortcut" data-action="workspace-tab" data-tab="'+id+'"><span class="work-shortcut-icon">'+icon+'</span><strong>'+label+'</strong><small>'+desc+'</small><b>Abrir →</b></button>').join('')+'</div><section class="work-overview"><h3>Resumen de esta obra</h3><div class="work-overview-stats"><div><strong>'+d.measurements.length+'</strong><span>Mediciones</span></div><div><strong>'+d.materials.length+'</strong><span>Cálculos de materiales</span></div><div><strong>'+budget.length+'</strong><span>Partidas de presupuesto</span></div><div><strong>'+fmt(total)+' €</strong><span>Total de presupuesto</span></div></div></section></section>';
  const labels={control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Calculadora de materiales',presupuestos:'Presupuestos',informes:'Informes'};
  const body=activeWorkTab==='control'?renderControl(d):activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():activeWorkTab==='presupuestos'?renderBudget():renderReports();
- return '<div class="work-section-heading"><button type="button" class="small-button" data-action="workspace-home">'+(selectedProjectId===LOCAL?'← Inicio':'← Volver a secciones')+'</button><div><p class="eyebrow">TU OBRA · '+labels[activeWorkTab].toUpperCase()+'</p><h2>'+labels[activeWorkTab]+'</h2></div></div>'+body;
+ return '<div class="work-section-heading"><button type="button" class="small-button" data-action="workspace-home">← Atrás</button><div><p class="eyebrow">TU OBRA · '+labels[activeWorkTab].toUpperCase()+'</p><h2>'+labels[activeWorkTab]+'</h2></div></div>'+body;
 }
 const LABOUR_CATEGORIES=[
  ['alicatado','Colocación de azulejo / alicatado','m²'],
@@ -798,7 +870,10 @@ function saveMeasurementToProject(d,m,clear=true){
   d.budgetQuoteReady=false;
  }else d.measurements.push(m);
  if(!persistData()){Object.assign(d,before);return false}
- if(clear&&!editingMeasurementId)saveDraft(draftKey('measurement'),null);editingMeasurementId=null;viewingMeasurementId=m.id;measurementReviewReady=false;
+ if(!clear)return true;
+ if(!editingMeasurementId)saveDraft(draftKey('measurement'),null);
+ editingMeasurementId=null;viewingMeasurementId=m.id;measurementReviewReady=false;
+ if(currentView==='obra'&&activeWorkTab==='mediciones'&&activeRoute?.projectId===selectedProjectId)updateRoute({measurementId:m.id});
  renderModule();return true;
 }
 function createMaterialCalculator(pending){
@@ -1788,7 +1863,7 @@ function mount(){
     if(link&&!d.measurements.some(x=>x.id===link.id))d.measurements.push(structuredClone(link));
     save();
     if(!submitted){d=old;selectedProjectId=previous;editing=edit;return false}
-    renderModule();$('#mc [data-key="saved"]').click();renderProjects();
+    openSection('materiales',p.id);$('#mc [data-key="saved"]').click();renderProjects();
    });return
   }
   if(a==='save'){save();return}
@@ -1854,7 +1929,11 @@ function mount(){
   }else return;
   edited();refresh();
  });
- root.mc={load:id=>{
+ root.mc={snapshot:()=>{remember();return {s:structuredClone(s),tab,editing,submitted,compare,undo}},restore:value=>{
+  s={...initial(),...value.s};editing=value.editing||'';submitted=value.submitted||'';compare=value.compare||null;undo=value.undo||null;
+  if(editing&&!groups(d).has(editing)){editing=submitted=''}
+  form.innerHTML='';switchTab(value.tab==='saved'||value.tab==='shop'?value.tab:'calc');
+ },load:id=>{
   if(!editing)s=initial();
   const m=measure(id);
   if(m){
@@ -1869,7 +1948,7 @@ function mount(){
     }else if(isMason(s))setPiece(s,job==='block'?10568285:10455564);
    }else msg('Revisa el tipo de trabajo antes de guardar.');
   }
-  fromMeasurement(id);refresh();goto(bill?q('#mcPreview'):root)
+  fromMeasurement(id);refresh();saveDraft(storageKey,s);goto(bill?q('#mcPreview'):root)
  }};
  refresh();
 }
@@ -2164,18 +2243,20 @@ function renderProfessionalBudgetQuote(d,entries){
  const cash=cents;
  const field=(key,label,type='text',placeholder='')=>'<label class="quote-field"><span>'+label+'</span><input type="'+type+'" data-quote-field="'+key+'" value="'+esc(q[key]||'')+'" placeholder="'+esc(placeholder)+'"></label>';
  const price=(v,digits=2)=>num(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:digits});
- const quoteGroups=new Map();
- entries.forEach(b=>{
-  const key=b.calculationGroupId||b.sourceId||b.id;
-  const segments=String(b.name||'Partida').split(' · ');
-  const title=segments.shift();
-  if(!quoteGroups.has(key))quoteGroups.set(key,{name:title,unit:'partida',quantity:1,unitPrice:0,materials:[]});
-  const group=quoteGroups.get(key);
-  const description=segments.filter(x=>x!==title).join(' · ');
+ const quoteGroups=new Map(),lines=[];
+ entries.forEach((b,index)=>{
+  if(!b.calculationGroupId&&b.source!=='materials-calculation'){lines.push(b);return}
+  const key=b.calculationGroupId||b.sourceId||b.id||'material-'+index;
+  const segments=String(b.name||'Partida').split(' · '),title=segments.shift();
+  if(!quoteGroups.has(key)){
+   const group={name:title,unit:'partida',quantity:1,unitPrice:0,materials:[]};
+   quoteGroups.set(key,group);lines.push(group);
+  }
+  const group=quoteGroups.get(key),description=segments.filter(x=>x!==title).join(' · ');
   if(description&&!group.materials.includes(description))group.materials.push(description);
   group.unitPrice=cents(group.unitPrice+cents(num(b.quantity)*num(b.unitPrice)));
  });
- const lines=Array.from(quoteGroups.values()).map(g=>({...g,name:g.name+(g.materials.length?' — Suministro de materiales: '+g.materials.join('; ')+'.':'')}));
+ for(const group of quoteGroups.values())if(group.materials.length)group.name+=' — Suministro de materiales: '+group.materials.join('; ')+'.';
  const parts=lines.map((b,i)=>({
   no:i+1,name:esc(String(b.name||'Partida').replace(/^([^·]+) · \1(?: · | - )/i,'$1 · ')),unit:esc(b.unit||'ud'),quantity:fmt(b.quantity,6),
   rate:price(b.unitPrice,6)+' €',amount:price(cash(num(b.quantity)*num(b.unitPrice)))+' €'
@@ -2189,8 +2270,8 @@ function renderProfessionalBudgetQuote(d,entries){
 function renderBudget(){
  const d=dataFor(),entries=(d.budget||[]).filter(b=>b.type!=='labor');
  const groups=new Map();
- entries.forEach(b=>{
-  const key=b.calculationGroupId||b.sourceId||b.id;
+ entries.forEach((b,index)=>{
+  const key=b.calculationGroupId||b.sourceId||b.id||'line-'+index;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(b);
  });
@@ -2612,7 +2693,6 @@ workspace.addEventListener('click',async event=>{
  if(state.pdf)await renderPlanViewerPage();
  else{const image=$('.plan-viewer-image');if(image){const current=Number(image.dataset.zoom||1),next=action==='zoom-in'?Math.min(5,current+.25):action==='zoom-out'?Math.max(.5,current-.25):1;image.dataset.zoom=String(next);image.style.width=(next*100)+'%';image.style.maxWidth='none'}}
 });
-workspace.addEventListener('click',event=>{const nav=event.target.closest('[data-view]');if(nav){showView(nav.dataset.view)}});
 document.addEventListener('fullscreenchange',()=>{const button=$('[data-viewer="fullscreen"]');if(button)button.textContent=document.fullscreenElement?'Salir':'Pantalla completa';if(activePlanViewer?.pdf&&activePlanViewer.scale===1)requestAnimationFrame(renderPlanViewerPage)});
 workspace.addEventListener('input',event=>{const pf=event.target.closest('#planReviewForm');if(pf&&['length','width','height','quantity','unit'].includes(event.target.name)){const unit=pf.elements.namedItem('unit').value,l=num(pf.elements.namedItem('length').value),w=num(pf.elements.namedItem('width').value),h=num(pf.elements.namedItem('height').value),q=num(pf.elements.namedItem('quantity').value)||1,valid=l>0&&((unit==='ml'||unit==='ud')||(unit==='m²'&&w>0)||(unit==='m³'&&w>0&&h>0));const out=$('#planReviewTotal');if(out)out.textContent=valid?'Resultado revisado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Completa las dimensiones necesarias.'}const mf=event.target.closest('#measurementForm');if(mf)storeMeasurement(mf);if(mf&&event.target.name!=='voiceText'){updateMeasurementTotal();if(measurementReviewReady)renderMeasurementReview();}const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id);const lf=event.target.closest('#labourForm');if(lf&&['quantity','unitPrice'].includes(event.target.name))updateLabourTotal()});
 workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';event.target.form.elements.namedItem('unit').value=unit;updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m){event.target.form.elements.namedItem('quantity').value=m.result;event.target.form.elements.namedItem('unit').value=m.unit;updateLabourTotal()}}
@@ -2633,7 +2713,7 @@ workspace.addEventListener('submit',event=>{
   for(const checkbox of selectedRooms){const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=area>0?area:(length>0&&width>0?length*width:0);if(finalArea<=0){alert('Completa la superficie de '+checkbox.closest('.plan-review-row').querySelector('strong').textContent+'.');return}const roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;pending.push({id:uid(),name:roomName,unit:'m²',length:length>0?length:finalArea,width:width>0?width:1,height:0,quantity:1,result:finalArea,sourcePlan,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:new Date().toISOString()})}
   for(const checkbox of selectedOpenings){const i=checkbox.value,row=checkbox.closest('.plan-review-row'),label=row.querySelector('strong').textContent,qty=num(fd.get('openingQty_'+i));if(qty<=0){alert('Revisa la cantidad de '+label+'.');return}const kind=/ventana/i.test(label)?'Ventanas':'Puertas';pending.push({id:uid(),name:kind+' · Recuento revisado',unit:'ud',length:1,width:1,height:0,quantity:qty,result:qty,sourcePlan,verifiedDimension:'Cantidad revisada en el plano',reviewed:true,updatedAt:new Date().toISOString()})}
   if(!pending.length){alert('Marca al menos una estancia o un hueco para guardar.');return}
-  const pendingOpenings=pending.filter(x=>x.unit==='ud'&&/puertas|ventanas/i.test(x.name));const pendingMeasurements=pending.filter(x=>!pendingOpenings.includes(x));const keyOf=m=>m.elementId||[String(m.sourcePlan||'').trim().toLowerCase(),String(m.name||'').trim().toLowerCase(),String(m.unit||''),Number(m.length||0).toFixed(3),Number(m.width||0).toFixed(3),Number(m.height||0).toFixed(3),Number(m.result||0).toFixed(3)].join('|');const known=new Set(d.measurements.filter(m=>m.sourcePlan).map(keyOf));const uniqueMeasurements=pendingMeasurements.filter(m=>{const key=keyOf(m);if(known.has(key))return false;known.add(key);return true});d.measurements.push(...uniqueMeasurements);d.openings ||= [];const knownOpenings=new Set(d.openings.filter(o=>o.sourcePlan).map(o=>[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|')));const uniqueOpenings=pendingOpenings.filter(o=>{const key=[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|');if(knownOpenings.has(key))return false;knownOpenings.add(key);return true});d.openings.push(...uniqueOpenings.map(x=>({id:x.id,name:x.name,kind:/ventanas/i.test(x.name)?'Ventana':'Puerta',quantity:x.quantity,sourcePlan:x.sourcePlan,reviewed:true,createdAt:x.updatedAt})));if(persistData()){currentView='obra';activeWorkTab='mediciones';scopedProjectView=true;renderModule();alert(uniqueMeasurements.length+' mediciones nuevas y '+uniqueOpenings.length+' huecos nuevos guardados. '+(pendingMeasurements.length-uniqueMeasurements.length+pendingOpenings.length-uniqueOpenings.length)+' elementos repetidos omitidos.')}
+  const pendingOpenings=pending.filter(x=>x.unit==='ud'&&/puertas|ventanas/i.test(x.name));const pendingMeasurements=pending.filter(x=>!pendingOpenings.includes(x));const keyOf=m=>m.elementId||[String(m.sourcePlan||'').trim().toLowerCase(),String(m.name||'').trim().toLowerCase(),String(m.unit||''),Number(m.length||0).toFixed(3),Number(m.width||0).toFixed(3),Number(m.height||0).toFixed(3),Number(m.result||0).toFixed(3)].join('|');const known=new Set(d.measurements.filter(m=>m.sourcePlan).map(keyOf));const uniqueMeasurements=pendingMeasurements.filter(m=>{const key=keyOf(m);if(known.has(key))return false;known.add(key);return true});d.measurements.push(...uniqueMeasurements);d.openings ||= [];const knownOpenings=new Set(d.openings.filter(o=>o.sourcePlan).map(o=>[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|')));const uniqueOpenings=pendingOpenings.filter(o=>{const key=[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|');if(knownOpenings.has(key))return false;knownOpenings.add(key);return true});d.openings.push(...uniqueOpenings.map(x=>({id:x.id,name:x.name,kind:/ventanas/i.test(x.name)?'Ventana':'Puerta',quantity:x.quantity,sourcePlan:x.sourcePlan,reviewed:true,createdAt:x.updatedAt})));if(persistData()){openSection('mediciones',selectedProjectId);alert(uniqueMeasurements.length+' mediciones nuevas y '+uniqueOpenings.length+' huecos nuevos guardados. '+(pendingMeasurements.length-uniqueMeasurements.length+pendingOpenings.length-uniqueOpenings.length)+' elementos repetidos omitidos.')}
   return;
  }
  if(form.id==='measurementForm'){
@@ -2651,13 +2731,13 @@ function exportCsv(filename,rows){
  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 workspace.addEventListener('click',async event=>{
- const button=event.target.closest('[data-action]');if(!button)return;if(button.dataset.projectId)selectedProjectId=button.dataset.projectId;const action=button.dataset.action,d=dataFor();
+ const button=event.target.closest('[data-action]');if(!button)return;const action=button.dataset.action,d=dataFor();
  if(action.startsWith('copy-')){copyWork(d,action.slice(5),button.dataset.id);return}
- if(action==='open-project'){activeWorkTab='resumen';editingMeasurementId=null;viewingMeasurementId=null;advancedMaterialDraft=null;laborDraft=null;scopedProjectView=true;showView('obra');window.scrollTo(0,0);return}
+ if(action==='open-project'){openSection('resumen',button.dataset.projectId);return}
  if(action==='new-project'){dialog.showModal();return}
- if(action==='project-home'){activeWorkTab='resumen';showView('obra');return}
- if(action==='workspace-home'){if(selectedProjectId===LOCAL){showView('inicio');return}if(activeWorkTab==='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales')advancedMaterialDraft=null;activeWorkTab='resumen';try{history.replaceState({lqddApp:true,view:'obra',workTab:'resumen'},'',location.pathname+location.search+'#lqdd-obra')}catch{}renderModule();window.scrollTo(0,0);return}
- if(action==='workspace-tab'){const next=button.dataset.tab||'resumen';if(next==='mano-obra'){openSection(next,selectedProjectId);return}if(activeWorkTab==='mediciones'&&next!=='mediciones'){editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false}if(activeWorkTab==='materiales'&&next!=='materiales')advancedMaterialDraft=null;activeWorkTab=next;try{history.replaceState({lqddApp:true,view:'obra',workTab:next},'',location.pathname+location.search+'#lqdd-obra-'+next)}catch{}renderModule();if(next==='planos')renderFiles();window.scrollTo(0,0);return}
+ if(action==='project-home'){openSection('resumen',selectedProjectId);return}
+ if(action==='workspace-home'){backToPrevious();return}
+ if(action==='workspace-tab'){openSection(button.dataset.tab||'resumen',selectedProjectId);return}
  if(action==='voice-labour'){startVoiceEntry('labourForm');return}
  if(action==='parse-labour'){applyLabourSpeech();laborDraft=null;return}
  if(action==='apply-yield'){
@@ -2677,9 +2757,9 @@ workspace.addEventListener('click',async event=>{
   if(action==='save-labour-budget'&&!job.sentToBudget){
    job.sentToBudget=true;
    d.budget.push({id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice});
-   activeWorkTab='presupuestos';currentView='obra';
+   
   }
-  if(persistData()){laborDraft=null;labourEditingId=null;renderModule()}return;
+  if(persistData()){laborDraft=null;labourEditingId=null;if(action==='save-labour-budget')openSection('presupuestos',selectedProjectId);else renderModule()}return;
  }
  if(action==='clear-labour-draft'){laborDraft=null;labourEditingId=null;renderModule();return}
  if(action==='edit-labour'){const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;labourEditingId=item.id;laborDraft=null;renderModule();return}
@@ -2701,7 +2781,7 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='calculate-plan-room'){
-  const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';if(!(area>0)){alert('Esta estancia no tiene una superficie válida. Revisa el plano y confirma sus medidas primero.');return}const id='plan-'+uid();pendingPlanMeasurement={id,name,unit:'m²',length:length||0,width:width||0,height:0,quantity:1,result:area,sourcePlan:'Plano analizado',verifiedDimension:'Superficie detectada en plano; revisar sobre el dibujo antes de ejecutar',reviewed:false,updatedAt:new Date().toISOString()};advancedMaterialDraft=null;activeWorkTab='materiales';currentView='obra';scopedProjectView=true;renderModule();openMaterialMeasurement(id);return;
+  const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';if(!(area>0)){alert('Esta estancia no tiene una superficie válida. Revisa el plano y confirma sus medidas primero.');return}const id='plan-'+uid();pendingPlanMeasurement={id,name,unit:'m²',length:length||0,width:width||0,height:0,quantity:1,result:area,sourcePlan:'Plano analizado',verifiedDimension:'Superficie detectada en plano; revisar sobre el dibujo antes de ejecutar',reviewed:false,updatedAt:new Date().toISOString()};openSection('materiales',selectedProjectId,{keepPending:true});openMaterialMeasurement(id);return;
  }
  if(action==='use-plan-room'){
   const form=$('#planReviewForm');if(!form)return;const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';
@@ -2763,13 +2843,13 @@ workspace.addEventListener('click',async event=>{
   if(action==='save-measurement'){
    chooseProject(p=>{
     const prior=selectedProjectId,key=draftKey('measurement');selectedProjectId=p.id;
-    if(!saveMeasurementToProject(dataFor(),m,false)){selectedProjectId=prior;return false}saveDraft(key,null);renderModule();
+    if(!saveMeasurementToProject(dataFor(),m,false)){selectedProjectId=prior;return false}saveDraft(key,null);openSection('mediciones',p.id,{measurementId:m.id,force:true});
     renderProjects();
    });return
   }
   if(!saveMeasurementToProject(d,m))return;
   if(send){
-   scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();
+   openSection('materiales',selectedProjectId);
    openMaterialMeasurement(m.id);
   }else alert('Guardado en '+project().name);
   return;
@@ -2786,14 +2866,14 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
- if(action==='send-saved-measurement-materials'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;scopedProjectView=true;currentView='obra';activeWorkTab='materiales';renderModule();openMaterialMeasurement(m.id);return;}
- if(action==='view-measurement'){viewingMeasurementId=button.dataset.id;renderModule();return}
- if(action==='close-measurement-detail'){viewingMeasurementId=null;renderModule();return}
- if(action==='edit-measurement'){event.preventDefault();event.stopPropagation();editingMeasurementId=button.dataset.id;viewingMeasurementId=null;renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
+ if(action==='send-saved-measurement-materials'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;openSection('materiales',selectedProjectId);openMaterialMeasurement(m.id);return;}
+ if(action==='view-measurement'){openSection('mediciones',selectedProjectId,{measurementId:button.dataset.id});return}
+ if(action==='close-measurement-detail'){closeRouteDetail({measurementId:null});return}
+ if(action==='edit-measurement'){event.preventDefault();event.stopPropagation();editingMeasurementId=button.dataset.id;viewingMeasurementId=null;updateRoute({measurementId:null});renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
  if(action==='delete-measurement'){
   event.preventDefault();event.stopPropagation();
   if(!confirm('¿Eliminar definitivamente esta medición? Los materiales vinculados conservarán sus datos, pero dejarán de estar asociados a ella.'))return;
-  d.measurements=d.measurements.filter(x=>x.id!==button.dataset.id);if(editingMeasurementId===button.dataset.id)editingMeasurementId=null;if(viewingMeasurementId===button.dataset.id)viewingMeasurementId=null;measurementReviewReady=false;if(persistData())renderModule();return;
+  const before=structuredClone(d),id=button.dataset.id;d.measurements=d.measurements.filter(x=>x.id!==id);for(const x of [...d.materials,...d.budget])if(x.measurementId===id){x.measurementId=null;if(x.mcConfig?.measurement===id)x.mcConfig={...x.mcConfig,measurement:'',mode:'direct',area:x.workArea};}if(!persistData()){Object.assign(d,before);return}if(editingMeasurementId===id)editingMeasurementId=null;if(viewingMeasurementId===id){viewingMeasurementId=null;updateRoute({measurementId:null})}measurementReviewReady=false;renderModule();return;
  }
  if(action==='edit-material'){
   const item=d.materials.find(x=>x.id===button.dataset.id);if(!item)return;
@@ -2828,7 +2908,7 @@ workspace.addEventListener('click',async event=>{
   if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){alert('Este cálculo ya está incorporado al presupuesto de esta obra.');return}
   const groupName=items[0].calculationName||'Cálculo de materiales';
   items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,name:groupName+' · '+m.name,unit:m.materialUnit||'ud',quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
-  if(persistData()){alert('Cálculo añadido al presupuesto de «'+(project()?.name||'esta obra')+'». Ya puedes abrirlo en Presupuestos.');activeWorkTab='presupuestos';renderModule()}
+  if(persistData()){alert('Cálculo añadido al presupuesto de «'+(project()?.name||'esta obra')+'». Ya puedes abrirlo en Presupuestos.');openSection('presupuestos',selectedProjectId)}
   return;
  }
  if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(d.budget.some(x=>x.materialId===m.id)){alert('Este material ya está incorporado al presupuesto.');return}d.budget.push({id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice});persistData();renderModule();return}
@@ -2839,8 +2919,8 @@ workspace.addEventListener('click',async event=>{
   if(!/^\d+([.,]\d{1,2})?$/.test(price))return alert('Importe incorrecto');
   d.budget.push({id:uid(),name,unit:'ud',quantity:1,unitPrice:num(price)});if(persistData())renderModule();return;
  }
- if(action==='sum-budget-total'){d.budgetQuoteReady=true;issueQuote(d);if(!persistData())return;renderModule();$('#budgetQuoteSheet')?.scrollIntoView({behavior:'smooth',block:'start'});return}
- if(action==='close-budget-quote'){d.budgetQuoteReady=false;persistData();renderModule();return}
+ if(action==='sum-budget-total'){d.budgetQuoteReady=true;issueQuote(d);if(!persistData())return;openSection('presupuestos',selectedProjectId,{quoteOpen:true});$('#budgetQuoteSheet')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if(action==='close-budget-quote'){d.budgetQuoteReady=false;persistData();closeRouteDetail({quoteOpen:false});return}
  if(action==='print-budget-quote'){
   if(!d.budget.some(x=>x.type!=='labor'))return alert('Añade partidas antes de imprimir.');
   if(d.budget.some(x=>x.type!=='labor'&&!num(x.unitPrice))&&!confirm('Hay partidas a 0 €. ¿Imprimir igualmente?'))return;
@@ -2868,17 +2948,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="plan-creator.js?v=141"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=150"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v141')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v150')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v141');
+   sessionStorage.setItem('lqdd-sw-reloaded','v150');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=141',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=150',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=141'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=150'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

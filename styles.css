@@ -974,3 +974,10 @@ dialog.ops{margin:auto}
  #budgetQuoteSheet .quote-signatures>div{min-height:36px;padding-top:5px}
  #budgetQuoteSheet .quote-paper-footer{margin:8px 0 0;padding-top:5px}
 }
+
+/* Navigation: compact and reachable from every section on mobile. */
+.app-back-button{flex:none;white-space:nowrap;min-height:38px}
+.app-back-button[hidden]{display:none!important}
+@media(max-width:600px){.app-back-button{padding:7px 9px;font-size:12px}.topbar .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+.project-search{display:grid;gap:7px;margin:12px 0 16px;font-weight:600;font-size:13px}.project-search input{width:100%;padding:12px;border:1px solid #40536b;border-radius:10px;background:#0d1929;color:inherit;font:inherit}.project-overview-card[hidden],#projectSearchEmpty[hidden]{display:none!important}

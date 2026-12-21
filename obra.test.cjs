@@ -1,7 +1,7 @@
 // Ejecutar con node --test obra.test.cjs desde la raíz.
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
-function app(){
+function app(withHistory=false){
  const nodes=new Map();
  function element(id){
   if(!nodes.has(id)) nodes.set(id,{
@@ -17,14 +17,19 @@ function app(){
  const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
   localStorage:{getItem(){return null},setItem(){},removeItem(){}},alert:console.log,confirm:()=>true};
- context.window.dispatchEvent=()=>{};context.window.scrollTo=()=>{};
+ context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
+ if(withHistory){
+  const entries=[];let cursor=-1;context.location={pathname:'/obra/',search:''};
+  const move=delta=>{const next=cursor+delta;if(next<0||next>=entries.length)return;cursor=next;for(const listener of context.window.events.popstate||[])listener({state:structuredClone(entries[cursor])})};
+  context.window.history={get state(){return structuredClone(entries[cursor])},pushState(v){entries.splice(cursor+1);entries.push(structuredClone(v));cursor++},replaceState(v){if(cursor<0){entries.push(structuredClone(v));cursor=0}else entries[cursor]=structuredClone(v)},back(){move(-1)},forward(){move(1)}};
+ }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={supply,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project};
+ globalThis.api={supply,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
- return {...context.api,element,target:context.target}
+ return {...context.api,element,target:context.target,history:context.window.history,window:context.window}
 }
 const draft={name:'Tabique de bloques de hormigón',unit:'m²',length:11,width:3,quantity:1,doorCount:1,doorWidth:1,doorHeight:2,querySelectorAll:()=>[]};
 test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
@@ -116,7 +121,7 @@ test('Control · los cobros no son gastos y las partidas internas no se facturan
  const result=a.costs(d);
  assert.equal(result.spent,394);assert.equal(result.paid,300);assert.equal(result.margin,651);assert.equal(result.q.total,1264.45);
  assert.match(a.renderControl(d),/Ana/);
- assert.equal(a.nextQuoteNumber(2026),'LQDD-2026-00010');
+ assert.equal(a.nextQuoteNumber(2026),'2026-00010');
  d.approval={state:'Aceptado',version:a.stamp(d)};assert.equal(a.validStatus(d),'Aceptado');
  d.budget[1].quantity=3;assert.equal(a.validStatus(d),'Borrador')
 });
@@ -192,7 +197,7 @@ test('La PWA conserva los dos editores de la misma versión y ofrece el plano si
  let result;events.install({waitUntil:p=>result=p});await result;
  const scripts=[...html.matchAll(/src="([^"]*plan-(?:editor|creator)\.js\?v=(\d+))"/g)];
  assert.equal(scripts.length,2);assert.equal(scripts[0][2],scripts[1][2]);
- for(const [,path] of scripts){
+ for(const [,path] of [...scripts,...html.matchAll(/(?:src|href)="((?:app\.js|styles\.css)\?v=\d+)"/g)]){
   const url=scope+path;
   events.fetch({request:{method:'GET',url},respondWith:p=>result=p});assert.equal(await result,url);
  }
@@ -209,7 +214,42 @@ test('Presupuesto móvil y PDF · descripción completa y céntimos en las dos v
  }
  assert.match(cards,/9,06 m²/);assert.match(table,/Descripción de la partida/);
  assert.equal((table.match(/<td/g)||[]).length,12);
- d.budgetQuote.style='compact';
- const simple=a.renderBudget();assert.match(simple,/204,84 €/);
- assert.equal((simple.match(/class="quote-item"/g)||[]).length,1)
+ // The print layout combines only components belonging to the same material calculation.
+ d.budget=[{id:'m1',calculationGroupId:'g',name:'Tabique · Bloques',quantity:383,unit:'ud',unitPrice:.18},{id:'m2',calculationGroupId:'g',name:'Tabique · Mortero',quantity:2,unit:'saco',unitPrice:5},{id:'l1',name:'Colocación',quantity:9.06,unit:'m²',unitPrice:15}];
+ const grouped=a.renderBudget();assert.match(grouped,/Tabique — Suministro de materiales: Bloques; Mortero/);
+ assert.match(grouped,/78,94 €/);assert.match(grouped,/135,90 €/);assert.equal((grouped.match(/class="quote-item"/g)||[]).length,2)
+});
+
+test('Navegación Atrás y Adelante conserva obra, sección, medición y posición',()=>{
+ const a=app(true);a.target('A');a.target('B');
+ const m={id:'m1',name:'Tabique de bloques',unit:'m²',length:11,width:3,quantity:1,result:33};
+ a.dataFor('A').measurements.push(m);
+ a.showView('proyectos');
+ a.openSection('resumen','A');
+ a.openSection('mediciones','A');
+ a.openSection('mediciones','A',{measurementId:'m1'});
+ a.window.scrollY=250;
+ a.openSection('materiales','A');a.element('#mc').mc.load('m1');
+ assert.equal(a.history.state.workTab,'materiales');
+ a.backToPrevious();assert.equal(a.history.state.workTab,'mediciones');
+ assert.equal(a.routeState().viewingMeasurementId,'m1');assert.equal(a.routeState().selectedProjectId,'A');assert.equal(a.window.scrollY,250);
+ a.history.back();assert.equal(a.routeState().viewingMeasurementId,null);
+ a.history.back();assert.equal(a.routeState().activeWorkTab,'resumen');
+ a.history.back();assert.equal(a.routeState().currentView,'proyectos');
+ a.history.back();assert.equal(a.routeState().currentView,'inicio');
+ a.history.forward();assert.equal(a.routeState().currentView,'proyectos');
+});
+test('Cambiar de obra desde una sección y volver conserva la obra original',()=>{
+ const a=app(true);a.target('A');a.target('B');
+ a.openSection('materiales','A');a.openSection('materiales','B');
+ assert.equal(a.routeState().selectedProjectId,'B');a.backToPrevious();
+ assert.equal(a.routeState().selectedProjectId,'A');assert.equal(a.routeState().activeWorkTab,'materiales');
+ a.history.forward();assert.equal(a.routeState().selectedProjectId,'B');
+});
+test('Abrir el documento del presupuesto y volver restaura la lista de partidas',()=>{
+ const a=app(true);a.target('A');a.dataFor('A').budget.push({id:'b',name:'Solado',quantity:4,unit:'m²',unitPrice:20});
+ a.openSection('presupuestos','A',{quoteOpen:false});a.openSection('presupuestos','A',{quoteOpen:true});
+ assert.equal(a.dataFor('A').budgetQuoteReady,true);a.closeRouteDetail({quoteOpen:false});
+ assert.equal(a.dataFor('A').budgetQuoteReady,false);assert.equal(a.routeState().activeWorkTab,'presupuestos');
+ a.history.forward();assert.equal(a.dataFor('A').budgetQuoteReady,true);assert.equal(a.dataFor('A').budget.length,1);
 });
