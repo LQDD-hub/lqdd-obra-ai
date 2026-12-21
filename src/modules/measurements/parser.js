@@ -111,7 +111,7 @@ function parseMeasurementSpeech(value){
  }
  if(!height&&['tabique','alicatado'].includes(workType))height=voiceDimension(text,'alto|altura','m',true);
  if(!length&&workType==='pilar')length=height;
- const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'?'m³':workType==='rodapie'?'ml':'m²';
+ const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'&&thickness>0?'m³':workType==='rodapie'?'ml':'m²';
  const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
  let brick=null,estimate=null;
  if(brickText){
