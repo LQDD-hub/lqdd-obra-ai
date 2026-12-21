@@ -1228,3 +1228,11 @@ dialog.ops{margin:auto}
  #planCreatorMount.pc-expanded .pc-context-tools{grid-column:2;grid-row:5}
  #planCreatorMount.pc-expanded #pcStatus{grid-column:1;grid-row:5}
 }
+
+/* Plantillas completas: controles contextuales de giro, duplicado y edición individual. */
+#planCreatorMount .pc-version{font-size:10px;color:#acc3d8;white-space:nowrap;flex:none}
+#planCreatorMount #pcGroupQuick button{flex:1 1 0;min-width:0;white-space:normal;padding:3px}
+#planCreatorMount #pcGroupQuick[hidden],#planCreatorMount #pcWallQuick button[hidden]{display:none!important}
+#planCreatorMount .pc-template-strip>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#planCreatorMount .pc-template-strip button{min-height:44px;font-size:12px;overflow-wrap:normal;flex-direction:row;gap:6px}
+@media(min-width:650px){#planCreatorMount .pc-template-strip>div{grid-template-columns:repeat(4,minmax(0,1fr))}}
