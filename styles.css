@@ -960,3 +960,17 @@ dialog.ops{margin:auto}
  #budgetQuoteSheet .quote-table th,#budgetQuoteSheet .quote-table td{padding:8px 5px}
  #budgetQuoteSheet .quote-table :is(th,td):nth-child(2){width:43%;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Compact A4 quote spacing; preserve readable text and natural pagination. */
+@media print{
+ #budgetQuoteSheet .quote-paper-header{padding-bottom:14px;margin-bottom:16px}
+ #budgetQuoteSheet .quote-parties{margin:12px 0;gap:14px}
+ #budgetQuoteSheet .quote-parties section{min-height:0;padding:12px}
+ #budgetQuoteSheet .quote-work-info{margin:12px 0;padding:10px 14px}
+ #budgetQuoteSheet .quote-table th,#budgetQuoteSheet .quote-table td{padding:6px 5px}
+ #budgetQuoteSheet .quote-totals{margin-top:12px}
+ #budgetQuoteSheet .quote-conditions{margin-top:14px;padding-top:8px}
+ #budgetQuoteSheet .quote-signatures{grid-template-columns:1fr 1fr;gap:32px;margin:26px 0 8px;break-inside:avoid}
+ #budgetQuoteSheet .quote-signatures>div{min-height:36px;padding-top:5px}
+ #budgetQuoteSheet .quote-paper-footer{margin:8px 0 0;padding-top:5px}
+}
