@@ -874,3 +874,28 @@ img, svg{
 #planCreatorMount.pc-expanded .plan-creator-stage{height:60dvh;max-height:none}
 #planCreatorMount.pc-expanded #pcCanvas{height:100%}
 .quote-field select{padding:10px;border-radius:8px;font-size:16px}
+
+/* Control y seguimiento */
+.ops{background:#fff;color:#152e43;border:1px solid #d5e0e9;border-radius:18px;padding:clamp(14px,3vw,26px);margin:14px 0;line-height:1.5;overflow-wrap:anywhere}
+dialog.ops{margin:auto}
+.ops h3{margin:8px 0 14px;color:#142f48;font-size:1.18rem}
+.ops small,.ops p{display:block;color:#465f70;font-size:.88rem}
+.ops .eyebrow{color:#057564;font-weight:800;text-transform:uppercase}
+.ops-grid,.ops-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px}
+.ops-grid>div{background:#edf4fa;border-radius:12px;padding:14px}
+.ops-grid strong{font-size:clamp(1rem,3vw,1.42rem);display:block;font-variant-numeric:tabular-nums}
+.ops-grid>div:nth-child(3){background:#123d47;color:white}
+.ops-grid>div:nth-child(3) small{color:#adf1db}
+.ops label,.ops-fields label{font-size:.88rem;display:grid;gap:6px;min-width:0;font-weight:600;align-content:end}
+.ops [hidden]{display:none!important}
+.ops input,.ops select,.ops-fields input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;background:white;color:#193447;border:1px solid #abbfcf;border-radius:9px;padding:9px;font-size:16px}
+.ops-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.ops button{background:#e5eff6;color:#153755;border:0;border-radius:10px;min-height:44px;padding:10px 14px;font-weight:700;cursor:pointer}
+.ops button.ops-submit,.ops-actions button:first-child{background:#056653;color:white}
+.ops button.ops-submit{margin-top:14px;width:100%}
+.ops article,.ops form,.ops details{border-top:1px solid #dbe5ed;padding:14px 0;display:grid;gap:8px;margin:8px 0}
+.ops article img{max-width:100%;max-height:360px;object-fit:contain;border-radius:10px}
+.ops article button{justify-self:end}
+.ops summary{font-weight:700;cursor:pointer}
+.ops-fields.supply{padding:10px;background:#eff5fb;color:#12344a;border-radius:12px}
+@media(max-width:480px){.ops-grid{grid-template-columns:1fr 1fr}.ops-grid>div{padding:10px}.ops-grid small{font-size:.78rem}.ops-actions button{flex:auto}}
