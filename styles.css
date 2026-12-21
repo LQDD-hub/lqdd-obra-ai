@@ -909,3 +909,54 @@ dialog.ops{margin:auto}
 .pc-underlay button,.pc-copybar button{flex:1 1 auto;min-height:42px}
 #planViewer[hidden]{display:none!important}
 @media(max-width:520px){.pc-underlay label{flex-basis:100%}.pc-underlay{gap:4px;padding:6px}.pc-underlay button{padding:7px 5px}}
+
+/* El ancho útil del documento decide cómo se leen las partidas. */
+.quote-cards,.quote-view-toggle{display:none}
+.quote-table td:nth-child(2){overflow-wrap:break-word;word-break:normal}
+.quote-table th,.quote-table td:nth-child(3){white-space:nowrap}
+@media screen{
+ .quote-sheet{min-width:0;container:presupuesto / inline-size}
+ .quote-sheet .quote-cards{display:grid;gap:12px}
+ .quote-sheet .quote-cards + .quote-table-wrap{display:none}
+ .quote-item{min-width:0;border:1px solid #d2dce5;border-radius:9px;overflow:hidden;background:white}
+ .quote-item small{display:block;color:#805311;font:bold 11px/1.4 Arial,sans-serif;letter-spacing:.7px;text-transform:uppercase;padding:12px 12px 0}
+ .quote-item h4{margin:0;padding:4px 12px 10px;font:700 15px/1.4 Arial,sans-serif;color:#142c46;text-transform:none;letter-spacing:normal;word-break:normal;overflow-wrap:break-word;white-space:normal}
+ .quote-item dl{margin:0;font:14px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums}
+ .quote-item dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:3px 10px;flex-wrap:wrap;padding:6px 12px;border-top:1px solid #e6ecf1}
+ .quote-item dt{font-size:13px;color:#4b6076}
+ .quote-item dd{margin:0 0 0 auto;font-weight:600;white-space:nowrap}
+ .quote-item dl>div:last-child{background:#eaf1f7;padding-block:9px}
+ .quote-item dl>div:last-child :is(dt,dd){font-weight:700;color:#112d48;font-size:15px}
+ .quote-totals>div{flex-wrap:wrap;gap:4px 10px}
+ .quote-totals strong{margin-left:auto}
+ @container presupuesto (min-width:590px){
+  .quote-sheet .quote-cards{display:none}
+  .quote-sheet .quote-cards + .quote-table-wrap{display:block}
+  .quote-sheet .quote-view-toggle{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin:8px 0 12px}
+  .quote-view-toggle input{width:18px;height:18px;margin:0;accent-color:#172b43}
+  .quote-sheet .quote-view-toggle:has(input:checked) + .quote-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .quote-sheet .quote-view-toggle:has(input:checked) ~ .quote-table-wrap{display:none}
+ }
+ @container presupuesto (max-width:480px){
+  .quote-paper-header{flex-direction:column}
+  .quote-paper-number{text-align:left}
+  .quote-parties,.quote-signatures{grid-template-columns:minmax(0,1fr);gap:14px}
+  .quote-parties section{min-height:0}
+  .quote-table-title{font-size:13px}
+  .quote-conditions p,.quote-parties p{font-size:13px}
+ }
+}
+@media screen and (max-width:600px){
+ #budgetQuoteSheet{margin:14px 0;padding:14px 10px}
+ #budgetQuoteSheet .quote-paper-header{flex-direction:column}
+ #budgetQuoteSheet .quote-paper-number{text-align:left}
+ #budgetQuoteSheet .quote-parties,#budgetQuoteSheet .quote-signatures{grid-template-columns:minmax(0,1fr);gap:12px}
+}
+@media print{
+ #budgetQuoteSheet .quote-cards,#budgetQuoteSheet .quote-view-toggle{display:none!important}
+ #budgetQuoteSheet .quote-table-wrap{display:block!important;overflow:visible!important}
+ #budgetQuoteSheet .quote-table{display:table;width:100%;font-size:10px}
+ #budgetQuoteSheet .quote-table thead{display:table-header-group}
+ #budgetQuoteSheet .quote-table th,#budgetQuoteSheet .quote-table td{padding:8px 5px}
+ #budgetQuoteSheet .quote-table :is(th,td):nth-child(2){width:43%;white-space:normal;overflow-wrap:anywhere}
+}
