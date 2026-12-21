@@ -8,16 +8,16 @@ function app(withHistory=false){
    id,style:{},dataset:{},events:{},value:'',classList:{add(){},remove(){},toggle(){}},
    addEventListener(type,listener){(this.events[type]??=[]).push(listener)},
    querySelector:element,querySelectorAll:()=>[],closest(){return null},
-   setAttribute(){},removeAttribute(){},scrollIntoView(){},append(){},insertAdjacentHTML(){},
+   setAttribute(){},removeAttribute(){},scrollIntoView(){},append(){},insertAdjacentHTML(){},remove(){},
   });
   return nodes.get(id)
  }
  const document=element('document');
- document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);
+ document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
  const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
   localStorage:{getItem(){return null},setItem(){},removeItem(){}},alert:console.log,confirm:()=>true};
- context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
+ context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
  if(withHistory){
   const entries=[];let cursor=-1;context.location={pathname:'/obra/',search:''};
   const move=delta=>{const next=cursor+delta;if(next<0||next>=entries.length)return;cursor=next;for(const listener of context.window.events.popstate||[])listener({state:structuredClone(entries[cursor])})};
@@ -26,7 +26,7 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={supply,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
@@ -565,7 +565,29 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v160 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=160'));assert.ok(sw.includes(path+'?v=160'));}
- assert.ok(sw.includes('lqdd-obra-ai-v160'));assert.ok(script.includes("register('./sw.js?v=160'"));
+test('v161 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=161'));assert.ok(sw.includes(path+'?v=161'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v161'));assert.ok(script.includes("register('./sw.js?v=161'"));
+});
+
+test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
+ const a=app(),d=a.dataFor(),tile={name:'Azulejo 60×120 cm',materialUnit:'m²',unitPrice:15,calculated:30.96},glue={name:'Adhesivo C2TE · 25 kg',materialUnit:'saco',unitPrice:11,calculated:6};
+ d.inventory={[a.supply(tile,d).key]:{stock:'45'},[a.supply(glue,d).key]:{stock:'6'}};
+ const t=a.supply(tile,d),g=a.supply(glue,d);assert.equal(t.requiredValue,464.4);assert.equal(t.stockValue,464.4);assert.equal(t.usedStock,30.96);assert.equal(t.stock,45);assert.equal(t.purchaseValue,0);assert.equal(g.requiredValue,66);assert.equal(g.purchaseValue,0);
+ const total=a.shoppingTotals([t,g]);assert.equal(total.required,530.4);assert.equal(total.covered,530.4);assert.equal(total.purchase,0);
+ d.inventory[t.key].stock='10';d.inventory[t.key].price='16,50';let v=a.supply(tile,d);assert.equal(v.requiredValue,510.84);assert.equal(v.stockValue,165);assert.equal(v.purchaseValue,345.84);
+ d.inventory[t.key].pack='12';v=a.supply(tile,d);assert.equal(v.calculated,24);assert.equal(v.purchaseValue,396);assert.equal(v.requiredValue,510.84);assert.equal(v.stockValue,165);
+ d.inventory[t.key].stock='0';d.inventory[t.key].pack='';d.inventory[t.key].price='0';v=a.supply(tile,d);assert.equal(v.calculated,30.96);assert.equal(v.requiredValue,0);assert.equal(v.purchaseValue,0);
+ d.inventory[t.key].price='';v=a.supply(tile,d);assert.equal(v.requiredValue,464.4);assert.equal(v.purchaseValue,464.4);assert.equal(tile.unitPrice,15);assert.equal(tile.calculated,30.96);
+});
+test('Lista de compra · tarjeta y PDF conservan los tres importes y se actualizan sin reconstruir el formulario',()=>{
+ const a=app(),d=a.dataFor(),tile={name:'Azulejo 60×120 cm',materialUnit:'m²',unitPrice:15,calculated:30.96};d.materials=[tile];d.budget=[{id:'p',quantity:30.96,unitPrice:15}];
+ const key=a.supply(tile,d).key;d.inventory={[key]:{stock:'45'}};
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;
+ const click=(mc,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ click('tab','shop');const records=a.element('#mcRecords'),initial=records.innerHTML;
+ assert.match(initial,/id="mcShopRequired">464,40/);assert.match(initial,/id="mcShopCovered">464,40/);assert.match(initial,/id="mcShopTotal">0,00/);assert.match(initial,/data-shop="requiredValue">464,40/);assert.match(initial,/data-shop="stockValue">464,40/);
+ const set=(field,value)=>root.events.input.forEach(fn=>fn({target:{dataset:{stock:field,pos:'0'},value,setAttribute(){},removeAttribute(){}}}));
+ set('stock','10');set('price','16,5');assert.equal(records.innerHTML,initial);assert.match(a.element('#mcShopRequired').textContent,/510,84/);assert.match(a.element('#mcShopCovered').textContent,/165,00/);assert.match(a.element('#mcShopTotal').textContent,/345,84/);
+ click('print');const print=a.element('temp').innerHTML;assert.match(print,/Valor total necesario: <strong>510,84/);assert.match(print,/Valor cubierto por stock: <strong>165,00/);assert.match(print,/Pendiente de comprar: 345,84/);assert.match(print,/10 m²<small>165,00/);assert.equal(d.budget[0].unitPrice,15);assert.equal(d.budget[0].quantity,30.96);
 });

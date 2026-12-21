@@ -1118,3 +1118,18 @@ dialog.ops{margin:auto}
 @media(max-width:390px){.pc-technical .pc-tech-mode{grid-template-columns:1fr}.pc-tech-stats b{font-size:14px}}
 #pcTechMap{grid-column:1/-1;width:100%;height:160px;display:block;border:1px solid #9aabba;border-radius:9px;background:#f8fafc;touch-action:pan-y;cursor:crosshair}
 #pcTechCut>small{grid-column:1/-1;color:#b6cadd;font-size:12px}
+
+/* Valor económico de los materiales: consumo, existencias utilizadas y compra. */
+#mc .mc-shop-summary{gap:10px;padding:13px}
+#mc .mc-shop-summary-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#mc .mc-shop-summary-values>div{display:grid;align-content:start;gap:4px;padding:9px;min-width:0;background:#112b3b;border-radius:9px}
+#mc .mc-shop-summary-values span{font-size:12px;line-height:1.35;color:#c5d9e8}
+#mc .mc-shop-summary-values strong{font-size:19px;letter-spacing:-.02em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#mc .mc-shop-summary-values>div:nth-child(2) strong{color:#a6f2d8}
+#mc .mc-shop-summary-buy{display:grid;gap:2px;padding:9px 0 0;border-top:1px solid #416075}
+#mc .mc-shop-summary-buy strong{color:#ffd196;font-size:27px}
+#mc .mc-shop-value-label{border-top:1px solid #405872;margin-top:3px;padding-top:6px;min-height:1.2em}
+#mc .mc-shop-metrics .mc-shop-value{font-size:15px;line-height:1.2;font-variant-numeric:tabular-nums;color:#a6f2d8;overflow-wrap:anywhere}
+#mc .mc-shop-metrics>div:first-child .mc-shop-value{color:#eef6ff}
+@media(max-width:360px){#mc .mc-shop-summary-values strong{font-size:16px}#mc .mc-shop-metrics .mc-shop-value{font-size:13px}}
+@media print{#mcPrint td small{display:block;color:#444;margin-top:3px;font-size:8pt}#mcPrint .mc-print-totals{text-align:right;break-inside:avoid;padding:8px 0;border-top:1px solid #aaa}#mcPrint .mc-print-totals p{margin:4px 0}#mcPrint .mc-print-totals h2{margin:8px 0;font-size:15pt}#mcPrint .mc-print-note{font-size:9pt;color:#444}}
