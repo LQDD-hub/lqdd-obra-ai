@@ -17,7 +17,7 @@ function parse(input){
   if(w<=0||h<=0)return{commands:[],errors:['Las medidas del rectángulo deben ser mayores que cero.']};
   commands.push({type:'rectangle',width:w,height:h});
  }
- const parts=text.split(/[,;]|\by luego\b|\bdespues\b/).map(x=>x.trim()).filter(Boolean);
+ const parts=text.split(/[,;]|\.(?!\d)|\by luego\b|\bdespues\b/).map(x=>x.trim()).filter(Boolean);
  let turn=0,segments=0;
  for(const part of parts){
   if(/\b(gira|giramos|dobla)\s+(?:a la\s+)?derecha\b/.test(part)){turn-=90;continue}

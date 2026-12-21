@@ -316,3 +316,15 @@ test('Creador táctil · selección por hoja y arco con zoom reducido; sin cambi
  assert.equal(api.findOpening({x:2,y:.19}).o.id,'door');
  assert.equal(api.findOpening({x:2,y:.21}),null);
 });
+test('Dictado de planos · distingue puerta y ventana y separa frases conservando decimales',()=>{
+ const voice=fs.readFileSync('src/modules/plans/voice-drawing.js','utf8'),creator=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(voice,context);
+ vm.runInNewContext(creator.replace(/\}\)\(\);\s*$/,'globalThis.api={openingType,normalizeOpenings};})();'),context);
+ const {commands,errors}=context.window.LQDDPlanVoice.parse('muro de 4,50 metros. puerta de ochenta centímetros a un metro del inicio. ventana de 1,20 metros a tres metros del inicio.');
+ assert.equal(errors.length,0);assert.equal(commands.length,3);assert.equal(commands[0].length,4.5);
+ assert.equal(context.api.openingType(commands[1].kind),'door');assert.equal(context.api.openingType(commands[2].kind),'window');
+ assert.equal(commands[1].width,.8);assert.equal(commands[2].width,1.2);
+ const legacy=context.api.normalizeOpenings({openings:[{type:'puerta',width:.8},{type:'ventana',width:1.2}]});
+ assert.equal(legacy.openings[0].type,'door');assert.equal(legacy.openings[1].type,'window');
+});
