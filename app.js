@@ -1623,25 +1623,9 @@ function render(){
  return '<section id="mc" class="module-panel"><div class="mc-line"><h3>Calculadora de materiales</h3>'+btn('reset','Nuevo','mc-link')+'</div><div class="mc-tabs mc-nav">'+btn('tab','Calcular','on','calc')+btn('tab','Guardados','','saved')+btn('tab','Compra','','shop')+'</div>'+
  '<div id="mcMsg" role="status"></div><div id="mcCalc"><div id="mcJobs"></div><form novalidate id="mcForm"></form><div id="mcPreview"></div></div><div id="mcRecords" hidden></div></section>';
 }
-const groupKey=x=>x.calculationGroupId||(x.calculationMode==='advanced-system'?'legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials'):'single-'+x.id);
-function groups(d){
- const map=new Map();
- for(const x of d.materials){
-  const k=groupKey(x);
-  if(!map.has(k))map.set(k,[]);
-  map.get(k).push(x);
- }
- return map;
-}
-function shopping(list){
- const map=new Map();
- for(const x of list){
-  const id=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
-  if(!map.has(id))map.set(id,{...x,calculated:0});
-  map.get(id).calculated+=qty(x);
- }
- return [...map.values()].sort((a,b)=>(a.provider||'').localeCompare(b.provider||'')||a.name.localeCompare(b.name));
-}
+const groupKey=materialGroupKey;
+const groups=materialGroups;
+const shopping=aggregateShopping;
 const moneyKey=(s,x)=>s.provider?JSON.stringify([s.provider,keyFor(x)]):keyFor(x);
 function quote(s,d,result){
  for(const x of result.items){
@@ -2032,6 +2016,27 @@ function renderMaterials(){return materialsUI.render()}
 function updateAdvancedSystemFields(){materialsUI.mount()}
 function openMaterialMeasurement(id){$('#mc')?.mc?.load(id)}
 
+// Las compras y los costes de obra deben valorar las mismas referencias y no duplicar el stock.
+function materialGroupKey(x){return x.calculationGroupId||(x.calculationMode==='advanced-system'?'legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials'):'single-'+x.id)}
+function materialGroups(d){
+ const map=new Map();
+ for(const x of d.materials||[]){
+  const k=materialGroupKey(x);
+  if(!map.has(k))map.set(k,[]);
+  map.get(k).push(x);
+ }
+ return map;
+}
+function aggregateShopping(list){
+ const map=new Map();
+ for(const x of list){
+  const key=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
+  if(!map.has(key))map.set(key,{...x,calculated:0});
+  map.get(key).calculated+=num(x.calculated??x.quantity);
+ }
+ return [...map.values()].sort((a,b)=>(a.provider||'').localeCompare(b.provider||'')||String(a.name||'').localeCompare(String(b.name||'')));
+}
+
 // Gestión por obra. El presupuesto usa las mismas líneas redondeadas que el documento.
 const cents=v=>Math.round((v+Number.EPSILON)*100)/100;
 function quoteAmounts(q,rows){
@@ -2096,16 +2101,62 @@ function signQuote(d){
  save.onclick=()=>{if(!dirty||stamp(d)!==version)return alert('Revisa el documento y firma antes de aceptar.');approve(d,'Aceptado',c.toDataURL());dialog.close()}
 }
 const todayLocal=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const COST_LABELS={materials:'Materiales',labour:'Personal / mano de obra',other:'Otros gastos'};
+const COST_CATEGORIES=Object.keys(COST_LABELS);
+const expenseAmount=r=>cents(num(r.units)*num(r.rate));
+const budgetAmount=r=>cents(num(r.quantity)*num(r.unitPrice));
+function classifyBudgetCost(line){
+ if(line.materialId||line.calculationGroupId||line.source==='materials-calculation')return 'materials';
+ if(line.source==='labour')return 'labour';
+ return [...COST_CATEGORIES,'sale'].includes(line.costCategory)?line.costCategory:'other';
+}
+function costPlan(d){
+ const materials=d.materials||[],budget=d.budget||[],groups=materialGroups(d);
+ const materialIds=new Set(materials.map(r=>r.id).filter(Boolean));
+ const jobs=budget.filter(r=>r.type==='labor'),jobIds=new Set(jobs.map(r=>r.id).filter(Boolean));
+ const includedGroups=new Set(),includedMaterials=new Set(),includedJobs=new Set();
+ const value=shoppingTotals(aggregateShopping(materials).map(x=>supply(x,d)));
+ const planned={materials:value.required,labour:cents(jobs.reduce((sum,r)=>sum+budgetAmount(r),0)),other:0};
+ const manual=[];
+ const entries=budget.filter(r=>r.type!=='labor');
+ for(const line of entries){
+  const group=line.calculationGroupId||(line.source==='materials-calculation'?line.sourceId:'');
+  if(group&&groups.has(group)){includedGroups.add(group);continue}
+  if(line.materialId&&materialIds.has(line.materialId)){includedMaterials.add(line.materialId);continue}
+  if(line.source==='labour'&&line.sourceId&&jobIds.has(line.sourceId)){includedJobs.add(line.sourceId);continue}
+  const category=classifyBudgetCost(line);
+  if(!line.materialId&&!group&&line.source!=='materials-calculation'&&line.source!=='labour')manual.push(line);
+  if(category!=='sale')planned[category]=cents(planned[category]+budgetAmount(line));
+ }
+ const unsentMaterials=materials.filter(x=>!includedGroups.has(materialGroupKey(x))&&!includedMaterials.has(x.id)).length;
+ const unsentJobs=jobs.filter(x=>!includedJobs.has(x.id)).length;
+ return {planned,value,manual,unsentMaterials,unsentJobs,hasQuote:entries.length>0};
+}
 function costs(d){
- const rows=(d.journal||[]).filter(r=>!r.removed),sum=arr=>cents(arr.reduce((s,r)=>s+cents(num(r.units)*num(r.rate)),0));
- const labour=rows.filter(r=>r.kind==='Jornada'),paid=rows.filter(r=>r.kind==='Cobro');
- const spent=sum(rows.filter(r=>r.kind!=='Cobro'));
- const q=quoteAmounts(d.budgetQuote||{vatRate:21},d.budget);
- return {rows,spent,q,labour:sum(labour),paid:sum(paid),margin:cents(q.base-spent)}
+ const rows=(d.journal||[]).filter(r=>!r.removed),journal={materials:0,labour:0,other:0};
+ let paid=0;
+ for(const r of rows){
+  const amount=expenseAmount(r);
+  if(r.kind==='Cobro')paid=cents(paid+amount);
+  else if(!['Antes','Durante','Después'].includes(r.kind)){
+   const category=r.kind==='Materiales'?'materials':r.kind==='Jornada'?'labour':'other';
+   journal[category]=cents(journal[category]+amount);
+  }
+ }
+ const plan=costPlan(d),complete=d.costsComplete===true;
+ // Lo previsto y lo anotado se solapan: usar el mayor por categoría evita sumarlos dos veces.
+ // Al cerrar costes voluntariamente solo cuenta el diario, que debe estar completo.
+ const forecast=Object.fromEntries(COST_CATEGORIES.map(k=>[k,complete?journal[k]:Math.max(plan.planned[k],journal[k])]));
+ const sum=obj=>cents(COST_CATEGORIES.reduce((n,k)=>n+obj[k],0));
+ const spent=sum(journal),costTotal=sum(forecast),expected=sum(plan.planned);
+ const q=quoteAmounts(d.budgetQuote||{vatRate:21},d.budget||[]);
+ return {...plan,complete,rows,spent,q,labour:journal.labour,paid,journal,forecast,expected,costTotal,margin:cents(q.base-costTotal)}
 }
 function renderControl(d){
- const {rows,q,spent,labour,paid,margin}=costs(d),state=validStatus(d);
- const metric=(label,v)=>`<div><small>${label}</small><strong>${fmt(v)} €</strong></div>`;
+ const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,manual,unsentMaterials,unsentJobs,hasQuote,value}=costs(d),state=validStatus(d);
+ const metric=(label,v,variant='')=>`<div${variant?' class="'+variant+'"':''}><small>${label}</small><strong>${v===null?'—':fmt(v)+' €'}</strong></div>`;
+ const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row">${COST_LABELS[k]}</th><td>${fmt(planned[k])} €</td><td>${fmt(journal[k])} €</td><td><strong>${fmt(forecast[k])} €</strong></td></tr>`).join('');
+ const classifications=manual.filter(x=>x.id).map(x=>`<label class="ops-cost-class"><span>${esc(x.name||'Partida')} · ${fmt(budgetAmount(x))} €</span><select data-ops-cost-category="${esc(x.id)}">${[...COST_CATEGORIES,'sale'].map(k=>`<option value="${k}" ${classifyBudgetCost(x)===k?'selected':''}>${k==='sale'?'Solo venta · coste ya incluido':COST_LABELS[k]}</option>`).join('')}</select></label>`).join('');
  const work=rows.filter(r=>r.kind==='Jornada'),days=new Set(work.map(r=>r.date)).size;
  const done=work.reduce((s,r)=>s+num(r.area),0),rate=days?done/days:0;
  const remaining=Math.max(0,num(d.targetArea)-done);
@@ -2115,8 +2166,23 @@ function renderControl(d){
   w.hours+=r.units;w.value+=cents(r.units*r.rate);w.area+=r.area;w.dates.add(r.date);byWorker.set(r.name,w)
  }
  return `<section class="ops"><p class="eyebrow">${esc(project().name)} · ${state}</p><h3>Resultado de obra</h3>
- <div class="ops-grid">${metric('Presupuesto sin IVA',q.base)}${metric('Gastos anotados',spent)}${metric('Margen provisional',margin)}${metric('De los gastos, jornadas',labour)}${metric('Cobros con IVA',paid)}${metric('Total con IVA menos cobros',cents(q.total-paid))}</div>
- <p>El margen resta los gastos registrados al presupuesto sin IVA. No descuenta trabajos pendientes. Los cobros se anotan aparte del estado del presupuesto.</p>
+ <div class="ops-grid ops-result">
+ ${metric('Venta presupuestada sin IVA',hasQuote?q.base:null)}${metric(complete?'Coste total definitivo anotado':'Coste total previsto',costTotal)}
+ ${metric(complete?'Resultado con costes cerrados':'Beneficio previsto',hasQuote?margin:null,margin<0&&hasQuote?'ops-loss':'ops-profit')}${metric('Gastos anotados',spent)}
+ </div>
+ ${!hasQuote?'<p>Incorpora tus partidas al presupuesto para calcular el beneficio.</p>':''}
+ <div class="ops-cost-breakdown">
+ <h4>Desglose de costes · sin IVA</h4>
+ <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">Computado</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td>${fmt(expected)} €</td><td>${fmt(spent)} €</td><td><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
+ <p>${complete?'Costes cerrados: el resultado utiliza exclusivamente los gastos del diario.':'La previsión utiliza el importe mayor entre el cálculo y lo anotado en cada categoría, sin sumar la misma compra o jornada dos veces. Aún pueden faltar gastos.'} El beneficio se calcula sobre la venta presupuestada, no sobre los cobros.</p>
+ ${value.required>0?`<p>Materiales guardados: ${fmt(value.required)} € de material necesario, incluidos ${fmt(value.covered)} € de stock utilizado. Pendiente de comprar: ${fmt(value.purchase)} €. Se usa el valor necesario, no solo el pendiente de compra.</p>`:''}
+ ${!complete&&(unsentMaterials||unsentJobs)?`<p class="ops-cost-alert">${unsentMaterials} referencia(s) de material y ${unsentJobs} trabajo(s) guardado(s) aún no facturados en el presupuesto: sus costes sí están previstos.</p>`:''}
+ ${budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'<p class="ops-cost-alert">Hay mediciones o cálculos pendientes de revisión. Comprueba los importes antes de dar por definitivo el resultado.</p>':''}
+ ${classifications?`<details class="ops-cost-categories"><summary>Clasificar partidas sin vincular</summary><p>Asigna los costes manuales a su categoría. Si una partida solo representa venta y su coste ya está incluido en otro cálculo o en el diario, selecciona «Solo venta».</p>${classifications}</details>`:''}
+ <button data-ops="toggle-costs">${complete?'Volver a la previsión de costes':'Cerrar costes de la obra'}</button>
+ <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Cierra los costes solo cuando hayas anotado todos los materiales consumidos (también los del almacén), personal y demás gastos.'}</small>
+ </div>
+ <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
  <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="report">Informe / PDF</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
  <label>Objetivo del equipo (m²)<input id="opsGoal" type="number" step=".01" min="0" value="${esc(d.targetArea||'')}" placeholder="Metros de un mismo trabajo"></label>
  <p>${fmt(done)} m² realizados · ${fmt(rate)} m²/día ${rate&&d.targetArea?' · '+Math.ceil(remaining/rate)+' días de trabajo restantes':''}. Para estimar el plazo, reparte los metros del equipo entre los trabajadores sin repetirlos.</p>
@@ -2145,6 +2211,13 @@ workspace.addEventListener('change',e=>{
   renderModule();return
  }
  if(e.target.id==='opsState')return approve(dataFor(),e.target.value);
+ if(e.target.dataset.opsCostCategory){
+  const d=dataFor(),line=d.budget.find(x=>x.id===e.target.dataset.opsCostCategory&&x.type!=='labor');
+  const next=e.target.value;if(!line||line.materialId||line.calculationGroupId||line.source==='materials-calculation'||line.source==='labour'||![...COST_CATEGORIES,'sale'].includes(next))return;
+  const old=line.costCategory;line.costCategory=next;
+  if(!persistData()){if(old===undefined)delete line.costCategory;else line.costCategory=old}
+  renderModule();return;
+ }
  if(f?.id!=='opsEntry'||e.target.name!=='kind')return;
  const k=e.target.value,work=k==='Jornada',note=['Antes','Durante','Después'].includes(k);
  for(const key of ['hours','area','rate']){
@@ -2182,6 +2255,12 @@ workspace.addEventListener('click',async e=>{
  const d=dataFor(),op=b.dataset.ops;
  if(op==='trashProjects')return projectTrash();
  if(op==='history')return historyDialog(d);
+ if(op==='toggle-costs'){
+  const old=d.costsComplete;
+  if(old!==true&&!confirm('¿Has registrado todos los materiales consumidos, jornadas del personal, transportes y demás gastos? El resultado se calculará solo con los gastos anotados, incluidos los materiales del almacén. Puedes volver a la previsión en cualquier momento.'))return;
+  d.costsComplete=old!==true;if(!persistData()){if(old===undefined)delete d.costsComplete;else d.costsComplete=old}
+  renderModule();return;
+ }
  if(op==='sign')return signQuote(d);
  if(op==='share'){
   const q=d.budgetQuote,amount=quoteAmounts(q,d.budget),text='Presupuesto '+q.number+' · '+q.businessName+' · '+project().name+' · '+fmt(amount.base)+' € sin IVA · Total '+fmt(amount.total)+' € con IVA';
@@ -2193,7 +2272,7 @@ workspace.addEventListener('click',async e=>{
   const report=b.closest('.ops').cloneNode(true);
   report.querySelectorAll('form,button,details,.ops-actions,label').forEach(el=>el.remove());
   const doc=page.document;doc.title='Informe de obra';
-  doc.body.innerHTML='<style>body{font:15px system-ui;color:#183346}article{break-inside:avoid;padding:12px;border-top:1px solid #abc}small,strong{display:block}img{display:block;max-height:300px;max-width:100%}@media print{button{display:none}}</style><button>Imprimir / Guardar PDF</button>';
+  doc.body.innerHTML='<style>body{font:15px system-ui;color:#183346}article{break-inside:avoid;padding:12px;border-top:1px solid #abc}small,strong{display:block}img{display:block;max-height:300px;max-width:100%}.ops-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.ops-grid>div{border:1px solid #ccdbe4;padding:8px}.ops-cost-table{border-collapse:collapse;width:100%;margin:12px 0;font-size:12px}.ops-cost-table th,.ops-cost-table td{padding:7px;border:1px solid #ccdbe4;text-align:left}.ops-cost-table tfoot{font-weight:bold}.ops-loss{color:#982727}.ops-cost-alert{font-weight:bold}@media print{button{display:none}}</style><button>Imprimir / Guardar PDF</button>';
   report.querySelectorAll('img').forEach(img=>img.loading='eager');
   doc.body.append(report);doc.querySelector('button').onclick=()=>page.print();return
  }
@@ -3029,17 +3108,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=162"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=163"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v162')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v163')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v162');
+   sessionStorage.setItem('lqdd-sw-reloaded','v163');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=162',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=163',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=162'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=163'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

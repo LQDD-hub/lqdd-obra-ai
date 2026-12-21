@@ -26,7 +26,7 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={costPlan,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
@@ -119,7 +119,7 @@ test('Control · los cobros no son gastos y las partidas internas no se facturan
  d.budget=[{type:'labor',quantity:1,unitPrice:900},{quantity:2,unitPrice:500}];
  d.journal=[{kind:'Cobro',units:1,rate:300},{kind:'Jornada',name:'Ana',units:8,area:25,rate:18},{kind:'Materiales',units:1,rate:250},{kind:'Transporte',removed:true,units:1,rate:50}];
  const result=a.costs(d);
- assert.equal(result.spent,394);assert.equal(result.paid,300);assert.equal(result.margin,651);assert.equal(result.q.total,1264.45);
+ assert.equal(result.spent,394);assert.equal(result.paid,300);assert.equal(result.costTotal,2150);assert.equal(result.margin,-1105);assert.equal(result.q.total,1264.45);
  assert.match(a.renderControl(d),/Ana/);
  assert.equal(a.nextQuoteNumber(2026),'2026-00010');
  d.approval={state:'Aceptado',version:a.stamp(d)};assert.equal(a.validStatus(d),'Aceptado');
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v162 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=162'));assert.ok(sw.includes(path+'?v=162'));}
- assert.ok(sw.includes('lqdd-obra-ai-v162'));assert.ok(script.includes("register('./sw.js?v=162'"));
+test('v163 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=163'));assert.ok(sw.includes(path+'?v=163'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v163'));assert.ok(script.includes("register('./sw.js?v=163'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -619,4 +619,44 @@ test('Coherencia plano-medición-material-presupuesto · avisa sin alterar canti
  a.setConfirm(()=>true);assert.equal(a.importPlan([changed],'Plano').count,1);assert.equal(d.measurements[0].result,12.5);assert.equal(d.measurements[0].id,id);assert.equal(a.needsPlanReview(d.measurements[0]),false);assert.equal(d.materials[0].stale,true);assert.equal(a.budgetNeedsReview(d,[d.budget[1]]),true);
  assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[],'Plano').count,1);assert.equal(d.measurements[0].planSyncStatus,'missing');assert.equal(d.measurements.length,1);assert.equal(d.measurements[0].result,12.5);
  assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[changed],'Plano').count,0);assert.equal(d.measurements[0].planSyncStatus,'current');
+});
+
+
+test('Control · material necesario incluso con stock, precio de compra, personal y gastos reales sin duplicar partidas',()=>{
+ const a=app(),d=a.dataFor();
+ const tile={id:'tile',calculationGroupId:'g',name:'Azulejo',materialUnit:'m²',calculated:30,unitPrice:15},glue={id:'glue',calculationGroupId:'g',name:'Adhesivo',materialUnit:'saco',calculated:6,unitPrice:11};
+ d.materials=[tile,glue];
+ d.inventory={[a.supply(tile,d).key]:{stock:'45',price:'16,00'},[a.supply(glue,d).key]:{stock:'6'}};
+ d.budgetQuote={vatRate:21,uplift:10,discountRate:0};
+ d.budget=[{id:'m1',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:30,unitPrice:15},{id:'m2',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:6,unitPrice:11},{id:'job',type:'labor',quantity:3,unitPrice:120},{id:'l1',source:'labour',sourceId:'job',quantity:3,unitPrice:120},{id:'transport',quantity:1,unitPrice:25}];
+ d.journal=[{kind:'Materiales',units:1,rate:300},{kind:'Jornada',units:8,rate:15},{kind:'Transporte',units:1,rate:30},{kind:'Cobro',units:1,rate:200},{kind:'Materiales',units:1,rate:999,removed:true},{kind:'Antes',units:1,rate:999}];
+ let c=a.costs(d);
+ assert.equal(c.value.required,546);assert.equal(c.value.covered,546);assert.equal(c.value.purchase,0);
+ assert.equal(c.planned.materials,546);assert.equal(c.planned.labour,360);assert.equal(c.planned.other,25);assert.equal(c.unsentMaterials,0);assert.equal(c.unsentJobs,0);
+ assert.equal(c.spent,450);assert.equal(c.journal.labour,120);assert.equal(c.paid,200);
+ assert.equal(c.costTotal,936);assert.equal(c.q.base,991.1);assert.equal(c.margin,55.1);
+ assert.match(a.renderControl(d),/Beneficio previsto/);assert.match(a.renderControl(d),/Materiales/);assert.match(a.renderControl(d),/Personal \/ mano de obra/);
+ // Actual supera la previsión de materiales; no se suman los dos importes.
+ d.journal[0].rate=600;c=a.costs(d);assert.equal(c.forecast.materials,600);assert.equal(c.costTotal,990);assert.equal(c.margin,1.1);
+ // El cierre explícito usa únicamente los gastos anotados, sin alterar la venta ni el presupuesto.
+ d.costsComplete=true;c=a.costs(d);assert.equal(c.costTotal,750);assert.equal(c.margin,241.1);assert.match(a.renderControl(d),/Resultado con costes cerrados/);
+ assert.equal(d.budget.length,5);assert.equal(d.budget[0].unitPrice,15);
+});
+test('Control · todos los materiales guardados y partidas de origen borrado, sin contar dos veces labor ni suministro',()=>{
+ const a=app(),d=a.dataFor();
+ d.materials=[{id:'x',name:'Bloque',materialUnit:'ud',calculated:10,unitPrice:2},{id:'y',calculationGroupId:'g',name:'Arena',materialUnit:'kg',calculated:5,unitPrice:1}];
+ d.budget=[{id:'sent',materialId:'x',quantity:10,unitPrice:2},{id:'old',source:'materials-calculation',sourceId:'gone',quantity:2,unitPrice:15},{id:'job',type:'labor',quantity:1,unitPrice:50},{id:'oldjob',source:'labour',sourceId:'deleted',quantity:1,unitPrice:40},{id:'manual',name:'Venta',quantity:1,unitPrice:200,costCategory:'sale'},{id:'manual2',name:'Material manual',quantity:1,unitPrice:12,costCategory:'materials'}];
+ let c=a.costs(d);assert.equal(c.planned.materials,67);assert.equal(c.planned.labour,90);assert.equal(c.planned.other,0);assert.equal(c.unsentMaterials,1);assert.equal(c.unsentJobs,1);assert.equal(c.costTotal,157);
+ assert.equal(c.q.base,302);assert.equal(c.margin,145);
+ const markup=a.renderControl(d);assert.match(markup,/Clasificar partidas sin vincular/);assert.match(markup,/Solo venta/);assert.match(markup,/aún no facturados/);
+ // Al reclasificar una partida, no cambia el documento ni el estado de aceptación.
+ const stamp=a.stamp(d);d.budget.at(-1).costCategory='sale';assert.equal(a.stamp(d),stamp);assert.equal(a.costs(d).costTotal,145);
+});
+test('Control · ejemplo captura: los jornales se restan junto al material, y las obras sin presupuesto no muestran beneficio',()=>{
+ const a=app(),d=a.dataFor();
+ d.materials=[{id:'material',calculationGroupId:'g',name:'Material',materialUnit:'ud',calculated:1,unitPrice:1361.74}];
+ d.budget=[{id:'1',source:'materials-calculation',sourceId:'g',quantity:1,unitPrice:1361.74}];d.budgetQuote={vatRate:21,uplift:2,discountRate:0};
+ d.journal=[{kind:'Jornada',units:8,rate:15}];
+ const c=a.costs(d);assert.equal(c.costTotal,1481.74);assert.equal(c.margin,-92.77);assert.match(a.renderControl(d),/ops-loss/);
+ d.budget=[];assert.equal(a.costs(d).hasQuote,false);assert.match(a.renderControl(d),/Incorpora tus partidas al presupuesto/);
 });

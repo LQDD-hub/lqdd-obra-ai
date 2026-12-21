@@ -884,8 +884,10 @@ dialog.ops{margin:auto}
 .ops-grid,.ops-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px}
 .ops-grid>div{background:#edf4fa;border-radius:12px;padding:14px}
 .ops-grid strong{font-size:clamp(1rem,3vw,1.42rem);display:block;font-variant-numeric:tabular-nums}
-.ops-grid>div:nth-child(3){background:#123d47;color:white}
-.ops-grid>div:nth-child(3) small{color:#adf1db}
+.ops-grid>div.ops-profit{background:#123d47;color:white}
+.ops-grid>div.ops-profit small{color:#adf1db}
+.ops-grid>div.ops-loss{background:#7b2933;color:white}
+.ops-grid>div.ops-loss small{color:#ffdcdb}
 .ops label,.ops-fields label{font-size:.88rem;display:grid;gap:6px;min-width:0;font-weight:600;align-content:end}
 .ops [hidden]{display:none!important}
 .ops input,.ops select,.ops-fields input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;background:white;color:#193447;border:1px solid #abbfcf;border-radius:9px;padding:9px;font-size:16px}
@@ -1140,3 +1142,21 @@ dialog.ops{margin:auto}
 .lq-review-warning{margin:10px 0;padding:10px 12px;border:1px solid #b18b4d;border-radius:10px;background:#302b24;color:#ffdda0;font-size:.88rem;line-height:1.45}
 .lq-review-label{display:block;color:#ffcf80;font-size:.8rem;margin-top:3px;line-height:1.35}
 @media print{.lq-review-warning{color:#754600;background:transparent;border-color:#976d36}}
+
+/* Control de obra: venta, coste y beneficio separados de los cobros. */
+.ops-result>div{min-width:0}
+.ops-result>div strong,.ops-payments>div strong{overflow-wrap:anywhere;line-height:1.2}
+.ops-cost-breakdown{margin:18px 0 12px;border-top:1px solid #d5e0e9;padding-top:12px}
+.ops h4{margin:10px 0;font-size:1rem;color:#15354a}
+.ops-cost-breakdown p{margin:8px 0}
+.ops-cost-scroll{overflow-x:auto;border:1px solid #d5e0e9;border-radius:10px}
+.ops-cost-table{width:100%;border-collapse:collapse;font-size:.81rem;font-variant-numeric:tabular-nums}
+.ops-cost-table th,.ops-cost-table td{padding:9px 6px;vertical-align:middle;border-bottom:1px solid #dce6ee;text-align:right;white-space:nowrap}
+.ops-cost-table th:first-child{text-align:left;white-space:normal;min-width:80px}
+.ops-cost-table thead,.ops-cost-table tfoot{background:#e8f1f7}
+.ops-cost-table tfoot th,.ops-cost-table tfoot td{border-bottom:0;font-weight:700}
+.ops-cost-alert{background:#fff0d6;color:#74500c!important;padding:9px;border-radius:9px}
+.ops-cost-breakdown button[data-ops="toggle-costs"]{margin:9px 0 5px;width:100%;background:#e3edf3}
+.ops-cost-class{padding:8px 0;border-bottom:1px solid #dbe5ed}
+.ops .ops-cost-categories{margin-bottom:8px}
+@media(max-width:480px){.ops-cost-table{font-size:.73rem}.ops-cost-table th,.ops-cost-table td{padding:7px 4px}.ops-cost-table th:first-child{min-width:66px}.ops-result>div strong,.ops-payments>div strong{font-size:clamp(.95rem,4vw,1.3rem)}}
