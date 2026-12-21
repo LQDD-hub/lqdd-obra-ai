@@ -8,6 +8,185 @@ const uid=()=> 'pc-'+Date.now().toString(36)+'-'+Math.random().toString(36).slic
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const fmt=v=>num(v).toFixed(2).replace('.',',');
+// Copia editable en metros. El fondo se guarda separado del historial de deshacer.
+let underlay=null,underlayId='',traceStart=null,openingImport=false;
+function backgroundFile(id,blob){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('lqdd-plan-fondos-v1',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('images');
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{
+   const db=req.result,tx=db.transaction('images',blob?'readwrite':'readonly'),store=tx.objectStore('images');
+   const op=blob?store.put(blob,id):store.get(id);
+   tx.oncomplete=()=>{db.close();resolve(op.result)};
+   tx.onabort=()=>{db.close();reject(tx.error)}
+  }
+ })
+}
+async function loadUnderlay(){
+ const ref=current.background;
+ if(underlayId===ref?.id&&underlay)return;
+ underlay=null;underlayId=ref?.id||'';
+ if(!ref)return;
+ try{
+  const blob=await backgroundFile(ref.id);
+  if(!blob)throw Error('missing');
+  const img=await createImageBitmap(blob);
+  if(current?.background?.id!==ref.id||!root){img.close();return}
+  underlay=img;draw()
+ }catch{if(current?.background?.id===ref.id)status('Fondo no disponible en este dispositivo. El trazado se puede editar.',true)}
+}
+function translatePlan(data){
+ const {width,height,ratio,rooms,objects}=data,plan=fresh(data.name);
+ const metric=p=>({x:(p.x-width/2)*ratio,y:(p.y-height/2)*ratio});
+ let skipped=0;
+ function add(points,closed,high){
+  const pts=points.map(metric);
+  if(closed&&pts.length)pts.push(pts[0]);
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i];
+   if(Math.hypot(a.x-b.x,a.y-b.y)<.05)continue;
+   if(plan.walls.some(w=>distPointSegment(a,w).d<.015&&distPointSegment(b,w).d<.015))continue;
+   plan.walls.push({id:uid(),kind:'wall',x1:a.x,y1:a.y,x2:b.x,y2:b.y,height:num(high)||2.5,thickness:.15})
+  }
+ }
+ for(const r of rooms)add(r.points,true,r.height);
+ for(const o of objects)if(o.type==='wall')add(o.points,false,o.height);
+ for(const o of objects.filter(o=>['door','window'].includes(o.type))){
+  if(o.points.length<2){skipped++;continue}
+  const a=metric(o.points[0]),b=metric(o.points.at(-1)),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+  const width=num(o.width)||Math.hypot(b.x-a.x,b.y-a.y),height=num(o.height)||(o.type==='door'?2.1:1.2);
+  const hits=plan.walls.map(w=>({w,...distPointSegment(mid,w)})).sort((u,v)=>u.d-v.d);
+  const match=hits.find(({w,d,len,t})=>d<=.32&&height<=w.height&&Math.min(t,1-t)*len+1e-6>=width/2&&
+    Math.abs((b.x-a.x)*(w.x2-w.x1)+(b.y-a.y)*(w.y2-w.y1))>=.8*Math.hypot(b.x-a.x,b.y-a.y)*len&&
+    !plan.openings.some(z=>z.wallId===w.id&&Math.abs(z.t-t)*len+1e-6<(z.width+width)/2));
+  if(!match||width<.05){skipped++;continue}
+  const {w,t}=match,back=(b.x-a.x)*(w.x2-w.x1)+(b.y-a.y)*(w.y2-w.y1)<0;
+  const right=!!o.reverse!==back;
+  plan.openings.push({id:uid(),type:o.type,t,width,height,wallId:w.id,right,outside:!!o.flip!==right,sill:0})
+ }
+ return {plan,skipped}
+}
+async function importDrawing(data){
+ if(openingImport)return;
+ const target=$('#planCreatorPanel'),mountPoint=$('#planCreatorMount');
+ if(!target||!mountPoint||!(data.ratio>0))throw Error('Abre Planos y calibra la escala primero.');
+ openingImport=true;
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  target.open=true;mount();
+  if(pending)throw Error('Termina la pieza que estás ajustando antes de abrir otra copia.');
+  const id=projectId;
+  const prev=plans.find(p=>p.background?.source===data.source);
+  const reopen=prev&&confirm('Ya existe una copia editable de esta página. Aceptar abre esa copia. Cancelar crea otra independiente.');
+  if(current.walls.length||current.background){
+   const saved=JSON.parse(localStorage.getItem(STORE+id)||'[]').find(p=>p.id===current.id);
+   if(JSON.stringify(saved)!==JSON.stringify(current)){
+    if(!confirm('El plano abierto tiene cambios. ¿Guardarlos antes de continuar?')||!persist())return
+   }
+  }
+  let next,skipped=0;
+  if(reopen)next=prev;
+  else{
+   const result=translatePlan(data);next=result.plan;skipped=result.skipped;
+   const canvas=document.createElement('canvas'),k=Math.min(1,2400/Math.max(data.width,data.height));
+   canvas.width=Math.max(1,Math.round(data.width*k));canvas.height=Math.max(1,Math.round(data.height*k));
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(data.base,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+   if(!blob)throw Error('No se pudo preparar el fondo.');
+   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source};
+   await backgroundFile(ref.id,blob);next.background=ref
+  }
+  if(root!==mountPoint||!root.isConnected||id!==projectId||id!==window.LQDDPlanCreatorProjectId?.())return;
+  const prior=current;current=next;
+  if(!reopen&&!persist()){current=prior;throw Error('Sin espacio para guardar la copia.')}
+  selected=null;undoStack=[];tool='select';render();fitPlan();
+  $('#planViewer').hidden=true;
+  target.scrollIntoView({block:'start'});
+  status((reopen?'Copia abierta. ':'Copia guardada. ')+current.walls.length+' muros y '+current.openings.length+' huecos. '+(skipped?skipped+' huecos sin encajar. Colócalos manualmente. ':'')+'Revisa el trazado, los espesores y las alturas.',!!skipped)
+ }finally{openingImport=false}
+}
+window.LQDDImportDrawing=importDrawing;
+function tracePoint(p){
+ const r=Math.min(.3,16/scale);let nearest=null,best=r;
+ for(const w of current.walls)for(const k of [1,2]){
+  const d=Math.hypot(p.x-w['x'+k],p.y-w['y'+k]);
+  if(d<best){best=d;nearest={x:w['x'+k],y:w['y'+k]}}
+ }
+ if(snapEnabled&&nearest)return nearest;
+ if(!traceStart)return snapPoint(p);
+ return magnet({x1:traceStart.x,y1:traceStart.y},2,p.x,p.y)
+}
+function trace(p){
+ const end=tracePoint(p);
+ if(!traceStart){traceStart=end;draw();status('Toca el segundo extremo del muro.');return}
+ if(Math.hypot(end.x-traceStart.x,end.y-traceStart.y)<.05)return status('Separa los puntos al menos 5 cm.',true);
+ snapshot();
+ const w={id:uid(),kind:'wall',x1:traceStart.x,y1:traceStart.y,x2:end.x,y2:end.y,thickness:num($('#pcThickness',root).value)||.15,height:2.5};
+ current.walls.push(w);traceStart=null;setTool('select');selectElement('wall',w.id);status('Muro añadido. Ajusta la medida o toca Calcar muro para continuar.')
+}
+function backgroundPanel(){
+ const ref=current.background;if(!ref)return '';
+ return `<div class="pc-underlay"><label>Fondo <input aria-label="Opacidad del plano original" type="range" min="0" max="100" value="${Math.round(100*ref.opacity)}" data-pc-opacity></label><button type="button" class="small-button" data-pc-trace>Calcar muro</button><button type="button" class="small-button" data-pc-detect>Proponer muros</button><small>El fondo es una referencia. Baja a cero para ver solo las piezas editables. Guarda los cambios al terminar.</small></div>`
+}
+// Tramos rectos oscuros. Exigir varias filas contiguas evita buena parte de las cotas finas.
+function wallRuns(pixels,width,height,ref){
+ const horizontal=[],vertical=[];
+ for(const flip of [false,true]){
+  const list=flip?vertical:horizontal,n=flip?height:width,m=flip?width:height,unit=(flip?ref.height:ref.width)/n;
+  const min=Math.max(22,Math.ceil(.65/unit));
+  for(let i=0;i<m;i++){
+   let start=-1,last=-1;
+   for(let j=0;j<=n;j++){
+    const idx=4*(flip?j*width+i:i*width+j);
+    if(j<n&&pixels[idx]+pixels[idx+1]+pixels[idx+2]<375){
+     if(start===-1)start=j;last=j;continue
+    }
+    if(start===-1||(j<n&&j-last<=2))continue;
+    if(last-start+1>=min){
+     const similar=list.find(r=>i-r.bottom<=2&&Math.abs(start-r.start)<6&&Math.abs(last-r.last)<6);
+     if(similar)similar.bottom=i;
+     else list.unshift({start,last,top:i,bottom:i})
+    }
+    start=-1
+   }
+  }
+ }
+ const walls=[];
+ for(const [list,flip] of [[horizontal,false],[vertical,true]]){
+  const u=ref.width/width,v=ref.height/height;
+  for(const r of list){
+   const thickness=(r.bottom-r.top+1)*(flip?u:v);
+   if(r.bottom<=r.top||thickness<.035||thickness>.65)continue;
+   const mid=(r.top+r.bottom+1)/2;
+   walls.push({x1:(flip?mid:r.start)*u-ref.width/2,x2:(flip?mid:r.last+1)*u-ref.width/2,y1:(flip?r.start:mid)*v-ref.height/2,y2:(flip?r.last+1:mid)*v-ref.height/2,thickness:Math.max(.05,thickness)})
+  }
+ }
+ const sorted=walls.sort((a,b)=>Math.hypot(b.x2-b.x1,b.y2-b.y1)-Math.hypot(a.x2-a.x1,a.y2-a.y1)).slice(0,100);
+ for(const a of sorted)for(const b of sorted){
+  if(a.x1===a.x2||b.y1===b.y2)continue;
+  const tol=Math.min(.25,(a.thickness+b.thickness)*.6);
+  if(b.x1<a.x1-tol||b.x1>a.x2+tol||a.y1<b.y1-tol||a.y1>b.y2+tol)continue;
+  for(const k of [1,2]){
+   if(Math.abs(a['x'+k]-b.x1)<=tol)a['x'+k]=b.x1;
+   if(Math.abs(b['y'+k]-a.y1)<=tol)b['y'+k]=a.y1
+  }
+ }
+ return sorted
+}
+function propose(){
+ if(!underlay)return status('Espera a que se cargue el fondo.',true);
+ const c=document.createElement('canvas'),s=Math.min(1,1400/Math.max(underlay.width,underlay.height));
+ c.width=Math.round(underlay.width*s);c.height=Math.round(underlay.height*s);
+ const ctx=c.getContext('2d');ctx.drawImage(underlay,0,0,c.width,c.height);
+ const proposals=wallRuns(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,current.background).filter(a=>!current.walls.some(b=>
+  distPointSegment({x:a.x1,y:a.y1},b).d<.1&&distPointSegment({x:a.x2,y:a.y2},b).d<.1));
+ if(!proposals.length)return status('Sin tramos nuevos claros. Usa Calcar muro y marca los dos extremos.',true);
+ if(!confirm('Se proponen '+proposals.length+' trazos horizontales y verticales. Pueden incluir muebles o líneas de cota. ¿Añadirlos para revisarlos? Puedes deshacerlos juntos.'))return;
+ snapshot();current.walls.push(...proposals.map(w=>({...w,id:uid(),kind:'wall',height:2.5})));
+ selected=null;setTool('select');renderSelection();draw();status('Revisa los muros propuestos y elimina los trazos incorrectos antes de medir. Pulsa Guardar al terminar.')
+}
+
 function fresh(name='Plano nuevo'){return{id:uid(),name,walls:[],openings:[],updatedAt:new Date().toISOString()}}
 function read(){try{const x=JSON.parse(localStorage.getItem(STORE+projectId)||'[]');plans=Array.isArray(x)?x:[]}catch{plans=[]}current=plans[0]||fresh()}
 function persist(){try{const i=plans.findIndex(p=>p.id===current.id);if(i<0)plans.unshift(current);else plans[i]=current;localStorage.setItem(STORE+projectId,JSON.stringify(plans));status('Plano guardado en este dispositivo.');renderSaved();return true}catch{status('No se pudo guardar. Comprueba el espacio disponible.',true);return false}}
@@ -16,14 +195,14 @@ function snapshot(){undoStack.push(JSON.stringify(current));if(undoStack.length>
 function snap(v){return snapEnabled?Math.round(v/snapStep)*snapStep:v}
 function snapPoint(p){return{x:snap(p.x),y:snap(p.y)}}
 function setTool(next){
- tool=next;
+ traceStart=null;tool=next;
  $$('[data-pc-tool]',root).forEach(b=>{
   const active=b.dataset.pcTool===tool;
   b.classList.toggle('active',active);
   b.setAttribute('aria-pressed',String(active));
  });
  $('[data-pc-finish]',root).disabled=!pending;
- const text=({wall:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',partition:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca una pieza para moverla o elige otra herramienta.',delete:'Toca la pieza que quieras eliminar.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
+ const text=({trace:'Toca los dos extremos del muro sobre el fondo.',wall:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',partition:'Arrastra los puntos o mueve la barra. Pulsa Terminar.',window:'Toca un muro para colocar una ventana.',door:'Toca un muro para colocar una puerta.',select:'Toca una pieza para moverla o elige otra herramienta.',delete:'Toca la pieza que quieras eliminar.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
  $('.plan-creator-stage-hint',root).textContent=text;
  status(text);
 }
@@ -146,6 +325,11 @@ function draw(){
  for(let x=(g.w/2+panX)%step;x<g.w;x+=step){c.beginPath();c.moveTo(x,0);c.lineTo(x,g.h);c.stroke()}
  for(let y=(g.h/2+panY)%step;y<g.h;y+=step){c.beginPath();c.moveTo(0,y);c.lineTo(g.w,y);c.stroke()}
  c.fillStyle='#64748b';c.font='10px sans-serif';c.fillText('Cuadrícula · '+(snapEnabled?fmt(snapStep)+' m de ajuste':'ajuste libre'),10,g.h-12);
+ if(current.background&&underlay&&underlayId===current.background.id){
+  const ref=current.background,p=xy({x:-ref.width/2,y:-ref.height/2},g);
+  c.save();c.globalAlpha=ref.opacity;c.drawImage(underlay,p.x,p.y,ref.width*scale,ref.height*scale);c.restore()
+ }
+ if(traceStart){const p=xy(traceStart,g);c.beginPath();c.arc(p.x,p.y,7,0,Math.PI*2);c.fillStyle='#ed6600';c.fill()}
  (current.walls||[]).forEach(w=>{
   const a=xy({x:w.x1,y:w.y1},g),b=xy({x:w.x2,y:w.y2},g),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
   const gaps=(current.openings||[]).filter(o=>o.wallId===w.id).map(o=>({a:Math.max(0,o.t-o.width/(2*(Math.hypot(w.x2-w.x1,w.y2-w.y1)||1))),b:Math.min(1,o.t+o.width/(2*(Math.hypot(w.x2-w.x1,w.y2-w.y1)||1))),o})).sort((x,y)=>x.a-y.a);
@@ -208,6 +392,7 @@ function twoFingers(e){
 }
 function fitPlan(){
  const points=current.walls.flatMap(w=>[[w.x1,w.y1],[w.x2,w.y2]]);
+ if(current.background){const {width,height}=current.background;points.push([-width/2,-height/2],[width/2,height/2])}
  if(!points.length){panX=panY=0;scale=64;draw();return}
  const {w,h}=canvasSize(),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
@@ -225,6 +410,7 @@ function onDown(e){
   }
   return;
  }
+ if(tool==='trace')return trace(p);
  if(tool==='addpoint'){const hit=nearestWall(p);if(!hit||hit.d>.32){status('Toca cerca de un muro para añadir un punto.',true);return}const w=hit.w,t=hit.t,len=hit.len; if(t<.08||t>.92){status('El punto debe quedar dentro del muro, no en sus extremos.',true);return}const blocked=(current.openings||[]).some(o=>o.wallId===w.id&&Math.abs(o.t-t)*len<(o.width/2+.08));if(blocked){status('No se puede añadir un punto encima de una puerta o ventana.',true);return}snapshot();const oldId=w.id,second={...w,id:uid(),x1:w.x1+(w.x2-w.x1)*t,y1:w.y1+(w.y2-w.y1)*t,x2:w.x2,y2:w.y2};w.x2=second.x1;w.y2=second.y1;current.walls.push(second);(current.openings||[]).filter(o=>o.wallId===oldId).forEach(o=>{if(o.t>t){o.wallId=second.id;o.t=(o.t-t)/(1-t)}else{o.t=o.t/t}});selectElement('wall',w.id);setTool('select');status('Punto añadido. Ahora puedes arrastrar el nuevo extremo para cambiar la dirección del muro.');return}
  if(tool==='select'){
   const opening=findOpening(p);
@@ -374,15 +560,22 @@ function renderPhotos(){
 function renderSaved(){const el=$('#pcSaved',root);if(!el)return;el.innerHTML=plans.length?plans.map(p=>'<div class="plan-creator-saved-item"><span>'+safe(p.name)+'<small>'+p.walls.length+' muros · '+p.openings.length+' huecos</small></span><button type="button" data-pc-open="'+p.id+'">Abrir</button><button type="button" data-pc-delete="'+p.id+'">Borrar</button></div>').join(''):'<p class="field-help">Todavía no hay planos guardados.</p>'}
 function render(){
  if(!root)return;
- root.innerHTML='<div class="plan-creator pc-mobile-workspace"><div class="pc-plan-head"><label>Plano<input id="pcName" maxlength="70" value="'+safe(current.name)+'" placeholder="Nombre del plano"></label><button type="button" class="small-button" data-pc-save>Guardar</button></div><div class="plan-creator-stage pc-plan-stage"><canvas id="pcCanvas" class="plan-creator-canvas" aria-label="Lienzo para dibujar y editar el plano"></canvas><span class="plan-creator-stage-hint">Dibuja con el dedo · Selecciona para mover y ajustar</span></div><div class="pc-tool-dock"><div class="pc-main-tools"><button type="button" class="plan-creator-tool" data-pc-tool="wall"><span>━</span>Muro</button><button type="button" class="plan-creator-tool" data-pc-tool="partition"><span>┄</span>Tabique</button><button type="button" class="plan-creator-tool" data-pc-tool="window"><span>▥</span>Ventana</button><button type="button" class="plan-creator-tool" data-pc-tool="door"><span>◩</span>Puerta</button><button type="button" class="plan-creator-tool" data-pc-tool="select"><span>⌖</span>Mover</button><button type="button" class="plan-creator-tool" data-pc-tool="delete"><span>⌫</span>Borrar</button></div><div class="pc-view-tools"><button type="button" class="small-button" data-pc-undo>↶ Deshacer</button><button type="button" class="small-button" data-pc-fit>Ajustar</button><button type="button" class="small-button" data-pc-full>Pantalla completa</button><button type="button" class="small-button" data-pc-zoom="in">＋ Ampliar</button><button type="button" class="small-button" data-pc-zoom="out">− Reducir</button></div><div class="pc-session-tools"><button type="button" class="small-button" data-pc-tool="addpoint">＋ Añadir punto</button><button type="button" class="small-button pc-finish-drawing" data-pc-finish>✓ Terminar</button></div></div><details class="pc-settings pc-extra-panel"><summary>🎙 Dibujar por voz</summary><section class="pc-voice-panel"><div class="pc-panel-heading"><strong>Dicta medidas y elementos</strong><span>Español</span></div><textarea id="pcVoiceText" rows="3" placeholder="Ejemplo: rectángulo de cinco por cuatro metros. Tabique interior de tres metros. Puerta de ochenta centímetros en el último muro a un metro del inicio."></textarea><div class="pc-voice-actions"><button type="button" class="small-button" data-pc-listen>🎙 Escuchar</button><button type="button" class="small-button" data-pc-stop>Parar</button><button type="button" class="primary-button" data-pc-apply-voice>Dibujar lo dictado</button></div><p class="field-help">También puedes escribir las órdenes. Revisa siempre el dibujo antes de guardarlo.</p></section></details><details class="pc-settings pc-extra-panel"><summary>📷 Fotografías de la obra</summary><section class="pc-photo-panel"><div class="pc-panel-heading"><strong>Fotos de referencia</strong><span>Máximo dos fotos por plano</span></div><label class="pc-photo-upload">＋ Añadir fotografías<input id="pcPhotosInput" type="file" accept="image/*" capture="environment" multiple></label><div id="pcPhotos" class="pc-photos"></div><p class="field-help">Las fotos quedan adjuntas al plano para consultarlas. La detección automática de medidas y huecos a partir de imágenes se incorporará en una siguiente fase; no se inventan dimensiones.</p></section></details><details class="pc-settings"><summary>Ajustes de dibujo y cuadrícula</summary><div class="plan-creator-controls"><label>Grosor al dibujar (m)<input id="pcThickness" type="number" min=".05" max="1" step=".01" value=".15"></label><label>Ancho inicial puerta / ventana (m)<input id="pcOpeningWidth" type="number" min=".01" step=".01" value="1.2"></label></div><label class="pc-snap-toggle"><input id="pcSnap" type="checkbox" checked> Ajustar a cuadrícula cada <select id="pcSnapStep"><option value=".05">5 cm</option><option value=".1" selected>10 cm</option><option value=".25">25 cm</option><option value=".5">50 cm</option><option value="1">1 metro</option></select></label></details><p id="pcStatus" class="plan-creator-status" role="status">Selecciona Muro o Tabique y arrastra sobre el plano.</p><section class="pc-selection" id="pcSelection"><p class="field-help">Selecciona un muro, tabique, puerta o ventana para editar sus medidas y posición.</p></section><div class="plan-creator-actions"><button type="button" class="small-button" data-pc-new>＋ Plano nuevo</button><button type="button" class="small-button" data-pc-save>Guardar plano</button><button type="button" class="small-button" data-pc-copy>Guardar en proyecto</button><button type="button" class="small-button" data-pc-measure>Medir muros</button><button type="button" class="small-button" data-pc-floors>Medir suelos</button><button type="button" class="small-button" data-pc-paper>Plano PDF</button><p id="pcAreas" class="field-help"></p></div><div><h4>Planos guardados</h4><div id="pcSaved" class="plan-creator-saved"></div></div></div>';
+ root.innerHTML='<div class="plan-creator pc-mobile-workspace"><div class="pc-plan-head"><label>Plano<input id="pcName" maxlength="70" value="'+safe(current.name)+'" placeholder="Nombre del plano"></label><button type="button" class="small-button" data-pc-save>Guardar</button></div>'+backgroundPanel()+'<div class="plan-creator-stage pc-plan-stage"><canvas id="pcCanvas" class="plan-creator-canvas" aria-label="Lienzo para dibujar y editar el plano"></canvas><span class="plan-creator-stage-hint">Dibuja con el dedo · Selecciona para mover y ajustar</span></div><div class="pc-tool-dock"><div class="pc-main-tools"><button type="button" class="plan-creator-tool" data-pc-tool="wall"><span>━</span>Muro</button><button type="button" class="plan-creator-tool" data-pc-tool="partition"><span>┄</span>Tabique</button><button type="button" class="plan-creator-tool" data-pc-tool="window"><span>▥</span>Ventana</button><button type="button" class="plan-creator-tool" data-pc-tool="door"><span>◩</span>Puerta</button><button type="button" class="plan-creator-tool" data-pc-tool="select"><span>⌖</span>Mover</button><button type="button" class="plan-creator-tool" data-pc-tool="delete"><span>⌫</span>Borrar</button></div><div class="pc-view-tools"><button type="button" class="small-button" data-pc-undo>↶ Deshacer</button><button type="button" class="small-button" data-pc-fit>Ajustar</button><button type="button" class="small-button" data-pc-full>Pantalla completa</button><button type="button" class="small-button" data-pc-zoom="in">＋ Ampliar</button><button type="button" class="small-button" data-pc-zoom="out">− Reducir</button></div><div class="pc-session-tools"><button type="button" class="small-button" data-pc-tool="addpoint">＋ Añadir punto</button><button type="button" class="small-button pc-finish-drawing" data-pc-finish>✓ Terminar</button></div></div><details class="pc-settings pc-extra-panel"><summary>🎙 Dibujar por voz</summary><section class="pc-voice-panel"><div class="pc-panel-heading"><strong>Dicta medidas y elementos</strong><span>Español</span></div><textarea id="pcVoiceText" rows="3" placeholder="Ejemplo: rectángulo de cinco por cuatro metros. Tabique interior de tres metros. Puerta de ochenta centímetros en el último muro a un metro del inicio."></textarea><div class="pc-voice-actions"><button type="button" class="small-button" data-pc-listen>🎙 Escuchar</button><button type="button" class="small-button" data-pc-stop>Parar</button><button type="button" class="primary-button" data-pc-apply-voice>Dibujar lo dictado</button></div><p class="field-help">También puedes escribir las órdenes. Revisa siempre el dibujo antes de guardarlo.</p></section></details><details class="pc-settings pc-extra-panel"><summary>📷 Fotografías de la obra</summary><section class="pc-photo-panel"><div class="pc-panel-heading"><strong>Fotos de referencia</strong><span>Máximo dos fotos por plano</span></div><label class="pc-photo-upload">＋ Añadir fotografías<input id="pcPhotosInput" type="file" accept="image/*" capture="environment" multiple></label><div id="pcPhotos" class="pc-photos"></div><p class="field-help">Las fotos quedan adjuntas al plano para consultarlas. La detección automática de medidas y huecos a partir de imágenes se incorporará en una siguiente fase; no se inventan dimensiones.</p></section></details><details class="pc-settings"><summary>Ajustes de dibujo y cuadrícula</summary><div class="plan-creator-controls"><label>Grosor al dibujar (m)<input id="pcThickness" type="number" min=".05" max="1" step=".01" value=".15"></label><label>Ancho inicial puerta / ventana (m)<input id="pcOpeningWidth" type="number" min=".01" step=".01" value="1.2"></label></div><label class="pc-snap-toggle"><input id="pcSnap" type="checkbox" checked> Ajustar a cuadrícula cada <select id="pcSnapStep"><option value=".05">5 cm</option><option value=".1" selected>10 cm</option><option value=".25">25 cm</option><option value=".5">50 cm</option><option value="1">1 metro</option></select></label></details><p id="pcStatus" class="plan-creator-status" role="status">Selecciona Muro o Tabique y arrastra sobre el plano.</p><section class="pc-selection" id="pcSelection"><p class="field-help">Selecciona un muro, tabique, puerta o ventana para editar sus medidas y posición.</p></section><div class="plan-creator-actions"><button type="button" class="small-button" data-pc-new>＋ Plano nuevo</button><button type="button" class="small-button" data-pc-save>Guardar plano</button><button type="button" class="small-button" data-pc-copy>Guardar en proyecto</button><button type="button" class="small-button" data-pc-measure>Medir muros</button><button type="button" class="small-button" data-pc-floors>Medir suelos</button><button type="button" class="small-button" data-pc-paper>Plano PDF</button><p id="pcAreas" class="field-help"></p></div><div><h4>Planos guardados</h4><div id="pcSaved" class="plan-creator-saved"></div></div></div>';
  const canvas=$('#pcCanvas',root);canvas.style.touchAction='none';
  for(const name of ['touchstart','touchmove','touchend','touchcancel'])canvas.addEventListener(name,twoFingers,{passive:false});
  canvas.addEventListener('pointerdown',onDown);canvas.addEventListener('pointermove',onMove);canvas.addEventListener('pointerup',onUp);canvas.addEventListener('pointercancel',onUp);
+ loadUnderlay();
+ root.oninput=e=>{if(e.target.hasAttribute('data-pc-opacity')&&current.background){current.background.opacity=num(e.target.value)/100;draw()}};
  root.onclick=onClick;root.onchange=onChange;$('#pcName',root).addEventListener('input',e=>{current.name=e.target.value});drag=null;pending=null;setTool('select');renderSelection();draw();renderSaved();renderPhotos();
 }
 function onChange(e){if(e.target.id==='pcPhotosInput'){addPhotos(e.target.files);e.target.value=''}if(e.target.id==='pcSnap'){snapEnabled=e.target.checked;draw()}if(e.target.id==='pcSnapStep'){snapStep=num(e.target.value,.1);draw()}}
 function onClick(e){
  const b=e.target.closest('button');if(!b)return;
+ if(b.matches('[data-pc-trace],[data-pc-detect]')){
+  if(pending)return status('Pulsa Terminar antes de continuar.',true);
+  if(b.hasAttribute('data-pc-detect'))return propose();
+  selected=null;setTool('trace');renderSelection();draw();return
+ }
  if(b.hasAttribute('data-pc-finish')){if(pending)finishPiece();return}
  if(pending&&(b.dataset.pcTool||b.hasAttribute('data-pc-apply-voice')||b.hasAttribute('data-pc-listen')||b.hasAttribute('data-pc-new')||b.dataset.pcOpen||b.dataset.pcDelete)){
   status('Pulsa Terminar antes de elegir otra pieza.',true);
@@ -436,10 +629,10 @@ function onClick(e){
  }
  if(b.dataset.pcZoom){const next=Math.max(1,Math.min(300,scale*(b.dataset.pcZoom==='in'?1.25:.8)));panX*=next/scale;panY*=next/scale;scale=next;draw();return}
 }
-function mount(){const target=$('#planCreatorMount');if(!target?.closest('details')?.open)return;const id=window.LQDDPlanCreatorProjectId?.();if(!id)return;if(root===target&&projectId===id)return;root=target;panX=panY=0;scale=64;projectId=id;tool='select';selected=null;undoStack=[];read();render()}
+function mount(){const target=$('#planCreatorMount');if(!target?.closest('details')?.open)return;const id=window.LQDDPlanCreatorProjectId?.();if(!id)return;if(root===target&&projectId===id)return;root=target;panX=panY=0;scale=64;projectId=id;tool='select';selected=null;undoStack=[];read();render();if(current.background)fitPlan()}
 document.addEventListener('toggle',event=>{
  if(event.target.id!=='planCreatorPanel')return;
- if(event.target.open){mount();draw()}else drag=null;
+ if(event.target.open){mount();if(current?.background)fitPlan();else draw()}else drag=null;
 },true);
 const observer=new MutationObserver(()=>{const target=$('#planCreatorMount');if(target&&window.LQDDPlanCreatorProjectId?.())mount();else if(!target)root=null});
 document.addEventListener('DOMContentLoaded',()=>{observer.observe(document.body,{childList:true,subtree:true});mount()});
