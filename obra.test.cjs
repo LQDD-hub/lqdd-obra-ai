@@ -152,3 +152,33 @@ test('Despiece · aprovechar franjas en un rectángulo y conservar piezas entera
  assert.equal(r.grid,12);assert.equal(r.reused,9);
  assert.equal(layoutCuts(2,4,1,1).reused,8);
 });
+function editable(){
+ const src=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const ctx={document:{addEventListener(){}},window:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(src.replace(/\}\)\(\);\s*$/,'globalThis.api={translatePlan,wallRuns,enclosures};})();'),ctx);
+ return ctx.api
+}
+test('Plano importado · conversión a metros, muros compartidos y huecos con sentido',()=>{
+ const {translatePlan,enclosures}=editable();
+ const points=[{x:0,y:0},{x:600,y:0},{x:600,y:400},{x:0,y:400}];
+ const objects=[{type:'wall',points:points.slice(0,2)},{type:'door',points:[{x:210,y:0},{x:120,y:0}],height:2.1,flip:true},{type:'window',points:[{x:400,y:400},{x:520,y:400}]},{type:'window',points:[{x:150,y:0},{x:200,y:0}]}];
+ const data={width:600,height:400,ratio:.01,rooms:[{points,height:2.8}],objects},before=JSON.stringify(data);
+ const {plan,skipped}=translatePlan(data);
+ assert.equal(JSON.stringify(data),before);
+ assert.equal(plan.walls.length,4);assert.equal(plan.walls[0].height,2.8);
+ assert.equal(enclosures(plan.walls)[0].area,24);
+ assert.equal(plan.openings.length,2);assert.equal(skipped,1);
+ assert.ok(Math.abs(plan.openings[0].width-.9)<1e-6);
+ assert.equal(plan.openings[0].right,true);assert.equal(plan.openings[0].outside,false);
+ assert.equal(plan.openings[1].wallId,plan.walls[2].id)
+});
+test('Plano escaneado · detectar cuatro lados y omitir una cota fina',()=>{
+ const {wallRuns,enclosures}=editable(),width=400,height=300,pixels=new Uint8ClampedArray(width*height*4).fill(255);
+ assert.equal(wallRuns(pixels,width,height,{width:8,height:6}).length,0);
+ for(let y=47;y<=252;y++)for(let x=47;x<=352;x++){
+  if(y<53||y>=247||x<53||x>=347||y===110)pixels.fill(0,4*(width*y+x),4*(width*y+x)+3)
+ }
+ const walls=wallRuns(pixels,width,height,{width:8,height:6});
+ assert.equal(walls.length,4);
+ assert.equal(enclosures(walls.map((w,id)=>({...w,id})))[0].area,24);
+});
