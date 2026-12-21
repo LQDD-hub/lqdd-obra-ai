@@ -60,3 +60,23 @@ test('El filtro de piezas limita también el selector y excluye contornos diminu
  a.filter('objects');assert.deepEqual(Array.from(a.pieceOptions(),x=>x.value),['element:'+e.id]);
  const microscopic=[wall('1',0,0,.05,0),wall('2',.05,0,.05,.05),wall('3',.05,.05,0,.05),wall('4',0,.05,0,0)];assert.equal(a.enclosures(microscopic).length,0);
 });
+test('Muros y huecos quedan editables inmediatamente; tocar fuera no altera geometría ni exige Terminar',()=>{
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={startPiece,onDown,
+ setup:(p)=>{current=p;scale=50;panX=panY=0;selected=null;pending=null;tool='select';undoStack=[];redoStack=[];pickFilter='all';snapEnabled=false;
+ const canvas={getBoundingClientRect:()=>({width:400,height:400,left:0,top:0})};
+ root={querySelector:s=>s==='#pcCanvas'?canvas:{value:s==='#pcThickness'?'.15':s==='#pcDoorWidth'?'.82':s==='#pcDefaultDoorHeight'?'2.1':'2.5'},querySelectorAll:()=>[]};
+ status=renderSelection=draw=updateHistoryButtons=closeEditorDrawer=()=>{};setTool=v=>tool=v;},
+ mode:v=>tool=v,state:()=>({tool,selected,pending,history:undoStack.length})};})();`),context);
+ const a=context.api,p={walls:[],openings:[],elements:[]};a.setup(p);a.startPiece('wall');assert.equal(p.walls.length,1);assert.equal(a.state().tool,'select');assert.equal(a.state().pending,null);assert.equal(a.state().selected.id,p.walls[0].id);
+ const tap=(x,y)=>a.onDown({clientX:x,clientY:y,pointerId:1,currentTarget:{},button:0});
+ tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,1);
+ a.mode('door');tap(200,200);assert.equal(p.openings.length,1);assert.equal(a.state().selected.id,p.openings[0].id);assert.equal(a.state().tool,'select');assert.equal(a.state().pending,null);
+ tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,2);
+});
+test('Vista inicial limpia, m² opcional y sin botón de terminar; controles secundarios se conservan',()=>{
+ assert.match(source,/let roomOverlay=false/);assert.match(source,/\(roomOverlay\|\|clean\)&&!drag/);
+ assert.doesNotMatch(source,/<button[^>]*data-pc-finish/);
+ for(const id of ['templates','furniture','pieces','properties','more'])assert.ok(source.includes('data-pc-drawer="'+id+'"'));
+ for(const marker of ['#pcDoorQuick','#pcInspector','#pcElementSelect','.pc-underlay','.pc-template-strip','.pc-catalog-bar'])assert.ok(source.includes(marker));
+});

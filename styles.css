@@ -1173,3 +1173,58 @@ dialog.ops{margin:auto}
 .pc-smart-tools[hidden]{display:none}
 .pc-smart-tools button{flex:1 1 54px;min-height:42px;font-size:12px;white-space:normal;padding:5px}
 #pcObjectQuick button:last-child{flex-basis:110px}
+
+/* Editor v165: lienzo protagonista y herramientas secundarias en panel bajo demanda. */
+#planCreatorMount{position:relative}
+#planCreatorMount .pc-mobile-workspace{position:relative;gap:4px;min-width:0}
+#planCreatorMount .pc-mobile-workspace>*{order:initial;min-width:0;flex-shrink:0}
+#planCreatorMount.pc-expanded{position:fixed;inset:0;z-index:9999;margin:0;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));height:100dvh;box-sizing:border-box;overflow:hidden;background:#0b1727}
+#planCreatorMount.pc-expanded .pc-mobile-workspace{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#planCreatorMount.pc-expanded .pc-plan-stage{flex:1 1 0;min-height:0;height:auto;max-height:none;margin:0}
+#planCreatorMount.pc-expanded #pcCanvas{height:100%;min-height:0;max-height:100%}
+#planCreatorMount .pc-plan-head{align-items:center;gap:4px}
+#planCreatorMount .pc-plan-head label{font-size:0;gap:0;min-width:0}
+#planCreatorMount .pc-plan-head input,#planCreatorMount .pc-plan-head button{min-height:39px;font-size:12px;padding:5px 8px;box-sizing:border-box}
+#planCreatorMount #pcDraftState{font-size:10px;line-height:1.2;padding:3px 6px;margin:0}
+#planCreatorMount #pcDimensionBar{padding:4px 7px;min-height:24px;display:flex;gap:6px;align-items:center;border-radius:7px}
+#planCreatorMount #pcDimensionBar strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#planCreatorMount .pc-tool-dock{position:static;display:grid;gap:3px;padding:4px;border-radius:10px;box-shadow:none;background:#102234}
+#planCreatorMount .pc-main-tools,#planCreatorMount .pc-view-tools,#planCreatorMount .pc-quick-menu{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+#planCreatorMount .pc-main-tools button,#planCreatorMount .pc-view-tools button,#planCreatorMount .pc-quick-menu button{min-width:0;min-height:42px;padding:3px 1px;line-height:1.15;font-size:clamp(9px,2.7vw,12px);white-space:normal;overflow-wrap:normal;border-radius:7px;box-sizing:border-box}
+#planCreatorMount .pc-main-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#planCreatorMount .pc-main-tools button span{font-size:16px;margin:0;line-height:1}
+#planCreatorMount .pc-view-tools button{font-size:19px}
+#planCreatorMount .pc-view-tools [data-pc-fit]{font-size:11px}
+#planCreatorMount .pc-quick-menu button[aria-expanded=true],#planCreatorMount .pc-quick-menu button[aria-pressed=true]{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+#planCreatorMount #pcStatus{font-size:11px;line-height:1.2;margin:0;padding:2px 3px;min-height:14px}
+#planCreatorMount .pc-smart-tools{gap:3px}
+#planCreatorMount .pc-smart-tools button{min-height:36px;font-size:11px;padding:4px;flex-basis:45px}
+#planCreatorMount .pc-editor-drawer{position:absolute;inset:auto 0 0;z-index:30;max-height:min(80%,70dvh);display:flex;flex-direction:column;border:1px solid #536e88;border-radius:12px 12px 8px 8px;background:#102234;box-shadow:0 -10px 24px #0007;overflow:hidden}
+#planCreatorMount .pc-editor-drawer[hidden],#planCreatorMount .pc-editor-drawer [data-pc-panel][hidden]{display:none!important}
+#planCreatorMount .pc-editor-drawer header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid #405872;background:#1a3148;flex:none}
+#planCreatorMount .pc-editor-drawer header strong{font-size:14px;color:#e3edf6}
+#planCreatorMount .pc-editor-drawer header button{min-height:38px;flex:none;padding:5px 9px;font-size:12px}
+#planCreatorMount .pc-drawer-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:8px}
+#planCreatorMount .pc-drawer-body section[data-pc-panel]{display:grid;gap:8px;min-width:0}
+#planCreatorMount .pc-drawer-body .pc-inspector{min-width:0}
+#planCreatorMount .pc-drawer-body #pcDrawerStatus{margin:8px 0 2px;color:#b9d1e5;font-size:12px;line-height:1.3}
+#planCreatorMount .pc-piece-picker{display:grid;gap:5px}
+#planCreatorMount .pc-piece-picker label{font-size:12px;color:#d4e5f6}
+#planCreatorMount .pc-piece-picker select{min-width:0;width:100%;padding:8px;background:#0e1b2b;color:#fff;border:1px solid #51677e;border-radius:8px}
+#planCreatorMount .pc-session-tools{display:block}
+#planCreatorMount .pc-session-tools button{width:100%;min-height:44px}
+@media(min-width:721px){#planCreatorMount .pc-quick-menu button{font-size:13px}}
+#planCreatorMount .pc-context-tools{display:flex;align-items:center;min-height:36px;height:36px;gap:4px}
+#planCreatorMount .pc-context-tools>div{width:100%;flex-wrap:nowrap}
+#planCreatorMount #pcContextHint{font-size:11px;color:#a9bfd5;padding:0 4px}
+#planCreatorMount #pcContextHint[hidden]{display:none}
+#planCreatorMount #pcStatus{height:30px;overflow:auto;overscroll-behavior:contain}
+#planCreatorMount #pcDraftState{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-height:500px) and (orientation:landscape){
+ #planCreatorMount.pc-expanded .pc-mobile-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,34%);grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:3px}
+ #planCreatorMount.pc-expanded .pc-plan-head,#planCreatorMount.pc-expanded #pcDraftState,#planCreatorMount.pc-expanded #pcDimensionBar{grid-column:1/-1}
+ #planCreatorMount.pc-expanded .pc-plan-stage{grid-column:1;grid-row:4;height:100%}
+ #planCreatorMount.pc-expanded .pc-tool-dock{grid-column:2;grid-row:4;align-content:start}
+ #planCreatorMount.pc-expanded .pc-context-tools{grid-column:2;grid-row:5}
+ #planCreatorMount.pc-expanded #pcStatus{grid-column:1;grid-row:5}
+}
