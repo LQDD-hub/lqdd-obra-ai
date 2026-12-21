@@ -1233,7 +1233,15 @@ function mount(){
   }else return;
   edited();refresh();
  });
- root.mc={load:id=>{fromMeasurement(id);refresh();goto(root)}};
+ root.mc={load:id=>{
+  const m=measure(id);
+  if(m){
+   const name=String(m.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+   const job=/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null;
+   if(job&&job!==s.job){s.job=job;if(isMason(s))setPiece(s,job==='block'?10568285:10455564);}
+  }
+  fromMeasurement(id);refresh();goto(root)
+ }};
  refresh();
 }
 return {render,mount,purchaseQuantity};
