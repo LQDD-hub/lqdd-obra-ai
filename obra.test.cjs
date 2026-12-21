@@ -182,3 +182,20 @@ test('Plano escaneado · detectar cuatro lados y omitir una cota fina',()=>{
  assert.equal(walls.length,4);
  assert.equal(enclosures(walls.map((w,id)=>({...w,id})))[0].area,24);
 });
+test('La PWA conserva los dos editores de la misma versión y ofrece el plano sin red',async()=>{
+ const sw=fs.readFileSync('sw.js','utf8'),html=fs.readFileSync('index.html','utf8');
+ const scope='https://example.test/obra/',events={},files=new Map();
+ const cache={addAll:async list=>list.forEach(item=>files.set(item.url,item.url)),match:async q=>files.get(new URL(q.url||q,scope).href)};
+ const self={location:new URL(scope),registration:{scope},addEventListener:(k,fn)=>events[k]=fn,skipWaiting(){}};
+ class Request{constructor(url){this.url=new URL(url,scope).href}}
+ vm.runInNewContext(sw,{self,URL,Request,caches:{open:async()=>cache},fetch:async()=>{throw Error('offline')}});
+ let result;events.install({waitUntil:p=>result=p});await result;
+ const scripts=[...html.matchAll(/src="([^"]*plan-(?:editor|creator)\.js\?v=(\d+))"/g)];
+ assert.equal(scripts.length,2);assert.equal(scripts[0][2],scripts[1][2]);
+ for(const [,path] of scripts){
+  const url=scope+path;
+  events.fetch({request:{method:'GET',url},respondWith:p=>result=p});assert.equal(await result,url);
+ }
+ events.fetch({request:{method:'GET',url:scope+'?app',mode:'navigate'},respondWith:p=>result=p});
+ assert.equal(await result,scope+'index.html')
+});
