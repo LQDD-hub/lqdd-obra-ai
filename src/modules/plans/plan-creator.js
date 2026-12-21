@@ -58,6 +58,7 @@ function translatePlan(data){
   }
  }
  for(const r of rooms)add(r.points,true,r.height);
+ plan.sourceRoomLabels=[...(data.labels||[]).filter(l=>typeof l.text==='string'&&(!window.LQDDPlanDesigner||window.LQDDPlanDesigner.labelType(l.text))&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({...metric(l),text:l.text.slice(0,100)})),...rooms.filter(r=>r.name&&r.points?.length).map(r=>({...metric(roomCenter(r.points)),text:r.name}))];
  for(const o of objects)if(o.type==='wall')add(o.points,false,o.height);
  for(const o of objects.filter(o=>['door','window'].includes(o.type))){
   if(o.points.length<2){skipped++;continue}
@@ -87,13 +88,13 @@ async function importDrawing(data){
   const prev=plans.find(p=>p.background?.source===data.source);
   const reopen=prev&&confirm('Ya existe una copia editable de esta página. Aceptar abre esa copia. Cancelar crea otra independiente.');
   if(current.walls.length||elements(current).length||current.background){
-   const saved=JSON.parse(localStorage.getItem(STORE+id)||'[]').find(p=>p.id===current.id);
+   const saved=plans.find(p=>p.id===current.id);
    if(JSON.stringify(saved)!==JSON.stringify(current)){
-    if(!confirm('El plano abierto tiene cambios. ¿Guardarlos antes de continuar?')||!persist())return
+    if(!confirm('El plano abierto tiene cambios. ¿Guardarlos antes de continuar?')||!persist())return false
    }
   }
   let next,skipped=0;
-  if(reopen)next=structuredCopy(prev);
+  if(reopen){next=structuredCopy(prev);if(!next.sourceRoomLabels?.length&&data.labels?.length)next.sourceRoomLabels=data.labels.filter(l=>window.LQDDPlanDesigner?.labelType(l.text)&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({text:l.text.slice(0,100),x:(l.x-data.width/2)*data.ratio,y:(l.y-data.height/2)*data.ratio}))}
   else{
    const result=translatePlan(data);next=result.plan;skipped=result.skipped;
    const canvas=document.createElement('canvas'),k=Math.min(1,2400/Math.max(data.width,data.height));
@@ -107,6 +108,7 @@ async function importDrawing(data){
     const detected=analyzeRasterCanvas(canvas,ref);
     mergeScan(next,detected);
     if(next.scanReview?.walls)ref.opacity=.36;
+    if(window.LQDDPlanDesigner){const found=window.LQDDPlanDesigner.identify(next,enclosures(next.walls));next.roomNames??={};for(const r of found)if(r.source==='Texto del PDF / anotación')next.roomNames[r.key]=r.name;}
    }catch{next.scanReview={pending:true,walls:0,gaps:[],error:'No se pudo analizar esta imagen; el fondo sigue disponible para calcar.'}}
   }
   if(root!==mountPoint||!root.isConnected||id!==projectId||id!==window.LQDDPlanCreatorProjectId?.())return;
@@ -744,6 +746,13 @@ function templateSegments(kind,a,b){
  if(kind==='square'){const side=Math.min(Math.abs(dx),Math.abs(dy));dx=Math.sign(dx)*side;dy=Math.sign(dy)*side}
  if(Math.abs(dx)<.3||Math.abs(dy)<.3)return [];
  const pt=(x,y)=>({x:a.x+dx*x,y:a.y+dy*y});
+ if(['circle','ellipse','arc'].includes(kind)){
+  if(kind==='circle'){const d=Math.min(Math.abs(dx),Math.abs(dy));dx=Math.sign(dx)*d;dy=Math.sign(dy)*d}
+  if(Math.min(Math.abs(dx),Math.abs(dy))<.6)return [];
+  const radius=Math.max(Math.abs(dx),Math.abs(dy))/2,sweep=kind==='arc'?Math.PI:2*Math.PI,n=Math.max(8,Math.min(96,4*Math.ceil(sweep/Math.acos(Math.max(-1,1-.005/radius))/8)));
+  const points=Array.from({length:kind==='arc'?n+1:n},(_,i)=>{const a=i*sweep/n;return pt(.5+.5*Math.cos(a),kind==='arc'?Math.sin(a):.5+.5*Math.sin(a))});
+  return points.slice(0,n).map((u,i)=>{const v=points[(i+1)%points.length];return{x1:u.x,y1:u.y,x2:v.x,y2:v.y,kind:'wall'}});
+ }
  const points=kind==='l'?[[0,0],[1,0],[1,.5],[.5,.5],[.5,1],[0,1]]:[[0,0],[1,0],[1,1],[0,1]];
  const lines=points.map((v,i)=>{const q=points[(i+1)%points.length],u=pt(...v),z=pt(...q);return{x1:u.x,y1:u.y,x2:z.x,y2:z.y,kind:'wall'}});
  if(kind==='split'){const u=pt(.5,0),z=pt(.5,1);lines.push({x1:u.x,y1:u.y,x2:z.x,y2:z.y,kind:'partition'})}
@@ -752,7 +761,7 @@ function templateSegments(kind,a,b){
 function duplicateSegment(w,walls){
  return walls.some(z=>distPointSegment({x:w.x1,y:w.y1},z).d<.025&&distPointSegment({x:w.x2,y:w.y2},z).d<.025)
 }
-const groupNames={rect:'Rectángulo',square:'Cuadrado',l:'Forma L',split:'Dos estancias',custom:'Conjunto'};
+const groupNames={rect:'Rectángulo',square:'Cuadrado',l:'Forma L',split:'Dos estancias',circle:'Circular',ellipse:'Ovalado',arc:'Semicurva',custom:'Conjunto'};
 function groupedWalls(id,plan=current){return (plan.walls||[]).filter(w=>w.groupId===id)}
 function groupsIn(plan=current){return [...new Set((plan.walls||[]).map(w=>w.groupId).filter(Boolean))]}
 function groupBounds(walls){
@@ -840,7 +849,7 @@ function startTemplate(kind){
  const {w,h}=canvasSize(),cx=-panX/scale,cy=-panY/scale;
  let width=Math.max(.6,Math.min(4,w*.54/scale)),height=Math.max(.6,Math.min(3,h*.48/scale));
  if(snapEnabled){width=Math.max(.6,snap(width));height=Math.max(.6,snap(height))}
- if(kind==='square')width=height=Math.min(width,height);
+ if(['square','circle'].includes(kind))width=height=Math.min(width,height);
  const center={x:snap(cx),y:snap(cy)};
  const shifts=[[0,0],[width*.3,height*.3],[-width*.3,-height*.3],[width*.65,0],[-width*.65,0],[0,height*.65],[0,-height*.65]];
  for(const [dx,dy] of shifts){
@@ -902,7 +911,7 @@ function applyGroup(){
  const ws=groupedWalls(selected?.id),b=groupBounds(ws);if(!b)return;
  const width=readMeasure('pcGroupWidth'),height=readMeasure('pcGroupHeight'),x=readMeasure('pcGroupX'),y=readMeasure('pcGroupY');
  if(![width,height,x,y].every(Number.isFinite)||width<.3||height<.3||b.width<.01||b.height<.01)return inspectorStatus('Introduce dimensiones mayores o iguales a 30 cm y una posición válida.',true);
- if(ws[0].groupKind==='square'&&Math.abs(width-height)>.001)return inspectorStatus('El cuadrado debe tener lados iguales. Modifica ambos valores.',true);
+ if(['square','circle'].includes(ws[0].groupKind)&&Math.abs(width-height)>.001)return inspectorStatus('El cuadrado o círculo debe conservar el mismo ancho y alto. Modifica ambos valores.',true);
  const name=$('#pcElementName',root).value.trim(),lines=transformGroup(ws,(a,c)=>({x:x+(a-b.left)*width/b.width,y:y+(c-b.top)*height/b.height})).map(w=>({...w,groupName:name}));
  if(!groupGeometryValid(lines,current.walls.filter(w=>w.groupId!==selected.id)))return inspectorStatus('Las nuevas medidas solapan un muro o no permiten conservar algún hueco.',true);
  snapshot();assignGroupGeometry(lines);renderSelection();draw();inspectorStatus('Medidas del conjunto aplicadas. Pulsa Guardar.');
@@ -1261,9 +1270,11 @@ function printPlan(){
  const canvas=$('#pcCanvas',root),c=canvas.getContext('2d'),g=canvasSize();
  c.textAlign='center';c.font='bold 11px sans-serif';c.lineWidth=4;c.strokeStyle='#fff';c.fillStyle='#15364b';
  current.walls.forEach((w,i)=>{
+  if(['circle','ellipse','arc'].includes(w.groupKind))return;
   const p=xy({x:(w.x1+w.x2)/2,y:(w.y1+w.y2)/2},g),label='M'+(i+1)+' · '+fmt(Math.hypot(w.x2-w.x1,w.y2-w.y1))+' m';
   c.strokeText(label,p.x,p.y-9);c.fillText(label,p.x,p.y-9)
  });
+ for(const id of groupsIn()){const ws=groupedWalls(id);if(!ws.length||!['circle','ellipse','arc'].includes(ws[0].groupKind))continue;const b=groupBounds(ws),p=xy({x:b.x,y:b.top},g),label=groupLabel(ws)+' · ≈'+fmt(ws.reduce((sum,w)=>sum+Math.hypot(w.x2-w.x1,w.y2-w.y1),0))+' m';c.strokeText(label,p.x,p.y-10);c.fillText(label,p.x,p.y-10)}
  const src=canvas.toDataURL();[scale,panX,panY,selected]=old;draw();
  const walls=current.walls.map((w,i)=>{const l=Math.hypot(w.x2-w.x1,w.y2-w.y1),h=w.height||2.5,net=l*h-current.openings.filter(o=>o.wallId===w.id).reduce((a,o)=>a+o.width*(o.height||(o.type==='door'?2.1:1.2)),0);return ['M'+(i+1),w.name||(w.kind==='partition'?'Tabique':'Muro'),fmt(l),fmt(h),fmt(w.thickness||.15),fmt(Math.max(0,net))]});
  const holes=current.openings.map((o,i)=>[o.name||(o.type==='door'?'Puerta':'Ventana')+' '+(i+1),'M'+(current.walls.findIndex(w=>w.id===o.wallId)+1),fmt(o.width),fmt(o.height||(o.type==='door'?2.1:1.2)),fmt(o.sill||0)]);
@@ -1292,6 +1303,7 @@ function draw(options={}){
  }
  if(!clean&&templateStart){const points=templatePreview?templateSegments(templateKind,templateStart,templatePreview):[];c.save();c.strokeStyle='#0d9488';c.lineWidth=3;c.setLineDash([6,4]);for(const w of points){const a=xy({x:w.x1,y:w.y1},g),b=xy({x:w.x2,y:w.y2},g);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke()}c.setLineDash([]);const p=xy(templateStart,g);c.beginPath();c.arc(p.x,p.y,6,0,Math.PI*2);c.fillStyle='#0d9488';c.fill();c.restore()}
  if(!clean&&traceStart){const p=xy(traceStart,g);c.beginPath();c.arc(p.x,p.y,7,0,Math.PI*2);c.fillStyle='#ed6600';c.fill()}
+ if(current.designColors&&window.LQDDPlanDesigner)for(const r of designerRooms()){const type=r.type;if(!type)continue;c.save();c.globalAlpha=.58;c.fillStyle=window.LQDDPlanDesigner.kinds[type]?.[1]||'#e8ebee';c.beginPath();r.points.forEach((p,i)=>{const a=xy(p,g);i?c.lineTo(a.x,a.y):c.moveTo(a.x,a.y)});c.closePath();c.fill();c.restore()}
  for(const o of elements(current))if(elementVisible(o)&&layerOf(o)!=='installations')drawElement(c,g,o,current.showElementLabels&&!drag);
  (current.walls||[]).forEach(w=>{
   const a=xy({x:w.x1,y:w.y1},g),b=xy({x:w.x2,y:w.y2},g),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
@@ -1552,7 +1564,7 @@ function onMove(e){
   const other=current.walls.filter(w=>w.groupId!==drag.id),dx=sx/scale,dy=sy/scale;
   let lines,guide=null;
   if(drag.kind==='group-move'){const d=groupTranslation(drag.original,dx,dy,other,joinRadius());guide=d.guide;lines=transformGroup(drag.original,(x,y)=>({x:x+d.x,y:y+d.y}));}
-  else {if(drag.bounds.width<.01||drag.bounds.height<.01)return;lines=groupResize(drag.original,drag.bounds,drag.handle,dx,dy,drag.original[0].groupKind==='square')}
+  else {if(drag.bounds.width<.01||drag.bounds.height<.01)return;lines=groupResize(drag.original,drag.bounds,drag.handle,dx,dy,['square','circle'].includes(drag.original[0].groupKind))}
   if(!groupGeometryValid(lines,other)){drag.blocked=true;status('Límite: no se pueden solapar muros ni reducir un hueco que ya existe.',true);return}
   drag.blocked=false;
   if(!drag.moved){snapshot();drag.moved=true}
@@ -1801,7 +1813,54 @@ function loadDrawingSettings(){
  $('#pcSnap',root).checked=snapEnabled;$('#pcSmartSnap',root).checked=snapEnabled;$('#pcSnapStep',root).value=String(snapStep).replace(/^0(?=\.)/,'');
 }
 // La superficie de trabajo permanece visible. Los controles secundarios se abren a demanda.
-const drawerNames={review:'Revisar reconocimiento',templates:'Plantillas y trazado',furniture:'Mobiliario y elementos',pieces:'Seleccionar pieza',properties:'Medidas y propiedades',more:'Ajustes, archivos y exportación'};
+let designProposals=[],designSignature='';
+function designerRooms(){return window.LQDDPlanDesigner?.identify(current,enclosures(current.walls))||[]}
+function designerKey(){return JSON.stringify([current.id,current.walls,current.openings,elements(current),current.roomUses,current.roomNames,current.sourceRoomLabels])}
+function renderDesigner(){
+ const p=$('[data-pc-panel="design"]',root),api=window.LQDDPlanDesigner;if(!p||!api)return;
+ if(designSignature!==designerKey())designProposals=[];
+ const rooms=designerRooms();
+ if(!rooms.length){p.innerHTML='<p class="field-help">Cierra los contornos de los muros y tabiques para detectar las estancias. Si hay huecos del reconocimiento pendientes, confírmalos primero.</p>';return}
+ const options=r=>Object.entries(api.kinds).map(([k,v])=>'<option value="'+k+'" '+(r.type===k?'selected':'')+'>'+safe(v[0])+'</option>').join('');
+ p.innerHTML='<p class="field-help">'+rooms.length+' estancias detectadas. Los nombres del texto del PDF y del mobiliario son pistas; las demás son sugerencias por geometría. Confirma o cambia el uso antes de amueblar.</p><div class="pc-design-rooms">'+rooms.map(r=>'<div class="pc-design-room"><span class="pc-design-color" style="background:'+api.kinds[r.type][1]+'"></span><div><label>Nombre<input data-pc-design-name="'+safe(r.key)+'" maxlength="60" value="'+safe(r.name)+'"></label><label>Uso<select data-pc-design-type="'+safe(r.key)+'">'+options(r)+'</select></label><small>'+fmt(r.area)+' m² entre ejes · '+safe(r.source)+'</small></div></div>').join('')+'</div><button type="button" class="primary-button pc-design-generate" data-pc-design-generate>Generar 3 distribuciones</button><button type="button" class="small-button" data-pc-design-colors>'+ (current.designColors?'Ocultar colores':'Mostrar colores del plano')+'</button><p class="field-help">No se mueven muros ni instalaciones. Se respetan los huecos conocidos y el tamaño de las piezas; verifica los pasos y la posición real de agua y electricidad.</p><div id="pcDesignResults" class="pc-design-results"></div>';
+ const results=$('#pcDesignResults',root);
+ if(!designProposals.length)return;
+ results.innerHTML=designProposals.map(a=>'<article class="pc-design-card"><strong>'+safe(a.name)+'</strong><small>'+safe(a.info)+'</small><canvas data-design-preview="'+a.id+'" aria-label="Vista de la distribución '+safe(a.name)+'"></canvas><span>'+a.items.length+' muebles nuevos · '+a.unplaced.length+' que no caben</span>'+(a.unplaced.length?'<small>'+safe(a.unplaced.slice(0,4).map(x=>elementCatalog[x.type]?.[0]+' ('+x.room+')').join(' · '))+(a.unplaced.length>4?' y otros':'')+'</small>':'')+'<div><button type="button" class="primary-button" data-pc-design-copy="'+a.id+'" '+(!a.items.length?'disabled':'')+'>Guardar como copia</button><button type="button" class="small-button" data-pc-design-apply="'+a.id+'" '+(!a.items.length?'disabled':'')+'>Usar aquí</button></div></article>').join('');
+ for(const a of designProposals)paintDesignPreview($('[data-design-preview="'+a.id+'"]',root),a);
+}
+function paintDesignPreview(canvas,proposal){
+ if(!canvas)return;canvas.width=560;canvas.height=360;const c=canvas.getContext('2d'),b=groupBounds(current.walls);if(!b)return;
+ const z=Math.min(510/Math.max(.1,b.width),312/Math.max(.1,b.height)),X=x=>280+(x-b.x)*z,Y=y=>180+(y-b.y)*z;
+ const polygon=(points,fill)=>{c.fillStyle=fill;c.beginPath();points.forEach((p,i)=>i?c.lineTo(X(p.x),Y(p.y)):c.moveTo(X(p.x),Y(p.y)));c.closePath();c.fill()};
+ c.fillStyle='#f9fafb';c.fillRect(0,0,560,360);const api=window.LQDDPlanDesigner;
+ for(const r of proposal.rooms)polygon(r.points,api.kinds[r.type][1]);
+ for(const w of current.walls){c.strokeStyle='#25384b';c.lineWidth=Math.max(2,(w.thickness||.15)*z);c.beginPath();c.moveTo(X(w.x1),Y(w.y1));c.lineTo(X(w.x2),Y(w.y2));c.stroke()}
+ for(const o of current.openings){const w=current.walls.find(w=>w.id===o.wallId);if(!w)continue;const l=Math.hypot(w.x2-w.x1,w.y2-w.y1)||1,ux=(w.x2-w.x1)/l,uy=(w.y2-w.y1)/l,x=w.x1+(w.x2-w.x1)*o.t,y=w.y1+(w.y2-w.y1)*o.t;c.strokeStyle=o.type==='window'?'#0284c7':'#f9fafb';c.lineWidth=Math.max(2,(w.thickness||.15)*z+1);c.beginPath();c.moveTo(X(x-ux*o.width/2),Y(y-uy*o.width/2));c.lineTo(X(x+ux*o.width/2),Y(y+uy*o.width/2));c.stroke()}
+ const visible=[...elements(current).filter(o=>!o.designerGenerated&&!elementInfo(o)[6]),...proposal.items];
+ for(const o of visible){const pts=api.getCorners(o);polygon(pts,elementInfo(o)[5]);c.strokeStyle='#435565';c.lineWidth=1.2;c.stroke();if(o.width*z>45&&o.depth*z>24){c.fillStyle='#10283b';c.font='11px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(elementName(o).split(' / ')[0],X(o.x),Y(o.y),Math.max(o.width,o.depth)*z-3)}}
+ for(const r of proposal.rooms){const p=roomCenter(r.points);if(!api.inside(p,r.points))continue;c.fillStyle='#163246';c.font='bold 11px sans-serif';c.textAlign='center';c.textBaseline='middle';c.strokeStyle='#fff';c.lineWidth=3;c.strokeText(r.name,X(p.x),Y(p.y));c.fillText(r.name,X(p.x),Y(p.y))}
+}
+function generateDesigner(){
+ if(pending)finishPiece();const api=window.LQDDPlanDesigner,rooms=designerRooms();if(!api||!rooms.length)return status('Cierra al menos una estancia.',true);
+ if(current.scanReview?.pending)return status('Revisa primero el reconocimiento de muros y huecos. Abre Revisar, confirma las medidas y vuelve al Diseñador.',true);
+ if(rooms.length>35||current.walls.length>1000)return status('Este plano es demasiado grande para calcularlo en el móvil. Divide el trabajo por zonas.',true);
+ if(rooms.some(r=>!r.confirmed)&&!confirm('Hay estancias cuyo uso solo es una sugerencia. ¿Generar propuestas con esas sugerencias? Puedes corregir los nombres y los usos antes de aplicar.'))return;
+ const button=$('[data-pc-design-generate]',root),signature=designerKey(),plan=structuredCopy(current);button.disabled=true;button.textContent='Calculando…';
+ setTimeout(()=>{if(!root?.isConnected)return;if(signature!==designerKey()){renderDesigner();return}try{designProposals=api.generate(plan,rooms,elementCatalog);designSignature=signature;renderDesigner();status('Tres alternativas calculadas. Elige la que más te guste.')}catch{button.disabled=false;button.textContent='Generar 3 distribuciones';status('No se pudieron calcular las propuestas. Revisa las estancias.',true)}},20);
+}
+function applyDesigner(id,copy){
+ if(designSignature!==designerKey())return status('El plano ha cambiado. Genera nuevas propuestas.',true);
+ const proposal=designProposals.find(p=>p.id===id);if(!proposal?.items.length)return;
+ if(!copy&&elements(current).some(o=>o.designerGenerated)&&!confirm('Se sustituirán los muebles de la propuesta anterior. Los muebles añadidos manualmente se conservan. Puedes deshacerlo. ¿Continuar?'))return;
+ const next=structuredCopy(current);next.elements=elements(next).filter(o=>!o.designerGenerated).concat(proposal.items.map(o=>({...o,id:uid()})));
+ next.roomNames??={};next.roomUses??={};for(const r of proposal.rooms){next.roomNames[r.key]=r.name;next.roomUses[r.key]=r.type}next.designColors=true;
+ next.layers??={};next.layers.objects=true;
+ if(copy){if(!keepBeforeSwitch())return;const old=current;next.id=uid();next.name=(old.name||'Plano')+' · '+proposal.name;current=next;if(!persist()){current=old;return}undoStack=[];redoStack=[]}
+ else{snapshot();current=next}
+ selected=null;roomOverlay=true;designProposals=[];render();fitPlan();status((copy?'Copia independiente guardada. ':'Propuesta aplicada. Puedes deshacer y guardar. ')+proposal.unplaced.length+' muebles no cabían y se omitieron. Revisa los pasos y las instalaciones.');
+}
+
+const drawerNames={design:'Diseñador inteligente',review:'Revisar reconocimiento',templates:'Plantillas y trazado',furniture:'Mobiliario y elementos',pieces:'Seleccionar pieza',properties:'Medidas y propiedades',more:'Ajustes, archivos y exportación'};
 function updateFullscreenButton(){
  const b=$('[data-pc-full]',root);if(!b)return;
  const expanded=root.classList.contains('pc-expanded');
@@ -1824,6 +1883,7 @@ function openEditorDrawer(kind){
  $$('[data-pc-panel]',drawer).forEach(p=>p.hidden=p.dataset.pcPanel!==kind);
  $$('[data-pc-drawer]',root).forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.pcDrawer===kind)));
  if(kind==='properties')$('#pcInspector',root).open=true;
+ if(kind==='design')renderDesigner();
  $('.pc-drawer-body',drawer).scrollTop=0;
  const body=$('.pc-drawer-body',drawer);body.querySelectorAll('details[open]').forEach(d=>{if(kind==='more'&&d.id==='pcModelPanel')drawModel();if(kind==='more'&&d.id==='pcTechnical')drawTechnical()});
 }
@@ -1869,16 +1929,17 @@ function organizeWorkspace(){
  const picker=document.createElement('div');picker.className='pc-piece-picker';
  picker.append($('label[for="pcElementSelect"]',root),$('#pcElementSelect',root));panel('pieces').append(picker);
  move('pieces','.pc-pick-bar');
- move('templates','.pc-template-strip');move('templates','.pc-precision-tools');move('templates','.pc-session-tools');
+ move('templates','.pc-template-strip');
+ const templateGrid=$('.pc-template-strip>div',root);templateGrid.insertAdjacentHTML('beforeend','<button type="button" class="small-button" data-pc-template="circle"><span>○</span>Círculo</button><button type="button" class="small-button" data-pc-template="ellipse"><span>⬭</span>Óvalo</button><button type="button" class="small-button" data-pc-template="arc"><span>◠</span>Semicurva</button>');templateGrid.insertAdjacentHTML('afterend','<small class="field-help">Las curvas son conjuntos de tramos cortos: ajusta ancho y fondo desde Medidas (diámetro para el círculo). Las cotas son aproximadas.</small>');move('templates','.pc-precision-tools');move('templates','.pc-session-tools');
  move('furniture','.pc-catalog-bar');
  move('properties','#pcDoorQuick');move('properties','#pcInspector');
  for(const el of initial){if(el.matches('.pc-underlay,details.pc-settings,.plan-creator-actions')||el.querySelector('#pcSaved'))panel('more').append(el)}
  const contextTools=document.createElement('div');contextTools.className='pc-context-tools';
  const first=$('#pcObjectQuick',root);first.before(contextTools);contextTools.append(first,$('#pcWallQuick',root),$('#pcGroupQuick',root));contextTools.insertAdjacentHTML('beforeend','<div id="pcScanQuick" class="pc-smart-tools" hidden><button type="button" class="small-button" data-pc-drawer="review" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-background-toggle>Original</button></div><span id="pcContextHint">Toca una pieza para ajustarla</span>');
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v167</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v168</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
- dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
+ dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="design" aria-expanded="false">Diseñador</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
  workspace.append(drawer);updateFullscreenButton();
 }
 function render(){
@@ -1896,6 +1957,8 @@ function render(){
 }
 function onChange(e){
  const id=e.target.id;
+ if(e.target.dataset.pcDesignType){const r=e.target.dataset.pcDesignType;const kind=e.target.value;if(!window.LQDDPlanDesigner?.kinds[kind])return;snapshot();current.roomUses??={};current.roomUses[r]=kind;current.roomNames??={};current.roomNames[r]=window.LQDDPlanDesigner.kinds[kind][0];designProposals=[];renderDesigner();draw();return}
+ if(e.target.dataset.pcDesignName){const r=e.target.dataset.pcDesignName;snapshot();current.roomNames??={};current.roomNames[r]=e.target.value.trim();designProposals=[];renderDesigner();draw();return}
  if(id==='pcTechMode'){techMode=e.target.value;draw();return}
  if(id==='pcTechWall'){techWall=e.target.value;drawTechnical();return}
  if(id==='pcTechAxis'){techAxis=e.target.value;techOffset=null;refreshTechnicalControls();draw();return}
@@ -1914,6 +1977,10 @@ function onChange(e){
 function onClick(e){
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.pcDrawer)return openEditorDrawer(b.dataset.pcDrawer);
+ if(b.hasAttribute('data-pc-design-generate'))return generateDesigner();
+ if(b.dataset.pcDesignApply)return applyDesigner(b.dataset.pcDesignApply,false);
+ if(b.dataset.pcDesignCopy)return applyDesigner(b.dataset.pcDesignCopy,true);
+ if(b.hasAttribute('data-pc-design-colors')){snapshot();current.designColors=!current.designColors;draw();renderDesigner();return}
  if(b.dataset.pcScanDoor)return acceptScanGap(b.dataset.pcScanDoor,'door');
  if(b.dataset.pcScanWindow)return acceptScanGap(b.dataset.pcScanWindow,'window');
  if(b.dataset.pcScanIgnore)return ignoreScanGap(b.dataset.pcScanIgnore);

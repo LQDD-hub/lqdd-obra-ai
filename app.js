@@ -2792,7 +2792,10 @@ async function renderPlanViewerPage(){
  }catch{}
  const viewport=page.getViewport({scale});
  const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.className='plan-pdf-canvas';canvas.dataset.pdfScale=String(scale);canvas.style.width=Math.max(1,Math.floor(base.width*displayScale))+'px';canvas.setAttribute('aria-label','Página completa del plano');
- await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;if(activePlanViewer!==state||state.ticket!==ticket)return;stage.replaceChildren(canvas);stage.scrollLeft=0;stage.scrollTop=0;
+ await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;
+ // Read text-layer room labels in the exact canvas coordinate system; images/scans may have none.
+ try{const content=await page.getTextContent();canvas.lqddRoomLabels=content.items.filter(i=>typeof i.str==='string'&&i.str.trim()&&Array.isArray(i.transform)).slice(0,2000).map(i=>{const [x,y]=viewport.convertToViewportPoint(i.transform[4]+(i.width||0)/2,i.transform[5]+(i.height||0)/2);return {text:i.str.trim().slice(0,100),x,y}})}catch{canvas.lqddRoomLabels=[]}
+ if(activePlanViewer!==state||state.ticket!==ticket)return;stage.replaceChildren(canvas);stage.scrollLeft=0;stage.scrollTop=0;
  const label=$('#planViewerPage');if(label)label.textContent='Página '+state.page+' de '+state.pages;
  const prev=$('[data-viewer="prev"]'),next=$('[data-viewer="next"]');if(prev)prev.disabled=state.page<=1;if(next)next.disabled=state.page>=state.pages;
 }
@@ -3109,17 +3112,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=167"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=168"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v167')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v168')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v167');
+   sessionStorage.setItem('lqdd-sw-reloaded','v168');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=167',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=168',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=167'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=168'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

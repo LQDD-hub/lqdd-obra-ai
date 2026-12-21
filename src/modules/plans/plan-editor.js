@@ -212,7 +212,7 @@ async function sendToCreator(){
   if(!(width&&height&&Number.isFinite(scale)))throw Error('Revisa la imagen y la escala.');
   if(!window.LQDDImportDrawing)throw Error('Actualiza la aplicación para abrir el creador.');
   save(false);
-  await window.LQDDImportDrawing({base,width,height,ratio:scale,source:origin,name:source+' · '+pageKey,rooms:structuredClone(rooms),objects:structuredClone(objects)})
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio:scale,source:origin,name:source+' · '+pageKey,rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[]});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;button.textContent=originalLabel}
 }
