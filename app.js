@@ -226,34 +226,32 @@ function persistData(){try{const before=localStorage.getItem(STORAGE_DATA);local
 window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  const d=dataFor();
  if(!d||!Array.isArray(items)||!items.length)return {ok:false,message:'Abre un proyecto y selecciona elementos del plano.'};
- const imported=[],skipped=[];
  const keyOf=m=>m.elementId||[String(m.sourcePlan||'').trim().toLowerCase(),String(m.category||'').trim().toLowerCase(),String(m.name||'').trim().toLowerCase(),String(m.unit||'').trim(),Number(m.length||0).toFixed(3),Number(m.width||0).toFixed(3),Number(m.height||0).toFixed(3),Number(m.result||0).toFixed(3)].join('|');
- const known=new Set(d.measurements.filter(m=>m.sourcePlan).map(keyOf));
+ const known=new Map(d.measurements.filter(m=>m.sourcePlan).map(m=>[keyOf(m),m]));
+ const added=[],updates=[],skipped=[];
+ const equal=(a,b)=>['category','unit','name','sourcePlan','planId','elementType','length','width','height','result','area','perimeter','openingArea','sill'].every(k=>{const x=a[k]??(typeof b[k]==='number'?0:''),y=b[k]??(typeof a[k]==='number'?0:'');return typeof x==='number'&&typeof y==='number'?Math.abs(x-y)<1e-8:x===y});
  for(const item of items){
   const category=String(item.category||'estancia'),area=Number(item.area)||0,perimeter=Number(item.perimeter)||0,line=Number(item.length)||0;
   let unit=String(item.unit||'m²'),result=area,name=String(item.name||'Elemento del plano');
   if(category==='wall'&&item.elementId){unit='m²';result=area}
   else if(category==='wall'||category==='dimension'){unit='ml';result=line;}
-  else if(category==='door'||category==='window'){unit='ud';result=1;}
+  else if(category==='door'||category==='window'||(category==='element'&&item.elementId&&unit==='ud')){unit='ud';result=1;}
   else if(!(area>0)){continue;}
-  if(!(result>0))continue;
-  const m={elementId:item.elementId,id:uid(),name:name.slice(0,100),category,unit,length:Number(item.length)||(category==='estancia'?perimeter:line),width:Number(item.width)||0,height:Number(item.height)||0,quantity:1,result,area,perimeter,openingArea:Number(item.openingArea)||0,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Trazado manual o contorno revisado sobre el plano y escala calibrada. Verificar cotas y geometría antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
-  const key=keyOf(m);
-  if(known.has(key)){
-   const existing=m.elementId&&d.measurements.find(x=>x.elementId===m.elementId);
-   if(existing&&existing.result!==m.result&&confirm('¿Actualizar '+existing.name+' y revisar los materiales vinculados?')){
-    Object.assign(existing,{...m,id:existing.id,name:existing.name});
-    for(const x of d.materials)if(x.measurementId===existing.id)x.stale=true;
-    for(const x of d.budget)if(x.measurementId===existing.id&&x.type!=='labor')x.quantity=m.result;
-    imported.push(existing);
-   }else skipped.push(m);
-   continue
-  }
-  known.add(key);d.measurements.push(m);imported.push(m);
+  if(!(result>0&&Number.isFinite(result)))continue;
+  const m={elementId:item.elementId,planId:item.planId,elementType:item.elementType,id:uid(),name:name.slice(0,100),category,unit,length:Number(item.length)||(category==='estancia'?perimeter:line),width:Number(item.width)||0,height:Number(item.height)||0,quantity:1,result,area,perimeter,openingArea:Number(item.openingArea)||0,sill:Number(item.sill)||0,sourcePlan:String(sourceName||'Plano'),verifiedDimension:'Medición procedente del plano. Verificar cotas y geometría en obra antes de ejecutar.',reviewed:false,updatedAt:new Date().toISOString()};
+  if([m.length,m.width,m.height,m.area,m.perimeter,m.openingArea,m.sill].some(v=>!Number.isFinite(v)||v<0))continue;
+  const key=keyOf(m),existing=known.get(key);
+  if(existing){if(m.elementId&&d.measurements.includes(existing)&&!equal(existing,m)&&!updates.some(u=>u.old.id===existing.id))updates.push({old:existing,next:{...m,id:existing.id}});else skipped.push(m);continue}
+  known.set(key,m);added.push(m);
  }
- if(!imported.length)return {ok:false,count:0,skipped:skipped.length,message:skipped.length?'Estos elementos del plano ya estaban en Mediciones. No se han vuelto a duplicar.':'No hay elementos con dimensiones válidas para importar.'};
- const saved=persistData();if(saved){openSection('mediciones',selectedProjectId)}
- return {ok:saved,count:imported.length,skipped:skipped.length,message:saved?imported.length+' elemento(s) añadidos'+(skipped.length?' · '+skipped.length+' repetido(s) omitidos':'')+'.':'No se pudieron guardar las mediciones.'};
+ if(!added.length&&!updates.length)return {ok:false,count:0,skipped:skipped.length,message:skipped.length?'Estos elementos del plano ya estaban en Mediciones. No se han vuelto a duplicar.':'No hay elementos con dimensiones válidas para importar.'};
+ if(updates.length&&!confirm('Se actualizarán '+updates.length+' mediciones vinculadas y se marcarán los cálculos afectados para revisión. '+(added.length?'Se añadirán '+added.length+' nuevas. ':'')+'¿Continuar?'))return {ok:false,count:0,message:'Envío cancelado. No se ha modificado ninguna medición.'};
+ const before=structuredClone(d);
+ for(const {old,next} of updates){const i=d.measurements.indexOf(old);d.measurements[i]={...old,...next};updateMeasurementLinks(d,old,next);}
+ d.measurements.push(...added);
+ if(!persistData()){Object.assign(d,before);return {ok:false,count:0,message:'No se pudieron guardar las mediciones.'}}
+ openSection('mediciones',selectedProjectId);
+ return {ok:true,count:added.length+updates.length,skipped:skipped.length,message:added.length+' nueva(s) · '+updates.length+' actualizada(s) · '+skipped.length+' sin cambios. Revisa los cálculos de materiales vinculados.'};
 };
 window.LQDDPlanCreatorProjectId=()=>selectedProjectId;
 function draftKey(section){return 'lqdd-draft:'+selectedProjectId+':'+section}
@@ -724,8 +722,8 @@ function renderPlans(){
 }
 function renderMeasurements(){
  const d=dataFor(),editing=d.measurements.find(m=>m.id===editingMeasurementId),viewing=d.measurements.find(m=>m.id===viewingMeasurementId);
- const rows=d.measurements.map(m=>'<tr><td><strong>'+esc(m.name)+'</strong><br><button class="table-action" data-action="view-measurement" data-id="'+m.id+'">Ver detalle</button> <button class="table-action" data-action="copy-measurement" data-id="'+esc(m.id)+'">Guardar en proyecto</button></td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+measurementDimensions(m)+'</td><td><strong>'+fmt(m.result)+' '+esc(m.unit)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">Editar</button> <button class="table-action" data-action="send-saved-measurement-materials" data-id="'+m.id+'">Enviar a materiales</button> <button class="table-action" data-action="import-measurement" data-id="'+m.id+'">Pasar a presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
- const detail=viewing?'<section class="measurement-detail-card"><div class="panel-heading"><div><p class="eyebrow">FICHA DE MEDICIÓN</p><h3>'+esc(viewing.name)+'</h3></div><button class="small-button" data-action="close-measurement-detail">Cerrar</button></div><div class="measurement-detail-grid"><div><small>Resultado</small><strong>'+fmt(viewing.result)+' '+esc(viewing.unit)+'</strong></div><div><small>Tipo de elemento</small><strong>'+esc(viewing.category||'Medición manual')+'</strong></div><div><small>Longitud / perímetro</small><strong>'+fmt(viewing.length)+' m</strong></div><div><small>Superficie</small><strong>'+fmt(viewing.area??(viewing.unit==='m²'?viewing.result:0))+' m²</strong></div><div><small>Perímetro</small><strong>'+fmt(viewing.perimeter??0)+' m</strong></div><div><small>Anchura</small><strong>'+fmt(viewing.width)+' m</strong></div><div><small>Altura / espesor</small><strong>'+fmt(viewing.height)+' m</strong></div><div><small>Repeticiones</small><strong>'+fmt(viewing.quantity)+'</strong></div><div><small>Plano de origen</small><strong>'+esc(viewing.sourcePlan||'No indicado')+'</strong></div><div><small>Última actualización</small><strong>'+esc(viewing.updatedAt?new Date(viewing.updatedAt).toLocaleString('es-ES'):'No disponible')+'</strong></div></div><p class="field-help">'+esc(viewing.verifiedDimension||'Revisa las dimensiones y confirma las cotas antes de ejecutar la obra.')+'</p><div class="form-actions"><button class="primary-button" data-action="send-saved-measurement-materials" data-id="'+viewing.id+'">Enviar a materiales</button><button class="small-button" data-action="edit-measurement" data-id="'+viewing.id+'">Editar medición</button><button class="small-button" data-action="import-measurement" data-id="'+viewing.id+'">Presupuestar</button><button class="small-button" data-action="measurement-labour" data-id="'+viewing.id+'">Mano de obra</button><button class="small-button danger-button" data-action="delete-measurement" data-id="'+viewing.id+'">Eliminar medición</button></div></section>':'';
+ const rows=d.measurements.map(m=>'<tr><td><strong>'+esc(m.name)+'</strong><br><button class="table-action" data-action="view-measurement" data-id="'+m.id+'">Ver detalle</button> <button class="table-action" data-action="copy-measurement" data-id="'+esc(m.id)+'">Guardar en proyecto</button></td><td>'+esc(m.unit)+'</td><td>'+fmt(m.quantity)+'</td><td>'+measurementDimensions(m)+'</td><td><strong>'+fmt(m.result)+' '+esc(m.unit)+'</strong></td><td><button class="table-action" data-action="edit-measurement" data-id="'+m.id+'">'+(m.elementId&&m.sourcePlan?'Editar en plano':'Editar')+'</button> '+(m.unit==='ud'&&m.elementId&&m.sourcePlan?'':'<button class="table-action" data-action="send-saved-measurement-materials" data-id="'+m.id+'">Enviar a materiales</button> ')+'<button class="table-action" data-action="import-measurement" data-id="'+m.id+'">Pasar a presupuesto</button> <button class="table-action danger-text" data-action="delete-measurement" data-id="'+m.id+'">Borrar</button></td></tr>').join('');
+ const detail=viewing?'<section class="measurement-detail-card"><div class="panel-heading"><div><p class="eyebrow">FICHA DE MEDICIÓN</p><h3>'+esc(viewing.name)+'</h3></div><button class="small-button" data-action="close-measurement-detail">Cerrar</button></div><div class="measurement-detail-grid"><div><small>Resultado</small><strong>'+fmt(viewing.result)+' '+esc(viewing.unit)+'</strong></div><div><small>Tipo de elemento</small><strong>'+esc(viewing.category||'Medición manual')+'</strong></div><div><small>Longitud / perímetro</small><strong>'+fmt(viewing.length)+' m</strong></div><div><small>Superficie</small><strong>'+fmt(viewing.area??(viewing.unit==='m²'?viewing.result:0))+' m²</strong></div><div><small>Perímetro</small><strong>'+fmt(viewing.perimeter??0)+' m</strong></div><div><small>Anchura</small><strong>'+fmt(viewing.width)+' m</strong></div><div><small>Altura / espesor</small><strong>'+fmt(viewing.height)+' m</strong></div><div><small>Repeticiones</small><strong>'+fmt(viewing.quantity)+'</strong></div><div><small>Plano de origen</small><strong>'+esc(viewing.sourcePlan||'No indicado')+'</strong></div><div><small>Última actualización</small><strong>'+esc(viewing.updatedAt?new Date(viewing.updatedAt).toLocaleString('es-ES'):'No disponible')+'</strong></div></div><p class="field-help">'+esc(viewing.verifiedDimension||'Revisa las dimensiones y confirma las cotas antes de ejecutar la obra.')+'</p><div class="form-actions">'+(viewing.unit==='ud'&&viewing.elementId&&viewing.sourcePlan?'':'<button class="primary-button" data-action="send-saved-measurement-materials" data-id="'+viewing.id+'">Enviar a materiales</button>')+'<button class="small-button" data-action="edit-measurement" data-id="'+viewing.id+'">'+(viewing.elementId&&viewing.sourcePlan?'Editar en plano':'Editar medición')+'</button><button class="small-button" data-action="import-measurement" data-id="'+viewing.id+'">Presupuestar</button><button class="small-button" data-action="measurement-labour" data-id="'+viewing.id+'">Mano de obra</button><button class="small-button danger-button" data-action="delete-measurement" data-id="'+viewing.id+'">Eliminar medición</button></div></section>':'';
  return '<section class="module-panel"><div class="panel-heading"><div><h3>'+(editing?'Editar medición':'Nueva medición')+'</h3><p>Escribe o dicta las dimensiones. LQDD calcula la superficie, el volumen o la longitud.</p></div></div><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Separa varias mediciones con «otra medición» o un salto de línea<textarea name="voiceText" rows="2" placeholder="Ej. Tabique del salón, 3,20 m de largo por 2,50 m de alto"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Interpretar y calcular</button></div><details class="measurement-adjustments" '+(editing||measurementReviewReady?'open':'')+'><summary>Revisar o corregir datos manualmente</summary><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="0.001" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="0.001" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="0.001" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="measurement-openings" '+(editing?.elementId?'hidden':'')+'><strong>'+(editing?.elementId?'Huecos vinculados · edítalos en el plano':'Huecos de puertas y ventanas (opcional)')+'</strong><p class="field-help">Añade las medidas y cantidades. Se descontarán de la superficie neta.</p><div class="form-grid"><label>Puertas · cantidad<input name="doorCount" type="number" min="0" step="1" value="'+(editing?.openings?.doors?.count??0)+'"></label><label>Puertas · ancho (m)<input name="doorWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.width??0)+'"></label><label>Puertas · alto (m)<input name="doorHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.height??0)+'"></label><label>Ventanas · cantidad<input name="windowCount" type="number" min="0" step="1" value="'+(editing?.openings?.windows?.count??0)+'"></label><label>Ventanas · ancho (m)<input name="windowWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.width??0)+'"></label><label>Ventanas · alto (m)<input name="windowHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.height??0)+'"></label></div></div></details><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><div id="measurementReview" class="measurement-review" hidden></div><p class="formula-note">Superficie = longitud × anchura × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones.</p><div class="form-actions"><button class="primary-button" type="'+(editing?'submit':'button')+'" '+(editing?'':'data-action="parse-measurement"')+'>'+(editing?'Guardar cambios':'Interpretar y revisar')+'</button>'+'<button class="small-button" type="button" data-action="clear-measurement-draft">Borrar</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></section>'+detail+'<section class="module-panel"><div class="panel-heading"><div><h3>Mediciones registradas</h3><p>'+d.measurements.length+' registros en este proyecto. Pulsa «Ver detalle» para consultar cada uno.</p></div><button class="small-button" data-action="export-measurements">Exportar CSV</button></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Partida</th><th>Unidad</th><th>Repeticiones</th><th>Dimensiones</th><th>Resultado</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+'</section>';
 }
 const measurementParser=globalThis.LQDDMeasurementParser;
@@ -742,7 +740,8 @@ function renderVoiceMaterialEstimate(p){
  out.innerHTML='<strong>Previsión automática de materiales · '+fmt(e.area)+' m² de muro</strong><ul><li>'+esc(p.brick.type)+': <b>'+e.brickCount+' unidades</b> (incluye '+e.wastePct+' % de merma)</li>'+(e.sandM3!==undefined?'<li>Mortero húmedo estimado: <b>'+fmt(e.mortarWetM3)+' m³</b></li><li>Cemento: <b>'+e.cementBags25+' sacos de 25 kg</b></li><li>Arena: <b>'+fmt(e.sandM3)+' m³</b></li>':'<li>Falta el ancho/espesor del ladrillo para calcular mortero, cemento y arena.</li>')+'</ul><small>Hipótesis usadas: junta de '+fmt(e.jointCm)+' cm, merma '+fmt(e.wastePct)+' %, mortero '+esc(e.mix)+' y factor seco '+fmt(e.dryFactor||1.33)+'. Revisa las hipótesis y la ficha del fabricante antes de comprar.</small>';
 }
 function measurementDimensions(m){
- const axes=m.unit==='m³'?[m.length,m.width,m.height]:m.unit==='m²'?[m.length,m.width||m.height]:[m.length];
+ if(m.category==='estancia'&&m.elementId&&m.perimeter)return fmt(m.perimeter)+' m perímetro';
+ const axes=m.unit==='m³'||m.unit==='ud'?[m.length,m.width,m.height]:m.unit==='m²'?[m.length,m.width||m.height]:[m.length];
  return axes.filter(n=>Number(n)>0).map(n=>fmt(n)).join(' × ')||'—';
 }
 function spokenWorkName(value,fallback){
@@ -847,11 +846,7 @@ function measurementResult(unit,l,w,h,q){
  if(unit==='ml')return l*q;
  return q;
 }
-function saveMeasurementToProject(d,m,clear=true){
- const before=structuredClone(d);
- const index=d.measurements.findIndex(x=>x.id===m.id),old=d.measurements[index];
- if(old){
-  d.measurements[index]={...old,...m};
+function updateMeasurementLinks(d,old,m){
   for(const x of d.materials.filter(x=>x.measurementId===m.id)){
    if(x.calculationMode==='advanced-system'){x.stale=true;continue}
    if(Number.isFinite(x.consumption)&&old.unit===m.unit){
@@ -865,9 +860,16 @@ function saveMeasurementToProject(d,m,clear=true){
      const line=d.budget.find(l=>l.sourceId===x.id);
      if(line&&line.quantity===old.result)line.quantity=m.result;
     }
-   }else if(!x.materialId){x.quantity=m.result;x.name=m.name;if(x.unit!==m.unit)x.unitPrice=0;x.unit=m.unit}
+   }else if(!x.materialId&&!x.calculationGroupId&&!x.sourceId){x.quantity=m.result;x.name=m.name;if(x.unit!==m.unit)x.unitPrice=0;x.unit=m.unit}
   }
   d.budgetQuoteReady=false;
+}
+function saveMeasurementToProject(d,m,clear=true){
+ const before=structuredClone(d);
+ const index=d.measurements.findIndex(x=>x.id===m.id),old=d.measurements[index];
+ if(old){
+  d.measurements[index]={...old,...m};
+  updateMeasurementLinks(d,old,m);
  }else d.measurements.push(m);
  if(!persistData()){Object.assign(d,before);return false}
  if(!clear)return true;
@@ -2912,10 +2914,10 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
- if(action==='send-saved-measurement-materials'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;openSection('materiales',selectedProjectId);openMaterialMeasurement(m.id);return;}
+ if(action==='send-saved-measurement-materials'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(m.unit==='ud'&&m.elementId&&m.sourcePlan){alert('Esta pieza se mide por unidades. Usa «Pasar a presupuesto» para indicar su precio por unidad.');return;}openSection('materiales',selectedProjectId);openMaterialMeasurement(m.id);return;}
  if(action==='view-measurement'){openSection('mediciones',selectedProjectId,{measurementId:button.dataset.id});return}
  if(action==='close-measurement-detail'){closeRouteDetail({measurementId:null});return}
- if(action==='edit-measurement'){event.preventDefault();event.stopPropagation();editingMeasurementId=button.dataset.id;viewingMeasurementId=null;updateRoute({measurementId:null});renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
+ if(action==='edit-measurement'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(m?.elementId&&m.sourcePlan){if(m.planId&&window.LQDDOpenPlanMeasurement){openSection('planos',selectedProjectId);if(!window.LQDDOpenPlanMeasurement(m.planId,m.elementId))alert('No se encuentra el plano de origen en este dispositivo. Abre o recupera el plano guardado.');}else alert('Esta medición está vinculada al plano. Modifica allí sus medidas y vuelve a enviarla a Mediciones para actualizarla sin duplicados.');return}event.preventDefault();event.stopPropagation();editingMeasurementId=button.dataset.id;viewingMeasurementId=null;updateRoute({measurementId:null});renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
  if(action==='delete-measurement'){
   event.preventDefault();event.stopPropagation();
   if(!confirm('¿Eliminar definitivamente esta medición? Los materiales vinculados conservarán sus datos, pero dejarán de estar asociados a ella.'))return;
@@ -2994,17 +2996,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=156"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=160"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v159')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v160')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v159');
+   sessionStorage.setItem('lqdd-sw-reloaded','v160');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=156',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=160',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=156'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=160'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

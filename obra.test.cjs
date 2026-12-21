@@ -29,7 +29,7 @@ function app(withHistory=false){
  globalThis.api={supply,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
- return {...context.api,element,target:context.target,history:context.window.history,window:context.window}
+ return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
 }
 const draft={name:'Tabique de bloques de hormigón',unit:'m²',length:11,width:3,quantity:1,doorCount:1,doorWidth:1,doorHeight:2,querySelectorAll:()=>[]};
 test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
@@ -519,4 +519,53 @@ test('Medición interior · resta espesores, conserva superficie entre ejes y re
  const l=[[0,0],[6,0],[6,2],[3,2],[3,4],[0,4]];
  const lw=l.map(([x1,y1],i)=>({id:'l'+i,x1,y1,x2:l[(i+1)%l.length][0],y2:l[(i+1)%l.length][1],thickness:.15}));
  assert.equal(a.roomInterior(a.enclosures(lw)[0],lw),null);
+});
+
+test('Alzado · cotas reales de puerta, ventana, inicio, alféizar y área neta',()=>{
+ const s=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.api={wallElevation,paintTechnical};})();'),ctx);
+ const p={walls:[{id:'m',x1:3,y1:4,x2:3,y2:10,height:2.7,thickness:.2}],openings:[{id:'d',type:'door',wallId:'m',t:1/6,width:.8,height:2.1,sill:0},{id:'v',type:'window',wallId:'m',t:2/3,width:1.2,height:1.15,sill:.95}]};
+ const m=ctx.api.wallElevation(p,'m');assert.equal(m.length,6);assert.equal(m.height,2.7);assert.equal(m.thickness,.2);
+ assert.equal(m.openings[0].a,.6);assert.equal(m.openings[1].center,4);assert.ok(Math.abs(m.openings[1].z1-2.1)<1e-8);assert.ok(Math.abs(m.net-(6*2.7-.8*2.1-1.2*1.15))<1e-8);
+ const calls=[],brush=new Proxy({}, {get:(_,key)=>(...args)=>calls.push([key,...args]),set:()=>true});const canvas={getBoundingClientRect:()=>({width:320,height:260}),getContext:()=>brush};
+ ctx.api.paintTechnical(canvas,m,'elevation');assert.ok(calls.some(c=>c[0]==='fillText'&&c[1]==='6,00 m'));assert.ok(calls.some(c=>c[0]==='fillText'&&c[1]==='H2'));assert.equal(canvas.width,320);
+ assert.equal(ctx.api.wallElevation(p,'missing'),null);
+});
+test('Sección A–A · corte transversal real, dintel, alféizar, muros en diagonal y objetos girados',()=>{
+ const s=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.api={sectionGeometry,sectionInterval,newElement};})();'),ctx);
+ const a=ctx.api,wall={id:'w',kind:'wall',x1:0,y1:0,x2:8,y2:0,height:2.7,thickness:.2},door={id:'d',type:'door',wallId:'w',t:.25,width:.8,height:2.1, swingAngle:0},window={id:'v',type:'window',wallId:'w',t:.625,width:1.2,height:1.2,sill:.9};
+ const bed=a.newElement('bed',{x:3,y:2});bed.angle=90;
+ const p={walls:[wall],openings:[door,window],elements:[bed]};
+ const wallCut=a.sectionGeometry(p,'y',1).parts.filter(p=>p.kind==='wall');assert.equal(wallCut.length,1);assert.ok(Math.abs(wallCut[0].b-wallCut[0].a-.2)<1e-8);assert.equal(wallCut[0].z1,2.7);
+ const d=a.sectionGeometry(p,'y',2).parts.filter(p=>p.kind==='wall');assert.equal(d.length,1);assert.equal(d[0].z0,2.1);
+ const v=a.sectionGeometry(p,'y',5).parts.filter(p=>p.kind==='wall');assert.equal(v.length,2);assert.equal(v[0].z1,.9);assert.equal(v[1].z0,2.1);
+ const obj=a.sectionGeometry(p,'x',2).parts.filter(p=>p.kind==='object');assert.ok(obj.length>=1);assert.ok(obj.some(p=>Math.abs(p.b-p.a-2)<1e-8));
+ p.layers={objects:false};assert.ok(!a.sectionGeometry(p,'x',2).parts.some(p=>p.kind==='object'));
+ const diagonal={walls:[{id:'diag',x1:0,y1:0,x2:4,y2:4,height:3,thickness:.2}],openings:[],elements:[]};
+ const cut=a.sectionGeometry(diagonal,'x',2).parts[0];assert.ok(Math.abs(cut.b-cut.a-.2*Math.SQRT2)<1e-8);
+ assert.equal(a.sectionGeometry(diagonal,'x',99).parts.length,0);assert.equal(a.sectionGeometry(diagonal,'z',2),null);
+});
+test('Mediciones de piezas · unidades estables, categorías, dimensiones, filtros y capas',()=>{
+ const s=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.api={planPieceMeasurements,newElement};})();'),ctx);
+ const a=ctx.api,bed=a.newElement('bed',{x:1,y:2}),switcher=a.newElement('switch',{x:0,y:0}),p={id:'p',walls:[{id:'w'}],openings:[{id:'d',wallId:'w',type:'door',width:.8,height:2.1}],elements:[bed,switcher],layers:{objects:false}};
+ const all=a.planPieceMeasurements(p);assert.equal(all.length,3);assert.equal(all[0].elementId,'p-piece-d');assert.equal(all[0].length,.8);assert.equal(all[1].width,2);assert.equal(all[2].unit,'ud');assert.equal(a.planPieceMeasurements(p,'openings').length,1);assert.equal(a.planPieceMeasurements(p,'objects').length,2);assert.equal(a.planPieceMeasurements(p,'installations').length,1);
+ bed.width=1.6;assert.equal(a.planPieceMeasurements(p)[1].elementId,all[1].elementId);assert.equal(a.planPieceMeasurements(p)[1].length,1.6);
+});
+test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie; protege presupuesto y evita duplicados',()=>{
+ const a=app();const d=a.dataFor(),piece={elementId:'p-piece-d',planId:'p',category:'door',unit:'ud',name:'Puerta 1',length:.8,height:2.1,area:1.68},wall={elementId:'p-w',planId:'p',category:'wall',name:'Tabique',length:4,width:2.5,height:2.5,area:10};
+ assert.ok(a.importPlan([piece,wall],'Plano').ok);assert.equal(d.measurements.length,2);
+ const [door,prior]=d.measurements;assert.equal(door.result,1);assert.equal(door.unit,'ud');assert.equal(prior.result,10);
+ assert.equal(a.importPlan([piece,wall],'Plano').count,0);
+ d.materials=[{id:'mat',measurementId:prior.id,calculationGroupId:'group',calculationMode:'advanced-system',calculated:80}];
+ d.budget=[{measurementId:door.id,name:'Puerta 1',quantity:1,unit:'ud',unitPrice:120},{measurementId:prior.id,name:'Tabique',quantity:10,unit:'m²',unitPrice:20},{measurementId:prior.id,materialId:'mat',quantity:80,unit:'ud',unitPrice:1},{measurementId:prior.id,calculationGroupId:'group',sourceId:'group',quantity:80,unit:'ud',unitPrice:1}];
+ const change=[{...piece,length:.9,area:1.89,name:'Puerta terraza'},{...wall,length:5,area:12.5}];a.setConfirm(()=>false);
+ assert.equal(a.importPlan(change,'Plano').ok,false);assert.equal(d.measurements[0].length,.8);
+ a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
+ assert.equal(a.importPlan(change,'Plano').count,0);
+});
+test('v160 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=160'));assert.ok(sw.includes(path+'?v=160'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v160'));assert.ok(script.includes("register('./sw.js?v=160'"));
 });

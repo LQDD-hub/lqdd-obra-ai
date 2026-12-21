@@ -1096,3 +1096,25 @@ dialog.ops{margin:auto}
 .pc-room-row .pc-room-finish{grid-column:1/-1}
 .pc-room-finish select{font-size:13px}
 @media(max-width:520px){.pc-pick-bar select,.pc-catalog-bar select{font-size:13px}.pc-catalog-bar button{padding:6px 8px;font-size:12px}}
+
+/* Alzado y corte vertical: cotas legibles y controles compactos para móvil. */
+.pc-technical [hidden],.pc-piece-measure [hidden]{display:none!important}
+.pc-tech-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0}
+.pc-tech-mode label{min-width:0;display:grid;gap:4px;color:#d9e7f6;font-size:12px;font-weight:650}
+.pc-tech-mode select,.pc-tech-mode input[type=number]{background:#0d1929;color:#edf5ff;border:1px solid #405872;border-radius:9px;min-height:42px;width:100%;min-width:0;font-size:14px;padding:7px}
+#pcTechCut{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px}
+#pcTechSlider{grid-column:1/-1;width:100%;accent-color:#ffc568;min-height:30px}
+#pcTechCanvas{display:block;width:100%;height:clamp(245px,42vh,405px);border:1px solid #9aabba;border-radius:10px;background:#f8fafc}
+.pc-tech-readout{display:grid;gap:5px;margin:10px 0;color:#e5eef7;line-height:1.35;min-width:0}
+.pc-tech-readout>strong{font-size:15px}.pc-tech-readout small{color:#b6cadd;font-size:12px}
+.pc-tech-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pc-tech-stats span{background:#1b3047;padding:8px;border-radius:8px;color:#b9c9da;font-size:11px;display:grid;gap:2px}
+.pc-tech-stats b{font-size:16px;color:#a6f2d8;white-space:nowrap}
+.pc-tech-hole{border-top:1px solid #354c65;padding:8px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;font-size:13px}
+.pc-tech-hole small{grid-column:1/-1;overflow-wrap:anywhere}.pc-tech-hole span{white-space:nowrap;color:#ffd299}
+.pc-tech-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pc-tech-actions button,.pc-piece-measure>button{min-height:43px;white-space:normal;overflow-wrap:normal;font-size:13px;padding:6px}
+.pc-piece-measure .pc-tech-mode{grid-template-columns:1fr}.pc-piece-measure>button{width:100%}
+@media(max-width:390px){.pc-technical .pc-tech-mode{grid-template-columns:1fr}.pc-tech-stats b{font-size:14px}}
+#pcTechMap{grid-column:1/-1;width:100%;height:160px;display:block;border:1px solid #9aabba;border-radius:9px;background:#f8fafc;touch-action:pan-y;cursor:crosshair}
+#pcTechCut>small{grid-column:1/-1;color:#b6cadd;font-size:12px}
