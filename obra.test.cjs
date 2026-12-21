@@ -347,3 +347,22 @@ test('Visor original · las anotaciones se ocultan por defecto y vuelven al desp
  api.beginCalibration('5,20');assert.equal(api.state().mode,'calibrate');assert.equal(nodes['#lqddCalibrationCancel'].hidden,false);assert.deepEqual(calls.at(-1),['is-reference',false]);
  api.resetViewer();assert.equal(api.state().mode,'idle');assert.equal(api.state().afterScale,false);assert.equal(api.state().scale,.01);assert.equal(api.state().count,1);
 });
+test('Dictado sencillo · acepta medidas sin unidad y decimales hablados',()=>{
+ const context={window:{}};
+ vm.runInNewContext(fs.readFileSync('src/modules/plans/voice-drawing.js','utf8'),context);
+ const parse=context.window.LQDDPlanVoice.parse;
+ for(const [text,expected] of [['Muro de 2,50',2.5],['muro de dos con cincuenta',2.5],['muro de dos coma cincuenta',2.5],['muro de 250 centímetros',2.5],['tabique de 3',3],['pared de 4.25 a 90 grados',4.25]]){
+  const r=parse(text);assert.equal(r.errors.length,0,text);assert.equal(r.commands[0].length,expected,text)
+ }
+ assert.equal(parse('muro de 2,50 a 90 grados').commands[0].angle,90);
+ assert.equal(parse('rectángulo de 5 por 4').commands[0].height,4);
+ assert.equal(parse('puerta de 0,82 a 1 del inicio').commands[0].width,.82);
+ assert.equal(parse('puerta de 0,82 a 1 del inicio').commands[0].offset,1);
+});
+test('Dictado de muro · selecciona y muestra la longitud, sale de Borrar',()=>{
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(fs.readFileSync('src/modules/plans/voice-drawing.js','utf8'),context);
+ const s=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.run=()=>{current={walls:[],openings:[]};tool="delete";root={querySelector:s=>({value:s==="#pcVoiceText"?"Muro de 2,50":.15,style:{}})};setTool=t=>{tool=t};renderSelection=()=>{};draw=()=>{};fitPlan=()=>{};applyVoiceCommands();return {tool,selected,dimension:selectedDimension().label,wall:current.walls[0]}};})();'),context);
+ const r=context.run();assert.equal(r.tool,'select');assert.equal(r.selected.kind,'wall');assert.equal(r.dimension,'Muro · 2,50 m');assert.equal(r.wall.x2-r.wall.x1,2.5);
+});

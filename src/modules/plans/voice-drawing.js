@@ -5,15 +5,15 @@ function normalize(input){
  let s=String(input||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,' ');
  s=s.replace(/\b(coma|con)\s+(cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,(m,a,b)=>'.'+words[b]);
  s=s.replace(/\b(cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos)\b/g,m=>words[m]);
- return s.replace(/(\d),(\d)/g,'$1.$2').replace(/\s+\./g,'.').replace(/\.\s+/g,'.').replace(/\bmetros?\b/g,'m').replace(/\bcentimetros?\b/g,'cm').replace(/\s+/g,' ').trim();
+ return s.replace(/(\d+)\s+(?:coma|con)\s+(\d+)/g,'$1.$2').replace(/(\d),\s*(\d)/g,'$1.$2').replace(/\s+\./g,'.').replace(/\.\s+/g,'.').replace(/\bmetros?\b/g,'m').replace(/\bcentimetros?\b/g,'cm').replace(/\s+/g,' ').trim();
 }
 function value(n,u){const v=Number(n);return u==='cm'?v/100:v}
 function parse(input){
  const text=normalize(input),commands=[];
  if(!text)return{commands:[],errors:['No se ha recibido ningún dictado.']};
- const rectangle=text.match(/\brectangulo\s+(?:de\s+)?(\d+(?:\.\d+)?)\s*(?:por|x)\s*(\d+(?:\.\d+)?)\s*m\b/);
+ const rectangle=text.match(/\brectangulo\s+(?:de\s+)?(\d+(?:\.\d+)?)(?:\s*(m|cm)\b)?\s*(?:por|x)\s*(\d+(?:\.\d+)?)(?:\s*(m|cm)\b)?(?=\s|$|[.,;])/);
  if(rectangle){
-  const w=Number(rectangle[1]),h=Number(rectangle[2]);
+  const w=value(rectangle[1],rectangle[2]||rectangle[4]),h=value(rectangle[3],rectangle[4]||rectangle[2]);
   if(w<=0||h<=0)return{commands:[],errors:['Las medidas del rectángulo deben ser mayores que cero.']};
   commands.push({type:'rectangle',width:w,height:h});
  }
@@ -22,13 +22,13 @@ function parse(input){
  for(const part of parts){
   if(/\b(gira|giramos|dobla)\s+(?:a la\s+)?derecha\b/.test(part)){turn-=90;continue}
   if(/\b(gira|giramos|dobla)\s+(?:a la\s+)?izquierda\b/.test(part)){turn+=90;continue}
-  const opening=part.match(/\b(puerta|ventana)\s+(?:de\s+)?(\d+(?:\.\d+)?)\s*(m|cm)\b/);
+  const opening=part.match(/\b(puerta|ventana)\s+(?:de\s+)?(\d+(?:\.\d+)?)(?:\s*(m|cm)\b)?(?=\s|$|[.,;])/);
   if(opening){
-   const offset=part.match(/\b(?:a|desde)\s+(\d+(?:\.\d+)?)\s*(m|cm)\s+(?:del|desde el)\s+inicio\b/);
+   const offset=part.match(/\b(?:a|desde)\s+(\d+(?:\.\d+)?)(?:\s*(m|cm)\b)?\s+(?:del|desde el)\s+inicio\b/);
    commands.push({type:'opening',kind:opening[1],width:value(opening[2],opening[3]),offset:offset?value(offset[1],offset[2]):null});
    continue;
   }
-  const segment=part.match(/\b(tabique(?:\s+interior)?|muro(?:\s+exterior)?|pared)\s+(?:de\s+)?(\d+(?:\.\d+)?)\s*(m|cm)\b(?:.*?\b(?:a|con angulo)\s*(-?\d+(?:\.\d+)?)\s*(?:grados|°))?/);
+  const segment=part.match(/\b(tabique(?:\s+interior)?|muro(?:\s+exterior)?|pared)\s+(?:de\s+)?(\d+(?:\.\d+)?)(?:\s*(m|cm)\b)?(?=\s|$|[.,;])(?:.*?\b(?:a|con angulo)\s*(-?\d+(?:\.\d+)?)\s*(?:grados|°))?/);
   if(segment){
    const kind=segment[1].startsWith('tabique')?'partition':'wall';
    commands.push({type:'segment',kind,length:value(segment[2],segment[3]),angle:segment[4]===undefined?(turn===0?null:turn):Number(segment[4])+turn});
