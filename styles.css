@@ -848,3 +848,29 @@ img, svg{
  #mcPrint tr{break-inside:avoid}
  #mcPrint h2{text-align:right}
 }
+
+.work-context{display:flex;align-items:end;gap:12px;padding:12px 14px;background:#102840;color:#fff;border-radius:16px;margin-bottom:12px}
+.work-context label,.save-target label{display:grid;gap:6px;min-width:0;flex:1;font-size:13px;font-weight:650}
+.work-context select,.save-target select,.save-target input,.pc-fields select{width:100%;min-width:0;min-height:44px;background:white;color:#14263d;border:1px solid #c1ccda;border-radius:10px;font-size:16px;padding:8px}
+.save-target{width:min(420px,94vw);margin:auto;max-height:88dvh;overflow:auto}
+.save-target form{display:grid;gap:14px}
+.save-target [hidden]{display:none!important}
+#mcPreview,#measurementReview{scroll-margin-top:86px}
+#mcPreview summary{font-weight:750;cursor:pointer;padding:14px 0}
+#mc .mc-actions,.plan-creator-actions,.budget-total-actions{flex-wrap:wrap}
+#mc a,.module-panel a{color:inherit;text-decoration:underline}
+#pcStatus{min-height:24px}
+@media(max-width:600px){
+ .work-context,.module-panel,.project-workspace,.quote-sheet,.quote-editor-grid>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .work-context button,.form-actions button,#mc button,.pc-fields input{min-height:42px}
+ .form-actions,.budget-total-actions{display:grid;grid-template-columns:1fr;gap:8px}
+ .quote-table-wrap{overflow:auto}
+ #mc .mc-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mc .mc-actions button{white-space:normal}
+ .module-panel:has(#measurementForm)~.module-panel .data-table :is(td,th):nth-child(3),.module-panel:has(#measurementForm)~.module-panel .data-table :is(td,th):nth-child(4){display:none}
+}
+@media print{.work-context,.no-print{display:none!important}.quote-table tr,.quote-totals,.quote-signatures{break-inside:avoid}.quote-table-wrap{overflow:visible}}
+#planCreatorMount.pc-expanded{position:fixed;inset:0;z-index:9999;overflow:auto;background:#0b1727;padding:12px}
+#planCreatorMount.pc-expanded .plan-creator-stage{height:60dvh;max-height:none}
+#planCreatorMount.pc-expanded #pcCanvas{height:100%}
+.quote-field select{padding:10px;border-radius:8px;font-size:16px}
