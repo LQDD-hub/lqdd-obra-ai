@@ -199,3 +199,17 @@ test('La PWA conserva los dos editores de la misma versión y ofrece el plano si
  events.fetch({request:{method:'GET',url:scope+'?app',mode:'navigate'},respondWith:p=>result=p});
  assert.equal(await result,scope+'index.html')
 });
+test('Presupuesto móvil y PDF · descripción completa y céntimos en las dos vistas',()=>{
+ const a=app(),d=a.dataFor();
+ d.budgetQuote={vatRate:21};d.budgetQuoteReady=true;
+ d.budget=[{name:'Alicatado de paredes',quantity:9.06,unit:'m²',unitPrice:15},{name:'Ladrillos · Tabique · Macizo perforado',quantity:383,unit:'ud',unitPrice:.18}];
+ const html=a.renderBudget(),cards=html.split('class="quote-cards">')[1].split('class="quote-table-wrap"')[0],table=html.split('class="quote-table">')[1].split('</table>')[0];
+ for(const view of [cards,table]){
+  for(const word of ['Alicatado de paredes','Ladrillos · Tabique · Macizo perforado','135,90 €','68,94 €','0,18 €','15,00 €'])assert.ok(view.includes(word),word)
+ }
+ assert.match(cards,/9,06 m²/);assert.match(table,/Descripción de la partida/);
+ assert.equal((table.match(/<td/g)||[]).length,12);
+ d.budgetQuote.style='compact';
+ const simple=a.renderBudget();assert.match(simple,/204,84 €/);
+ assert.equal((simple.match(/class="quote-item"/g)||[]).length,1)
+});
