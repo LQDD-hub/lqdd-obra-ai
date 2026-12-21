@@ -1028,3 +1028,34 @@ dialog.ops{margin:auto}
 #planViewer #lqddEditorStatus{width:100%;box-sizing:border-box;margin:0!important;font-size:12px!important}
 #planViewer #lqddAdvanced .lqdd-editor-primary-tools,#planViewer #lqddAdvanced .lqdd-editor-extra-tools>div{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 #planViewer #lqddAdvanced .lqdd-editor-primary-tools button,#planViewer #lqddAdvanced .lqdd-editor-extra-tools button{min-height:44px!important;font-size:12px!important;overflow-wrap:normal!important}
+
+/* Inspector compacto y herramientas técnicas del creador de planos. */
+.pc-mobile-workspace>.pc-inspector{order:0;min-width:0;border:1px solid #405872;border-radius:12px;padding:8px 10px;background:#172b40}
+.pc-inspector[hidden],#pcInspectorStatus[hidden]{display:none!important}
+.pc-inspector>summary{cursor:pointer;font-size:13px;font-weight:700;color:#e5edf6;min-height:28px;line-height:1.4;padding:5px 0}
+#pcInspector>.pc-selection{margin-top:6px;border:0;padding:4px 0;background:transparent;gap:8px;min-width:0}
+.pc-selection-title strong{min-width:0;overflow-wrap:normal}
+#pcInspector .pc-selection-title button{flex:none;white-space:nowrap;overflow-wrap:normal;min-height:38px;padding:6px 9px}
+#pcInspector .pc-field-wide{grid-column:1/-1}
+#pcInspector .pc-fields{gap:7px;min-width:0}
+#pcInspector .pc-fields input,#pcInspector .pc-fields select{box-sizing:border-box;min-width:0;max-width:100%;font-size:14px;min-height:40px;padding:7px;background:#0d1929;color:#f5f8fc;border-color:#51677e}
+#pcInspector .pc-fields label{min-width:0;line-height:1.25;overflow-wrap:normal}
+#pcInspectorStatus{margin:8px 0 0;color:#a6f2d8;font-size:12px}
+#pcInspectorStatus[data-error="true"]{color:#ffb19a}
+#pcRoomList{display:grid;gap:7px;margin:9px 0}
+.pc-room-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:5px 8px;padding:7px;border:1px solid #405872;border-radius:9px}
+.pc-room-row label{display:grid;gap:4px;min-width:0;font-size:12px;color:#d4e5f6}
+.pc-room-row input{width:100%;min-width:0;box-sizing:border-box;padding:8px;background:#0d1929;color:white;border:1px solid #51677e;border-radius:7px;font:inherit;min-height:38px}
+.pc-room-row strong{font-size:14px;white-space:nowrap;padding-bottom:8px;color:#a6f2d8}
+.pc-room-row small{grid-column:1/-1;color:#afc4db;font-size:11px}
+#pcModelCanvas{width:100%;height:clamp(280px,49vh,480px);display:block;border-radius:10px;margin:9px 0}
+.pc-model-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.pc-model-controls button{min-width:0;min-height:42px;font-size:12px;padding:6px 3px;white-space:normal;overflow-wrap:normal}
+.pc-view-tools button.active{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+.pc-view-tools button:disabled{opacity:.42;cursor:not-allowed}
+.pc-precision-tools{border-top:1px solid #405872;padding:5px 2px 0}
+.pc-precision-tools summary{font-size:12px;font-weight:700;color:#d4e5f6;cursor:pointer;padding:4px 2px}
+.pc-precision-tools>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:5px 0}
+.pc-precision-tools button{min-height:39px;font-size:12px;min-width:0;padding:5px}
+.pc-precision-tools button.active{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+.pc-mobile-workspace>.plan-creator-status{order:0;margin:0;padding:4px 2px;font-size:12px;line-height:1.3}

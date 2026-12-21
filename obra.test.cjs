@@ -366,3 +366,42 @@ test('Dictado de muro · selecciona y muestra la longitud, sale de Borrar',()=>{
  vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.run=()=>{current={walls:[],openings:[]};tool="delete";root={querySelector:s=>({value:s==="#pcVoiceText"?"Muro de 2,50":.15,style:{}})};setTool=t=>{tool=t};renderSelection=()=>{};draw=()=>{};fitPlan=()=>{};applyVoiceCommands();return {tool,selected,dimension:selectedDimension().label,wall:current.walls[0]}};})();'),context);
  const r=context.run();assert.equal(r.tool,'select');assert.equal(r.selected.kind,'wall');assert.equal(r.dimension,'Muro · 2,50 m');assert.equal(r.wall.x2-r.wall.x1,2.5);
 });
+
+test('Modelo 3D · respeta espesor, altura, dinteles, alféizar y anchuras en metros',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={modelGeometry};})();'),context);
+ const wall={id:'w',kind:'wall',x1:0,y1:0,x2:8,y2:0,height:2.7,thickness:.2},door={id:'d',type:'door',wallId:'w',t:.25,width:.8,height:2.1,sill:0,right:true,swingAngle:90},window={id:'v',type:'window',wallId:'w',t:.625,width:1.2,height:1.2,sill:.9};
+ const m=context.api.modelGeometry({walls:[wall],openings:[door,window]});
+ const volume=m.boxes.reduce((sum,b)=>sum+Math.hypot(b.b.x-b.a.x,b.b.y-b.a.y)*(b.z1-b.z0)*b.thickness,0);
+ assert.ok(Math.abs(volume-(8*2.7-.8*2.1-1.2*1.2)*.2)<1e-8);
+ assert.equal(m.panels.length,2);
+ const d=m.panels.find(p=>p.kind==='door'),v=m.panels.find(p=>p.kind==='window');
+ assert.ok(Math.abs(d.a.x-d.b.x)<1e-8);assert.ok(Math.abs(Math.abs(d.b.y-d.a.y)-.8)<1e-8);
+ assert.equal(v.z0,.9);assert.equal(v.z1,2.1);assert.ok(Math.abs(v.b.x-v.a.x-1.2)<1e-8);
+ assert.ok(m.boxes.every(b=>b.z0>=0&&b.z1<=2.7));
+});
+test('Inspector de ventana · nombre, anchura, altura, alféizar y eje; rechaza valores incompatibles',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const nodes=new Map();
+ for(const [id,value] of Object.entries({pcElementName:'Ventana salón',pcOpeningSelectedWidth:'1.4',pcOH:'1.2',pcSill:'0.9',pcOpeningOffset:'2.0'}))nodes.set('#'+id,{value});
+ nodes.set('#pcSelection',{innerHTML:''});nodes.set('#pcInspector',{hidden:true,open:false});nodes.set('#pcInspectorStatus',{hidden:true,dataset:{}});nodes.set('#pcStatus',{style:{}});
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={applyOpening,renderSelection,setup:(p,r)=>{current=p;root=r;selected={kind:"opening",id:"v"};draw=()=>{}},undo:()=>undoStack.length};})();'),context);
+ const plan={walls:[{id:'w',x1:0,y1:0,x2:4,y2:0,height:2.5}],openings:[{id:'v',type:'window',wallId:'w',t:.5,width:1.2,height:1.2,sill:0}]};
+ context.api.setup(plan,{querySelector:k=>nodes.get(k)||null});context.api.renderSelection();
+ assert.equal(nodes.get('#pcInspector').hidden,false);assert.equal(nodes.get('#pcInspector').open,false);
+ assert.match(nodes.get('#pcSelection').innerHTML,/Alféizar/);
+ nodes.get('#pcSill').value='2';context.api.applyOpening();assert.equal(plan.openings[0].sill,0);assert.equal(context.api.undo(),0);assert.equal(nodes.get('#pcInspectorStatus').dataset.error,'true');
+ nodes.get('#pcSill').value='.9';context.api.applyOpening();assert.equal(plan.openings[0].width,1.4);assert.equal(plan.openings[0].sill,.9);assert.equal(plan.openings[0].name,'Ventana salón');assert.equal(context.api.undo(),1);
+});
+test('Desplazar vista no modifica geometría y Deshacer/Rehacer recupera las medidas',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={setup:p=>{current=p;tool="pan";draw=()=>{};render=()=>{};renderSelection=()=>{};status=()=>{}},onDown,onMove,onUp,snapshot,historyStep,get:()=>({current,panX,panY})};})();'),context);
+ const plan={walls:[{id:'w',x1:0,y1:0,x2:3,y2:0}],openings:[]},api=context.api;
+ api.setup(plan);const e={pointerId:1,clientX:10,clientY:20,currentTarget:{setPointerCapture(){}}};api.onDown(e);api.onMove({...e,clientX:55,clientY:50});api.onUp(e);
+ assert.equal(api.get().panX,45);assert.equal(api.get().panY,30);assert.equal(plan.walls[0].x2,3);
+ api.snapshot();plan.walls[0].x2=5;api.historyStep(false);assert.equal(api.get().current.walls[0].x2,3);
+ api.historyStep(true);assert.equal(api.get().current.walls[0].x2,5);
+});
