@@ -94,15 +94,17 @@ async function importDrawing(data){
    }
   }
   let next,skipped=0;
-  if(reopen){next=structuredCopy(prev);if(!next.sourceRoomLabels?.length&&data.labels?.length)next.sourceRoomLabels=data.labels.filter(l=>window.LQDDPlanDesigner?.labelType(l.text)&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({text:l.text.slice(0,100),x:(l.x-data.width/2)*data.ratio,y:(l.y-data.height/2)*data.ratio}))}
+  if(reopen){next=structuredCopy(prev);if(!next.sourceRoomLabels?.length&&data.labels?.length&&!next.background.crop)next.sourceRoomLabels=data.labels.filter(l=>window.LQDDPlanDesigner?.labelType(l.text)&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({text:l.text.slice(0,100),x:(l.x-data.width/2)*data.ratio,y:(l.y-data.height/2)*data.ratio}))}
   else{
+   const original=data,region=window.LQDDPlanImport?.croppedGeometry(data,data.crop);if(region)data=region;
    const result=translatePlan(data);next=result.plan;skipped=result.skipped;
    const canvas=document.createElement('canvas'),k=Math.min(1,2400/Math.max(data.width,data.height));
    canvas.width=Math.max(1,Math.round(data.width*k));canvas.height=Math.max(1,Math.round(data.height*k));
-   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(data.base,0,0,canvas.width,canvas.height);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+   if(region){const r=region.sourceRegion;ctx.drawImage(original.base,r.x,r.y,r.width,r.height,0,0,canvas.width,canvas.height)}else ctx.drawImage(data.base,0,0,canvas.width,canvas.height);
    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
    if(!blob)throw Error('No se pudo preparar el fondo.');
-   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source};
+   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source,...(data.sourceRegion?{crop:data.sourceRegion,originalWidth:data.originalWidth,originalHeight:data.originalHeight}:{})};
    await backgroundFile(ref.id,blob);next.background=ref;
    try{
     const detected=analyzeRasterCanvas(canvas,ref);
@@ -1814,7 +1816,7 @@ function loadDrawingSettings(){
 }
 // La superficie de trabajo permanece visible. Los controles secundarios se abren a demanda.
 let designProposals=[],designSignature='';
-function designerRooms(){return window.LQDDPlanDesigner?.identify(current,enclosures(current.walls))||[]}
+function designerRooms(){return window.LQDDPlanDesigner?.identify(current,enclosures(current.walls).filter(r=>r.area>=1))||[]}
 function designerKey(){return JSON.stringify([current.id,current.walls,current.openings,elements(current),current.roomUses,current.roomNames,current.sourceRoomLabels])}
 function renderDesigner(){
  const p=$('[data-pc-panel="design"]',root),api=window.LQDDPlanDesigner;if(!p||!api)return;
@@ -1936,7 +1938,7 @@ function organizeWorkspace(){
  for(const el of initial){if(el.matches('.pc-underlay,details.pc-settings,.plan-creator-actions')||el.querySelector('#pcSaved'))panel('more').append(el)}
  const contextTools=document.createElement('div');contextTools.className='pc-context-tools';
  const first=$('#pcObjectQuick',root);first.before(contextTools);contextTools.append(first,$('#pcWallQuick',root),$('#pcGroupQuick',root));contextTools.insertAdjacentHTML('beforeend','<div id="pcScanQuick" class="pc-smart-tools" hidden><button type="button" class="small-button" data-pc-drawer="review" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-background-toggle>Original</button></div><span id="pcContextHint">Toca una pieza para ajustarla</span>');
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v169</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v170</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="design" aria-expanded="false">Diseñador</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

@@ -1270,3 +1270,6 @@ dialog.ops{margin:auto}
 .pc-design-card>div{display:grid;grid-template-columns:1.3fr 1fr;gap:5px}
 .pc-design-card button{font-size:12px;padding:9px 5px}
 @media(max-width:420px){#planCreatorMount .pc-quick-menu{grid-template-columns:repeat(4,minmax(0,1fr))}#planCreatorMount .pc-quick-menu button{min-height:32px;font-size:11px}}
+#lqddImportScope{grid-column:1/-1;color:#c5eadd;font-size:.86rem;align-items:center;gap:8px}
+#lqddImportScope[hidden]{display:none!important}
+#lqddImportScope input{width:auto;min-width:18px}

@@ -1,10 +1,10 @@
 /* LQDD · Distribuciones locales, sin servicios externos ni cambios de estructura. */
 ((host)=>{
 'use strict';
-const kinds={living:['Salón','#e6dac5'],kitchen:['Cocina','#d3e6de'],bathroom:['Cuarto de baño','#d6e8f4'],bedroom:['Dormitorio','#e3dcf4'],storage:['Trastero','#eadfd1'],hall:['Pasillo / recibidor','#e8e8e3'],office:['Despacho','#dce9e7'],dining:['Comedor','#f0dfc8'],other:['Sin definir','#e8ebee']};
+const kinds={living:['Salón','#e6dac5'],kitchen:['Cocina','#d3e6de'],bathroom:['Cuarto de baño','#d6e8f4'],bedroom:['Dormitorio','#e3dcf4'],storage:['Trastero','#eadfd1'],hall:['Pasillo / recibidor','#e8e8e3'],office:['Despacho','#dce9e7'],dining:['Comedor','#f0dfc8'],terrace:['Terraza / patio','#f1e4cb'],other:['Sin definir','#e8ebee']};
 const styles=[{id:'comfort',name:'Cómoda',info:'Muebles principales y zona libre para circular.'},{id:'space',name:'Espaciosa',info:'Piezas más compactas y menos muebles.'},{id:'storage',name:'Más almacenamiento',info:'Prioriza armarios y almacenamiento si caben.'}];
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-function labelType(s){s=norm(s);if(/\b(cocina|kitchen)\b/.test(s))return 'kitchen';if(/\b(bano|aseo|wc|bathroom|toilet)\b/.test(s))return 'bathroom';if(/\b(dormitorio|habitacion|bedroom|dorm\.?|hab\.?)\b/.test(s))return 'bedroom';if(/\b(salon|estar|living|sala)\b/.test(s))return 'living';if(/\b(trastero|almacen|despensa|storage|lavadero)\b/.test(s))return 'storage';if(/\b(pasillo|recibidor|hall|distribuidor|entrada|corredor)\b/.test(s))return 'hall';if(/\b(despacho|estudio|office)\b/.test(s))return 'office';if(/\b(comedor|dining)\b/.test(s))return 'dining';return null}
+function labelType(s){s=norm(s);if(/\b(cocina|kitchen)\b/.test(s))return 'kitchen';if(/\b(bano|aseo|wc|bathroom|toilet)\b/.test(s))return 'bathroom';if(/\b(dormitorio|habitacion|bedroom|dorm\.?|hab\.?)\b/.test(s))return 'bedroom';if(/\b(salon|estar|living|sala)\b/.test(s))return 'living';if(/\b(trastero|almacen|despensa|storage|lavadero)\b/.test(s))return 'storage';if(/\b(pasillo|recibidor|hall|distribuidor|entrada|corredor)\b/.test(s))return 'hall';if(/\b(despacho|estudio|office)\b/.test(s))return 'office';if(/\b(comedor|dining)\b/.test(s))return 'dining';if(/\b(terraza|balcon|patio|terrace|balcony)\b/.test(s))return 'terrace';return null}
 function inside(p,pts){let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit}return hit}
 function bounds(pts){const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}}
 function dist(p,a,b){const x=b.x-a.x,y=b.y-a.y,l=x*x+y*y,t=l?Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/l)):0;return Math.hypot(p.x-a.x-x*t,p.y-a.y-y*t)}
@@ -31,7 +31,7 @@ const recipes={
  bathroom:{comfort:['shower','toilet','basin'],space:['shower','toilet','basin'],storage:['shower','toilet','basin','washer']},
  dining:{comfort:['table','chair','chair','chair','chair'],space:['table','chair','chair'],storage:['table','wardrobe','chair','chair']},
  storage:{comfort:['wardrobe','wardrobe'],space:['wardrobe'],storage:['wardrobe','wardrobe','wardrobe']},
- office:{comfort:['table','chair','wardrobe'],space:['table','chair'],storage:['table','chair','wardrobe','wardrobe']},hall:{comfort:[],space:[],storage:[]},other:{comfort:[],space:[],storage:[]}
+ office:{comfort:['table','chair','wardrobe'],space:['table','chair'],storage:['table','chair','wardrobe','wardrobe']},hall:{comfort:[],space:[],storage:[]},terrace:{comfort:['table','chair','chair'],space:['chair'],storage:['table','chair']},other:{comfort:[],space:[],storage:[]}
 };
 const wallTypes=new Set(['sofa','armchair','bed','singleBed','wardrobe','counter','sink','hob','fridge','washer','toilet','basin','shower','bath']);
 function candidatePositions(room,o,profile,index){

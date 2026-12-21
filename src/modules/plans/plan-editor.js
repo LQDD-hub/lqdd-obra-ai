@@ -102,12 +102,17 @@ function currentDimension(){
  return focusMeasure;
 }
 function focusedDoor(){const key=currentDimension();return key?.startsWith('o:')&&objects[Number(key.slice(2))]?.type==='door'?objects[Number(key.slice(2))]:null}
+function suggestedRegion(ratio=scale||base?.lqddGraphicalScale?.ratio){
+ const reader=window.LQDDPlanImport,designer=window.LQDDPlanDesigner;if(!base||!reader||!designer||!ratio)return null;
+ return reader.dwellingRegion(base.lqddRoomLabels||[],ratio,base.naturalWidth||base.width,base.naturalHeight||base.height,designer.labelType);
+}
 function advancedOpen(){return !!$('#lqddAdvanced')?.open}
 function syncViewerControls(){
  const advanced=advancedOpen(),calibrating=mode==='calibrate';
  const bar=$('#lqddDimensionBar');if(bar)bar.hidden=!advanced;
  layer?.classList?.toggle('is-reference',!advanced&&!calibrating);
- const badge=$('#lqddScaleState');if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':'Escala sin calibrar';
+ const badge=$('#lqddScaleState'),proposal=base?.lqddGraphicalScale;if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':proposal?'Escala gráfica detectada · 0–4 m':'Escala sin calibrar';
+ const hint=$('#lqddImportScope');if(hint){const r=suggestedRegion();hint.hidden=!r;if(r)$('#lqddScopeLabel').textContent='Usar solo la zona de vivienda ('+r.labels+' rótulos detectados)'}
  const cancel=$('#lqddCalibrationCancel');if(cancel)cancel.hidden=!(calibrating||!$('#lqddScaleForm')?.hidden);
 }
 function updateDoorQuick(){
@@ -196,10 +201,11 @@ el.innerHTML=groups.map(g=>section(g[0],g[1],g[2])).join('');paint();window.disp
 let afterScale=false,watchedStage=null,stageObserver=null,sizeObserver=null;
 async function sendToCreator(){
  if(!base||!layer||!base.isConnected||base!==baseElement())return msg('Espera a que se cargue la página.',true);
- if(mode!=='idle'&&draft.length)return msg('Termina o cancela el trazo antes de crear la copia.',true);
+ if(mode!=='idle'&&draft.length){if(!confirm('Hay un trazo sin terminar. ¿Cancelarlo para convertir el plano?'))return;cancelDraft()}
  if(!scale){
-  askScale(true);
-  return
+  const guess=base.lqddGraphicalScale;
+  if(guess&&confirm('Se ha localizado la escala gráfica de 0 a 4 metros de este PDF. ¿Usarla para convertir la vivienda? Cancelar permite calibrar manualmente.')){remember();scale=guess.ratio;save(false);syncViewerControls()}
+  else{askScale(true);return}
  }
  const button=$('#lqddConvert');
  if(!button||button.disabled)return;
@@ -212,7 +218,7 @@ async function sendToCreator(){
   if(!(width&&height&&Number.isFinite(scale)))throw Error('Revisa la imagen y la escala.');
   if(!window.LQDDImportDrawing)throw Error('Actualiza la aplicación para abrir el creador.');
   save(false);
-  const imported=await window.LQDDImportDrawing({base,width,height,ratio:scale,source:origin,name:source+' · '+pageKey,rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[]});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio:scale,source:origin,name:source+' · '+pageKey,rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked?suggestedRegion(scale):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;button.textContent=originalLabel}
 }
@@ -222,7 +228,7 @@ function startCopy(){
  sendToCreator()
 }
 
-function panel(){if($('#lqddPlanEditor'))return;const p=document.createElement('section');p.id='lqddPlanEditor';p.className='lqdd-editor';p.innerHTML='<div class="pc-copybar viewer-main-actions"><button id="lqddConvert" type="button" class="primary-button">Editar plano</button><button id="lqddScale" class="small-button" type="button">Calibrar escala</button><small id="lqddScaleState">Escala sin calibrar</small><form id="lqddScaleForm" hidden><label>Distancia real (m)<input id="lqddScaleMeters" type="text" inputmode="decimal" placeholder="Ej. 5,20" autocomplete="off" required></label><button type="submit" class="small-button">Marcar distancia</button></form><button id="lqddCalibrationCancel" class="small-button" type="button" hidden>Cancelar calibración</button><p id="lqddEditorStatus" class="field-help" role="status">Abre el editor para dibujar sobre una copia. El original permanece intacto.</p></div><details id="lqddAdvanced" class="lqdd-advanced"><summary>Herramientas avanzadas y anotaciones anteriores</summary><div class="lqdd-editor-tools"><div class="lqdd-editor-primary-tools"><button id="toolRoom" class="primary-button" type="button">Estancia</button><button id="toolWall" class="small-button" type="button">Pared</button><button id="toolDoor" class="small-button" type="button">Puerta</button><button id="toolWindow" class="small-button" type="button">Ventana</button><button id="toolDimension" class="small-button" type="button">Cota</button><button id="lqddAddPoint" class="small-button" type="button" disabled>Añadir punto</button><button id="lqddFinish" class="primary-button" type="button" disabled>Terminar</button><button id="lqddCancel" class="small-button" type="button" disabled>Cancelar</button><button id="lqddUndo" class="small-button" type="button">Deshacer</button><button id="lqddRedo" class="small-button" type="button">Rehacer</button></div><div class="lqdd-editor-extra-tools"><div><button id="lqddMove" class="small-button" type="button" title="Activa y arrastra los puntos amarillos">Mover puntos</button><button id="lqddDeleteLast" class="small-button" type="button" title="Quitar el último punto o elemento">Borrar</button><button id="lqddClear" class="small-button" type="button">Borrar todo</button><button id="lqddDetect" class="small-button" type="button">Detectar huecos</button><button id="lqddAccept" class="small-button" type="button" disabled>Añadir detectados</button><button id="lqddProps" class="small-button" type="button">Alturas / huecos</button><button id="lqddImport" class="small-button" type="button">A mediciones</button><button id="lqddExport" class="small-button" type="button">PNG</button><button id="lqddDxf" class="small-button" type="button">DXF</button><button id="lqddSave" class="small-button" type="button">Guardar anotaciones</button></div></div></div><div id="lqddEditorRooms" class="lqdd-editor-list"></div><p class="field-help">Las anotaciones anteriores se conservan. La detección automática propone contornos que debes verificar.</p></details>';const viewer=$('#planViewer'),viewerStage=$('#planViewerStage');if(viewer&&viewerStage){const layout=document.createElement('div');layout.className='lqdd-cad-layout';viewerStage.parentNode.insertBefore(layout,viewerStage);layout.append(viewerStage,p);mountDimensionControls(layout,viewerStage);}
+function panel(){if($('#lqddPlanEditor'))return;const p=document.createElement('section');p.id='lqddPlanEditor';p.className='lqdd-editor';p.innerHTML='<div class="pc-copybar viewer-main-actions"><button id="lqddConvert" type="button" class="primary-button">Editar plano</button><button id="lqddScale" class="small-button" type="button">Calibrar escala</button><small id="lqddScaleState">Escala sin calibrar</small><label id="lqddImportScope" class="pc-snap-toggle" hidden><input type="checkbox" id="lqddUseRegion" checked><span id="lqddScopeLabel">Usar zona de vivienda</span></label><form id="lqddScaleForm" hidden><label>Distancia real (m)<input id="lqddScaleMeters" type="text" inputmode="decimal" placeholder="Ej. 5,20" autocomplete="off" required></label><button type="submit" class="small-button">Marcar distancia</button></form><button id="lqddCalibrationCancel" class="small-button" type="button" hidden>Cancelar calibración</button><p id="lqddEditorStatus" class="field-help" role="status">Abre el editor para dibujar sobre una copia. El original permanece intacto.</p></div><details id="lqddAdvanced" class="lqdd-advanced"><summary>Herramientas avanzadas y anotaciones anteriores</summary><div class="lqdd-editor-tools"><div class="lqdd-editor-primary-tools"><button id="toolRoom" class="primary-button" type="button">Estancia</button><button id="toolWall" class="small-button" type="button">Pared</button><button id="toolDoor" class="small-button" type="button">Puerta</button><button id="toolWindow" class="small-button" type="button">Ventana</button><button id="toolDimension" class="small-button" type="button">Cota</button><button id="lqddAddPoint" class="small-button" type="button" disabled>Añadir punto</button><button id="lqddFinish" class="primary-button" type="button" disabled>Terminar</button><button id="lqddCancel" class="small-button" type="button" disabled>Cancelar</button><button id="lqddUndo" class="small-button" type="button">Deshacer</button><button id="lqddRedo" class="small-button" type="button">Rehacer</button></div><div class="lqdd-editor-extra-tools"><div><button id="lqddMove" class="small-button" type="button" title="Activa y arrastra los puntos amarillos">Mover puntos</button><button id="lqddDeleteLast" class="small-button" type="button" title="Quitar el último punto o elemento">Borrar</button><button id="lqddClear" class="small-button" type="button">Borrar todo</button><button id="lqddDetect" class="small-button" type="button">Detectar huecos</button><button id="lqddAccept" class="small-button" type="button" disabled>Añadir detectados</button><button id="lqddProps" class="small-button" type="button">Alturas / huecos</button><button id="lqddImport" class="small-button" type="button">A mediciones</button><button id="lqddExport" class="small-button" type="button">PNG</button><button id="lqddDxf" class="small-button" type="button">DXF</button><button id="lqddSave" class="small-button" type="button">Guardar anotaciones</button></div></div></div><div id="lqddEditorRooms" class="lqdd-editor-list"></div><p class="field-help">Las anotaciones anteriores se conservan. La detección automática propone contornos que debes verificar.</p></details>';const viewer=$('#planViewer'),viewerStage=$('#planViewerStage');if(viewer&&viewerStage){const layout=document.createElement('div');layout.className='lqdd-cad-layout';viewerStage.parentNode.insertBefore(layout,viewerStage);layout.append(viewerStage,p);mountDimensionControls(layout,viewerStage);}
 $('#lqddConvert').onclick=sendToCreator;
 $('#lqddScaleForm').onsubmit=e=>{e.preventDefault();beginCalibration($('#lqddScaleMeters').value)};
 $('#lqddCalibrationCancel').onclick=()=>{cancelDraft();$('#lqddScaleForm').hidden=true;syncViewerControls();msg('Calibración cancelada. La escala anterior no cambia.')};
@@ -260,12 +266,12 @@ function finish(){
 }
 function askScale(forCopy=false){
  if(!base||!layer)return msg('Espera a que se cargue el plano.',true);
- if(mode!=='idle'&&mode!=='calibrate'&&draft.length)return msg('Termina o cancela primero el trazo.',true);
- afterScale=forCopy;mode='idle';drag=null;draft=[];
- layer.classList.remove('is-editing');
+ if(mode!=='idle'&&mode!=='calibrate'&&draft.length&&!confirm('Hay un trazo sin terminar. ¿Cancelarlo para calibrar la escala?'))return;
+ afterScale=forCopy;mode='idle';drag=null;draft=[];if($('#lqddAdvanced'))$('#lqddAdvanced').open=false;
+ layer.classList.remove('is-editing');layer.style.touchAction='pan-x pan-y pinch-zoom';
  $('#lqddMove')?.classList.remove('is-active');
  for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
- $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value='';
+ $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value=base?.lqddGraphicalScale?'4':'';
  paint();msg(forCopy?'Para convertir el plano original a piezas editables, introduce una distancia real conocida. Después detectaremos los muros y posibles huecos.':'Introduce la distancia real de una cota visible.');
  $('#lqddScaleForm').scrollIntoView({block:'nearest'});
 }
@@ -273,7 +279,7 @@ function beginCalibration(raw){
  const m=Number(String(raw||'').trim().replace(',','.'));
  if(!(m>0&&Number.isFinite(m)))return msg('Introduce una distancia mayor que cero (por ejemplo 5,20).',true);
  if(!layer||!stage)return;
- mode='calibrate';draft=[];drag=null;layer.classList.add('is-editing');layer.dataset.realMeters=String(m);stage.dataset.realMeters=String(m);
+ mode='calibrate';draft=[];drag=null;layer.classList.add('is-editing');layer.style.touchAction='none';layer.dataset.realMeters=String(m);stage.dataset.realMeters=String(m);
  $('#lqddScaleForm').hidden=true;paint();
  msg('Toca los dos extremos exactos de esa distancia en el plano.');
  stage.scrollIntoView({block:'center'});
@@ -440,7 +446,7 @@ function mount(){
  if(base instanceof HTMLImageElement&&!base.complete)base.addEventListener('load',()=>{if(base===baseElement())fit()},{once:true});
  layer.classList.toggle('is-editing',mode!=='idle');layer.style.touchAction=mode!=='idle'?'none':'pan-x pan-y pinch-zoom';
  ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;list();
- if(newDocument)msg(scale?'Escala guardada. Puedes abrir el editor profesional.':'Calibra una distancia conocida para editar el plano en metros.');
+ if(newDocument){$('#lqddUseRegion').checked=true;msg(scale?'Escala guardada. Puedes abrir el editor profesional.':base.lqddGraphicalScale?'Escala gráfica detectada. Pulsa Editar plano para usarla o Calibrar escala para comprobarla.':'Calibra una distancia conocida para editar el plano en metros.')}
 }
 
 function open(){

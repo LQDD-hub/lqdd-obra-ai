@@ -1,0 +1,71 @@
+/* PDF original: escala gráfica comprobable y zona de vivienda sugerida. */
+((host)=>{
+'use strict';
+function textPositions(items,viewport){
+ return (items||[]).filter(i=>typeof i.str==='string'&&i.str.trim()&&Array.isArray(i.transform)&&i.transform.length===6).slice(0,2500).map(i=>{
+  const [a,b,c,d,e,f]=i.transform,xn=Math.hypot(a,b)||1,yn=Math.hypot(c,d)||1;
+  const [x,y]=viewport.convertToViewportPoint(e+a/xn*(i.width||0)/2+c/yn*(i.height||0)*.45,f+b/xn*(i.width||0)/2+d/yn*(i.height||0)*.45);
+  return {text:i.str.trim().slice(0,100),x,y,height:Math.hypot(...viewport.convertToViewportPoint(e+c/yn*(i.height||0),f+d/yn*(i.height||0)).map((v,j)=>v-viewport.convertToViewportPoint(e,f)[j]))}
+ }).filter(i=>Number.isFinite(i.x)&&Number.isFinite(i.y));
+}
+function scaleCandidates(labels){
+ const bins=Array.from({length:5},(_,i)=>labels.filter(t=>t.text===String(i)).slice(0,60)),out=[];
+ for(const a of bins[0])for(const b of bins[4]){
+  const len=Math.hypot(b.x-a.x,b.y-a.y),step=len/4;if(step<14||step>500||Math.abs(b.y-a.y)>Math.max(3,step*.05))continue;
+  const dx=(b.x-a.x)/4,dy=(b.y-a.y)/4;if(dx<=0)continue;
+  const ticks=[a];let ok=true;
+  for(let i=1;i<=3;i++){
+   const x=a.x+dx*i,y=a.y+dy*i,t=bins[i].find(t=>Math.hypot(t.x-x,t.y-y)<Math.max(3,step*.055));
+   if(!t){ok=false;break}ticks.push(t);
+  }
+  if(ok){ticks.push(b);out.push({ratio:4/len,ticks,step,x1:a.x,x2:b.x,y:(a.y+b.y)/2})}
+ }
+ return out;
+}
+function graphicalScale(labels,pixels,w,h){
+ const found=[];
+ for(const c of scaleCandidates(labels)){
+  // A row of 0..4 alone might be a table. Require fine ruler strokes outside the labels.
+  const pad=Math.max(2,Math.round(c.step*.06)),bar=Math.max(5,Math.min(45,Math.round(c.step*.38)));
+  function ink(x,y){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return false;const n=(y*w+x)*4;return Math.min(pixels[n],pixels[n+1],pixels[n+2])<233}
+  let supported=false;
+  for(const sign of [-1,1]){
+   const y0=c.y+sign*(Math.max(4,c.ticks[0].height*.65)+2),y1=y0+sign*bar;
+   let horizontal=0,tickHits=0;
+   for(let i=0;i<80;i++){const x=c.x1+(c.x2-c.x1)*(i+.5)/80;let hit=false;for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)if(ink(x,y)){hit=true;break}horizontal+=hit?1:0}
+   for(const t of c.ticks){let best=0;for(let x=t.x-pad;x<=t.x+pad;x++){let n=0;for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)if(ink(x,y))n++;best=Math.max(best,n)}if(best>=Math.max(2,bar*.16))tickHits++}
+   if(horizontal>=52&&tickHits>=4)supported=true;
+  }
+  if(supported)found.push(c);
+ }
+ if(!found.length)return null;
+ if(found.some(c=>Math.abs(c.ratio-found[0].ratio)/found[0].ratio>.025))return null;
+ return {...found[0],meters:4,source:'Escala gráfica 0–4 m'};
+}
+function dwellingRegion(labels,ratio,w,h,labelType){
+ if(!(ratio>0)||typeof labelType!=='function')return null;
+ const named=labels.filter(l=>labelType(l.text)&&l.x>=0&&l.y>=0&&l.x<=w&&l.y<=h).slice(0,150);
+ const pending=new Set(named),clusters=[];
+ while(pending.size){
+  const first=pending.values().next().value,items=[first];pending.delete(first);
+  for(let i=0;i<items.length;i++)for(const p of [...pending])if(Math.hypot(items[i].x-p.x,items[i].y-p.y)*ratio<=4.2){items.push(p);pending.delete(p)}
+  const xs=items.map(p=>p.x),ys=items.map(p=>p.y),left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+  // A surface schedule is typically a narrow text column, not a 2D cluster of room labels.
+  if(items.length>=4&&(right-left)*ratio>=1.2&&(bottom-top)*ratio>=1.2&&new Set(items.map(l=>labelType(l.text))).size>=3)clusters.push({items,left,right,top,bottom});
+ }
+ if(clusters.length!==1)return null;
+ const c=clusters[0],pad=2.6/ratio,x=Math.max(0,Math.floor(c.left-pad)),y=Math.max(0,Math.floor(c.top-pad)),right=Math.min(w,Math.ceil(c.right+pad)),bottom=Math.min(h,Math.ceil(c.bottom+pad));
+ if((right-x)*(bottom-y)>w*h*.88)return null;
+ return {x,y,width:right-x,height:bottom-y,labels:c.items.length};
+}
+function validCrop(c,w,h){return c&&[c.x,c.y,c.width,c.height].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.width>1&&c.height>1&&c.x+c.width<=w+.01&&c.y+c.height<=h+.01}
+function croppedGeometry(data,crop){
+ if(!validCrop(crop,data.width,data.height))return null;
+ const rows=[...(data.rooms||[]),...(data.objects||[])];
+ const inCrop=p=>p.x>=crop.x&&p.x<=crop.x+crop.width&&p.y>=crop.y&&p.y<=crop.y+crop.height;
+ if(rows.some(r=>r.points?.some(p=>!inCrop(p))))return null;
+ const point=p=>({...p,x:p.x-crop.x,y:p.y-crop.y}),map=r=>({...r,points:r.points.map(point)});
+ return {...data,width:crop.width,height:crop.height,labels:(data.labels||[]).filter(inCrop).map(point),rooms:(data.rooms||[]).map(map),objects:(data.objects||[]).map(map),sourceRegion:crop,originalWidth:data.width,originalHeight:data.height};
+}
+const api={textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
+})(typeof window!=='undefined'?window:{});
