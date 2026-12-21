@@ -1133,3 +1133,10 @@ dialog.ops{margin:auto}
 #mc .mc-shop-metrics>div:first-child .mc-shop-value{color:#eef6ff}
 @media(max-width:360px){#mc .mc-shop-summary-values strong{font-size:16px}#mc .mc-shop-metrics .mc-shop-value{font-size:13px}}
 @media print{#mcPrint td small{display:block;color:#444;margin-top:3px;font-size:8pt}#mcPrint .mc-print-totals{text-align:right;break-inside:avoid;padding:8px 0;border-top:1px solid #aaa}#mcPrint .mc-print-totals p{margin:4px 0}#mcPrint .mc-print-totals h2{margin:8px 0;font-size:15pt}#mcPrint .mc-print-note{font-size:9pt;color:#444}}
+
+/* Estado discreto del editor y avisos de coherencia de los cálculos. */
+.pc-draft-state{margin:0 0 6px;padding:6px 9px;border-radius:8px;background:#16332f;color:#a6f2d8;font-size:12px;line-height:1.35;overflow-wrap:anywhere;grid-column:1/-1}
+.pc-draft-state[data-error="true"]{background:#402a29;color:#ffbaa8}
+.lq-review-warning{margin:10px 0;padding:10px 12px;border:1px solid #b18b4d;border-radius:10px;background:#302b24;color:#ffdda0;font-size:.88rem;line-height:1.45}
+.lq-review-label{display:block;color:#ffcf80;font-size:.8rem;margin-top:3px;line-height:1.35}
+@media print{.lq-review-warning{color:#754600;background:transparent;border-color:#976d36}}

@@ -26,7 +26,7 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v161 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=161'));assert.ok(sw.includes(path+'?v=161'));}
- assert.ok(sw.includes('lqdd-obra-ai-v161'));assert.ok(script.includes("register('./sw.js?v=161'"));
+test('v162 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=162'));assert.ok(sw.includes(path+'?v=162'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v162'));assert.ok(script.includes("register('./sw.js?v=162'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -590,4 +590,33 @@ test('Lista de compra · tarjeta y PDF conservan los tres importes y se actualiz
  const set=(field,value)=>root.events.input.forEach(fn=>fn({target:{dataset:{stock:field,pos:'0'},value,setAttribute(){},removeAttribute(){}}}));
  set('stock','10');set('price','16,5');assert.equal(records.innerHTML,initial);assert.match(a.element('#mcShopRequired').textContent,/510,84/);assert.match(a.element('#mcShopCovered').textContent,/165,00/);assert.match(a.element('#mcShopTotal').textContent,/345,84/);
  click('print');const print=a.element('temp').innerHTML;assert.match(print,/Valor total necesario: <strong>510,84/);assert.match(print,/Valor cubierto por stock: <strong>165,00/);assert.match(print,/Pendiente de comprar: 345,84/);assert.match(print,/10 m²<small>165,00/);assert.equal(d.budget[0].unitPrice,15);assert.equal(d.budget[0].quantity,30.96);
+});
+
+
+test('Borrador por proyecto · guarda selección, vista y geometría sin sustituir el plano confirmado',()=>{
+ const s=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),storage=new Map(),badge={textContent:'',dataset:{}},ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
+ vm.runInNewContext(s.replace(/\}\)\(\);\s*$/,'globalThis.api={draftRecord,restoreDraft,checkpoint,read,init:(p,s,id,r)=>{current=p;plans=s;projectId=id;root=r;scale=50;panX=21;panY=33;selected={kind:"wall",id:"w"};lastCheckpoint=""},state:()=>({current,selected,scale,panX,panY,restoredDraft})};})();'),ctx);
+ const a=ctx.api,base={id:'p',name:'Plano',walls:[{id:'w',x1:0,y1:0,x2:3,y2:0}],openings:[],elements:[],updatedAt:'2026-12-20'},work=JSON.parse(JSON.stringify(base));work.walls[0].x2=4;
+ const original={...base,id:'other'};
+ a.init(work,[original,base],'obra-1',{isConnected:true,querySelector:()=>badge});assert.equal(a.checkpoint(true),true);assert.match(badge.textContent,/Borrador protegido/);
+ const rec=JSON.parse(storage.get('lqdd-plan-creator-draft-v1:obra-1'));assert.equal(rec.plan.walls[0].x2,4);assert.equal(rec.view.selected.id,'w');assert.equal(base.walls[0].x2,3);
+ assert.equal(a.restoreDraft([original,base],rec).plan.id,'p');assert.equal(a.restoreDraft([original,base],rec).plan.walls[0].x2,4);
+ assert.equal(a.restoreDraft([original],rec),null);assert.equal(a.restoreDraft([{...base,updatedAt:'2026-12-21'}],rec).dirty,false);
+ const pointer=a.draftRecord(base,base,{scale:50});assert.equal(pointer.plan,null);assert.equal(a.restoreDraft([original,base],pointer).plan.id,'p');
+ a.init(base,[base],'obra-2',{isConnected:true,querySelector:()=>badge});assert.equal(a.checkpoint(true),true);assert.match(badge.textContent,/Plano guardado/);
+ assert.equal(JSON.parse(storage.get('lqdd-plan-creator-draft-v1:obra-1')).plan.walls[0].x2,4);
+});
+
+test('Coherencia plano-medición-material-presupuesto · avisa sin alterar cantidades, tras actualizar mantiene el cálculo pendiente',()=>{
+ const a=app(),d=a.dataFor(),wall={elementId:'p-w',planId:'p',category:'wall',name:'Tabique',length:4,width:2.5,height:2.5,area:10},changed={...wall,length:5,area:12.5};
+ assert.ok(a.importPlan([wall],'Plano').ok);const id=d.measurements[0].id;
+ d.materials=[{id:'material1',measurementId:id,calculationGroupId:'g',calculationMode:'advanced-system',calculated:80}];
+ d.budget=[{id:'independent',quantity:2,unitPrice:3},{id:'line',calculationGroupId:'g',quantity:80,unitPrice:1},{id:'direct',measurementId:id,quantity:10,unitPrice:20}];
+ assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[changed],'Plano').count,1);
+ assert.equal(d.measurements[0].result,10);assert.equal(d.measurements[0].planSyncStatus,'changed');assert.equal(a.materialNeedsReview(d,d.materials[0]),true);assert.equal(a.budgetNeedsReview(d),true);assert.equal(a.budgetNeedsReview(d,[d.budget[0]]),false);assert.equal(d.budget[1].quantity,80);
+ assert.match(a.renderMeasurements(),/pendientes de verificar con el plano/i);
+ a.setConfirm(()=>false);assert.equal(a.importPlan([changed],'Plano').ok,false);assert.equal(d.measurements[0].result,10);
+ a.setConfirm(()=>true);assert.equal(a.importPlan([changed],'Plano').count,1);assert.equal(d.measurements[0].result,12.5);assert.equal(d.measurements[0].id,id);assert.equal(a.needsPlanReview(d.measurements[0]),false);assert.equal(d.materials[0].stale,true);assert.equal(a.budgetNeedsReview(d,[d.budget[1]]),true);
+ assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[],'Plano').count,1);assert.equal(d.measurements[0].planSyncStatus,'missing');assert.equal(d.measurements.length,1);assert.equal(d.measurements[0].result,12.5);
+ assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[changed],'Plano').count,0);assert.equal(d.measurements[0].planSyncStatus,'current');
 });
