@@ -284,3 +284,35 @@ test('Creador · la lectura de la cota mantiene ancho y eje al mover la puerta',
  vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.live=()=>{current={walls:[{id:"w",x1:0,y1:0,x2:4,y2:0}],openings:[{id:"d",type:"door",wallId:"w",width:.9,t:.25,swingAngle:0}]};selected={kind:"opening",id:"d"};const before=selectedDimension().label;current.openings[0].t=.5;return [before,selectedDimension().label,selectedDimension().door.swingAngle]};})();'),context);
  assert.equal(JSON.stringify(context.live()),JSON.stringify(['Puerta · 0,90 m · eje 1,00 m','Puerta · 0,90 m · eje 2,00 m',0]));
 });
+
+test('Creador táctil · selección por hoja y arco con zoom reducido; sin cambiar el eje al tocar',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={findOpening,openingDragT,widthError,choosePiece,pieceOptions,setup:(p,z)=>{current=p;scale=z;pending="window";selected={kind:"opening",id:"window"};setTool=()=>{};renderSelection=()=>{};draw=()=>{}},selection:()=>({selected,pending})};})();'),context);
+ const api=context.api,w={id:'w',x1:0,y1:0,x2:8,y2:0},v={id:'v',x1:4,y1:1,x2:4,y2:6};
+ const door={id:'door',type:'door',wallId:'w',t:.25,width:1,swingAngle:90};
+ const win={id:'window',type:'window',wallId:'v',t:.4,width:1.2};
+ const plan={walls:[w,v],openings:[door,win]};
+ api.setup(plan,12);
+ assert.equal(api.findOpening({x:1.5,y:.94}).o.id,'door');
+ assert.equal(api.findOpening({x:1.5+Math.SQRT1_2,y:Math.SQRT1_2}).o.id,'door');
+ assert.equal(api.findOpening({x:4,y:3}).o.id,'window');
+ assert.equal(api.findOpening({x:2,y:1.4}).o.id,'door');
+ assert.equal(api.findOpening({x:20,y:20}),null);
+ assert.equal(api.openingDragT(door,w,door.t,0,0),door.t);
+ assert.equal(api.openingDragT(door,w,door.t,12,0),.375);
+ assert.equal(api.openingDragT(door,w,door.t,0,12),door.t);
+ assert.equal(api.widthError(door,.82),'');
+ assert.match(api.widthError(door,5),/no cabe/);
+ assert.match(api.widthError(door,0),/mayor que cero/);
+ assert.equal(api.pieceOptions()[0].label,'Puerta 1 · 1,00 m');
+ const original=JSON.stringify(plan);
+ api.choosePiece('opening:door');
+ assert.equal(api.selection().selected.id,'door');assert.equal(api.selection().pending,null);
+ assert.equal(JSON.stringify(plan),original);
+ door.swingAngle=0;door.right=true;
+ assert.equal(api.findOpening({x:2,y:0}).o.id,'door');
+ api.setup(plan,100);
+ assert.equal(api.findOpening({x:2,y:.19}).o.id,'door');
+ assert.equal(api.findOpening({x:2,y:.21}),null);
+});
