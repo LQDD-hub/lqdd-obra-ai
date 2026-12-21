@@ -85,3 +85,26 @@ test('Dictado con decimales y varias superficies',()=>{
  assert.ok(Math.abs(rows[0].result-14.4)<1e-8);
  assert.equal(rows[1].result,6);assert.equal(rows[1].unit,'m²');
 });
+test('Plano importado · redimensionar sin girar y cota durante el arrastre',()=>{
+ const src=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');
+ const sandbox={window:{},document:{addEventListener(){}}};
+ vm.runInNewContext(src.replace('window.LQDDPlanEditor=',`
+ window.resize=resizePath;
+ window.label=(pts,initial)=>{
+  let text;
+  layer={width:500,height:300,getBoundingClientRect:()=>({width:500})};
+  scale=.01;
+  ctx={save(){},restore(){},measureText:()=>({width:60}),fillRect(){},fillText(s){text=s}};
+  dimensionTag(pts,initial);
+  return text;
+ };
+ window.LQDDPlanEditor=`),sandbox);
+ const {resize,label}=sandbox.window;
+ const path=[{x:20,y:10},{x:50,y:50}],edited=resize(path,1,.01);
+ assert.equal(edited[1].x,80);
+ assert.equal(edited[1].y,90);
+ assert.equal(label(edited,.5),'1,00 m (+0,50 m)');
+ assert.equal(label(path,1),'0,50 m (-0,50 m)');
+ assert.equal(resize(path,2,0),null);
+ assert.equal(resize([path[0],path[0]],2,.01),null);
+});
