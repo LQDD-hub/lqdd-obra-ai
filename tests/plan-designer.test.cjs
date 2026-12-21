@@ -33,3 +33,7 @@ test('Si no cabe mobiliario, la propuesta lo omite en vez de reducir sanitarios 
  const p=plan('rect',.8,.8),r=C.enclosures(p.walls);p.roomUses={[r[0].key]:'bathroom'};
  for(const a of D.generate(p,D.identify(p,r),C.elementCatalog)){assert.equal(a.items.length,0);assert.ok(a.unplaced.length>=3)}
 });
+test('La plantilla se busca en el cajón aún separado del DOM después de moverla, no en la raíz',()=>{
+ const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ assert.ok(source.includes("const templateGrid=$('.pc-template-strip>div',panel('templates'))"));
+});
