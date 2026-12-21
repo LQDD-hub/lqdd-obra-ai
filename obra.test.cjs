@@ -253,3 +253,34 @@ test('Abrir el documento del presupuesto y volver restaura la lista de partidas'
  assert.equal(a.dataFor('A').budgetQuoteReady,false);assert.equal(a.routeState().activeWorkTab,'presupuestos');
  a.history.forward();assert.equal(a.dataFor('A').budgetQuoteReady,true);assert.equal(a.dataFor('A').budget.length,1);
 });
+test('Los dos editores dibujan la hoja de la puerta a 0°, 45°, 90° y 180°, con ambas bisagras y giros',()=>{
+ const editor=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');
+ const creator=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const make=(script,end)=>{const context={document:{addEventListener(){}},window:{addEventListener(){}},MutationObserver:class{}};vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api='+end+';})();'),context);return context.api};
+ const old=make(editor,'{doorAngle,doorGeometry}'),next=make(creator,'{doorAngle,doorGeometry,translatePlan}');
+ assert.equal(old.doorAngle(undefined),90);assert.equal(next.doorAngle(undefined),90);
+ const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-8,x+' != '+y);
+ for(const swingAngle of [0,45,90,180])for(const reverse of [false,true])for(const flip of [false,true]){
+  const a=old.doorGeometry({x:0,y:0},{x:2,y:0},{reverse,flip,swingAngle});
+  const b=next.doorGeometry(1,0,1,0,1,{right:reverse,outside:flip!==reverse,swingAngle});
+  near(a.pivot.x,b.hinge.x);near(a.leaf.x,b.leaf.x);near(a.leaf.y,b.leaf.y);
+  near(Math.hypot(a.leaf.x-a.pivot.x,a.leaf.y-a.pivot.y),2);
+  if(swingAngle===0){near(a.leaf.x,a.end.x);near(a.leaf.y,a.end.y)}
+ }
+ const {plan}=next.translatePlan({width:400,height:300,ratio:.01,rooms:[],objects:[{type:'wall',points:[{x:0,y:100},{x:400,y:100}]},{type:'door',points:[{x:100,y:100},{x:190,y:100}],swingAngle:0,reverse:true,flip:true}]});
+ assert.equal(plan.openings[0].swingAngle,0);assert.equal(plan.openings[0].right,true);
+});
+test('Plano importado · cotas fuera del lienzo, actualización en vivo y rótulos conservados al exportar PNG',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');
+ const context={window:{},document:{addEventListener(){},querySelector(){return null}}};
+ vm.runInNewContext(script.replace('window.LQDDPlanEditor={','globalThis.testCotas=()=>{const calls=[];ctx=new Proxy({measureText:()=>({width:50}),fillText:t=>calls.push(t)},{get:(o,k)=>o[k]??(()=>{})});layer={width:500,height:300,getBoundingClientRect:()=>({width:250})};scale=.01;objects=[{type:"wall",points:[{x:0,y:0},{x:200,y:0}]},{type:"window",points:[{x:250,y:0},{x:350,y:0}]}];rooms=[];draft=[];focusMeasure="o:0";drag={kind:"object",oi:0,start:1};const before=dimensionEntries();paint();const live=calls.slice();paint(true);return {before,live,exported:calls};};window.LQDDPlanEditor={'),context);
+ const {before,live,exported}=context.testCotas();
+ assert.equal(before[0].label,'Muro 1 · 2,00 m (+1,00 m)');assert.equal(before[1].label,'Ventana 1 · 1,00 m');
+ assert.equal(live.length,0);assert.ok(exported.includes('2,00 m (+1,00 m)'));
+});
+test('Creador · la lectura de la cota mantiene ancho y eje al mover la puerta',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.live=()=>{current={walls:[{id:"w",x1:0,y1:0,x2:4,y2:0}],openings:[{id:"d",type:"door",wallId:"w",width:.9,t:.25,swingAngle:0}]};selected={kind:"opening",id:"d"};const before=selectedDimension().label;current.openings[0].t=.5;return [before,selectedDimension().label,selectedDimension().door.swingAngle]};})();'),context);
+ assert.equal(JSON.stringify(context.live()),JSON.stringify(['Puerta · 0,90 m · eje 1,00 m','Puerta · 0,90 m · eje 2,00 m',0]));
+});
