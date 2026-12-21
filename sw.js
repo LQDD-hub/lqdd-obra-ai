@@ -1,7 +1,7 @@
-const CACHE='lqdd-obra-ai-v139';
-const FILES=['./','./index.html','./styles.css?v=139','./src/modules/measurements/parser.js?v=139','./app.js?v=139','./src/modules/plans/plan-editor.js?v=25','./src/modules/plans/voice-drawing.js?v=1','./src/modules/plans/plan-creator.js?v=139','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/launch-192.png','./assets/launch-512.png','./assets/obra-192.png','./assets/obra-512.png'];
+const CACHE='lqdd-obra-ai-v140';
+const FILES=['./','./index.html','./styles.css?v=140','./src/modules/measurements/parser.js?v=140','./app.js?v=140','./src/modules/plans/plan-editor.js?v=140','./src/modules/plans/voice-drawing.js?v=1','./src/modules/plans/plan-creator.js?v=140','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/launch-192.png','./assets/launch-512.png','./assets/obra-192.png','./assets/obra-512.png'];
 self.addEventListener('install',event=>{
- event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting()));
+ event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("lqdd-obra-ai-")&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
@@ -25,21 +25,20 @@ self.addEventListener('fetch',event=>{
   })());
   return;
  }
- const isAppShell=requestUrl.pathname.endsWith('/app.js')||requestUrl.pathname.endsWith('/index.html')||requestUrl.pathname.endsWith('/styles.css')||requestUrl.pathname.endsWith('/plan-editor.js');
- if(isAppShell){
-  event.respondWith(fetch(event.request,{cache:'no-store'}).then(response=>{
-   if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy))}
-   return response;
-  }).catch(()=>caches.match(event.request).then(cached=>cached||caches.match('./index.html'))));
-  return;
- }
- event.respondWith(
-  caches.match(event.request).then(cached=>
-   cached||fetch(event.request).then(response=>{
-    const copy=response.clone();
-    caches.open(CACHE).then(cache=>cache.put(event.request,copy));
-    return response;
-   }).catch(()=>caches.match('./index.html'))
-  )
- );
+ // Una navegación carga el HTML actualizado. Los módulos de una versión
+ // instalada se sirven juntos desde la misma caché, también sin conexión.
+ const navigation=event.request.mode==='navigate';
+ const resource=FILES.find(path=>new URL(path,self.registration.scope).pathname===requestUrl.pathname);
+ if(!navigation&&!resource)return;
+ event.respondWith((async()=>{
+  const cache=await caches.open(CACHE);
+  const local=await cache.match(event.request);
+  if(!navigation&&local)return local;
+  try{
+   const response=await fetch(event.request,{cache:'no-store'});
+   if(response.ok)return response;
+   if(!local&&!navigation)return response
+  }catch{}
+  return local||await cache.match(navigation?'./index.html':resource)||Response.error()
+ })())
 });

@@ -2832,16 +2832,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const registration=await navigator.serviceWorker.register('./sw.js?v=139',{updateViaCache:'none'});
+  const stale=!document.querySelector('script[src$="plan-creator.js?v=140"]')||!window.LQDDImportDrawing;
+  const refresh=()=>{
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v140')return;
+   if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
+   sessionStorage.setItem('lqdd-sw-reloaded','v140');
+   window.location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange',refresh);
+  const registration=await navigator.serviceWorker.register('./sw.js?v=140',{updateViaCache:'none'});
   await registration.update();
-  let reloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   if(reloaded)return;reloaded=true;
-   if(sessionStorage.getItem('lqdd-sw-reloaded')!=='v139'){
-    sessionStorage.setItem('lqdd-sw-reloaded','v139');
-    window.location.reload();
-   }
-  });
+  if(registration.active?.scriptURL.endsWith('sw.js?v=140'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
