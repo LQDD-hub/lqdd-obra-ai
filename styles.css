@@ -1010,3 +1010,21 @@ dialog.ops{margin:auto}
 #pcDoorControls button{min-height:44px;font-size:12px}
 #pcDoorControls .plan-angle-control{min-height:38px}
 .pc-underlay label{white-space:nowrap}.pc-underlay input{flex:1;width:0}
+
+/* El visor conserva el original. La edición de anotaciones es opcional. */
+#lqddPlanOverlay.is-reference{opacity:0;pointer-events:none!important}
+#planViewer #lqddAdvanced{border:1px solid #405872;border-radius:12px;padding:10px;background:#142639;margin-top:8px;min-width:0}
+#planViewer #lqddAdvanced>summary{cursor:pointer;font-weight:700;font-size:13px;color:#d4e5f6;line-height:1.35;overflow-wrap:normal}
+#planViewer #lqddAdvanced:not([open])>*:not(summary){display:none!important}
+#planViewer .viewer-main-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px}
+#planViewer .viewer-main-actions>button{width:100%;min-width:0;min-height:44px;font-size:13px;line-height:1.2;padding:8px 6px;white-space:normal;overflow-wrap:normal}
+#planViewer .viewer-main-actions>small,#planViewer .viewer-main-actions>p,#lqddScaleForm,#lqddCalibrationCancel{grid-column:1/-1}
+#planViewer #lqddScaleState{font-weight:700;font-size:12px}
+#planViewer #lqddScaleForm{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;min-width:0}
+#planViewer #lqddScaleForm label{display:grid;gap:5px;font-size:12px;min-width:0;font-weight:700}
+#planViewer #lqddScaleForm input{min-width:0;width:100%;box-sizing:border-box;padding:10px 8px;min-height:44px;background:#0d1929;color:#fff;border:1px solid #51677e;border-radius:8px;font:inherit}
+#planViewer #lqddScaleForm button{min-height:44px;font-size:12px;padding:8px 6px}
+#planViewer #lqddScaleForm[hidden],#planViewer #lqddCalibrationCancel[hidden]{display:none!important}
+#planViewer #lqddEditorStatus{width:100%;box-sizing:border-box;margin:0!important;font-size:12px!important}
+#planViewer #lqddAdvanced .lqdd-editor-primary-tools,#planViewer #lqddAdvanced .lqdd-editor-extra-tools>div{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#planViewer #lqddAdvanced .lqdd-editor-primary-tools button,#planViewer #lqddAdvanced .lqdd-editor-extra-tools button{min-height:44px!important;font-size:12px!important;overflow-wrap:normal!important}

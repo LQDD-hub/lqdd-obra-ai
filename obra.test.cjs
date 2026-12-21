@@ -328,3 +328,22 @@ test('Dictado de planos · distingue puerta y ventana y separa frases conservand
  const legacy=context.api.normalizeOpenings({openings:[{type:'puerta',width:.8},{type:'ventana',width:1.2}]});
  assert.equal(legacy.openings[0].type,'door');assert.equal(legacy.openings[1].type,'window');
 });
+test('Visor original · las anotaciones se ocultan por defecto y vuelven al desplegar avanzadas',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');
+ const calls=[],nodes={'#lqddAdvanced':{open:false},'#lqddScaleState':{},'#lqddDimensionBar':{},'#lqddDoorQuick':{},'#lqddScaleForm':{hidden:true},'#lqddScaleMeters':{},'#lqddCalibrationCancel':{},'#lqddEditorStatus':{dataset:{}}};
+ const context={window:{},document:{addEventListener(){},querySelector:k=>nodes[k]||null}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={paint,askScale,beginCalibration,resetViewer,state:()=>({mode,afterScale,scale,count:objects.length}),setup:(classes,ctx0)=>{stage={dataset:{},scrollIntoView(){}};base={};layer={width:500,height:300,classList:classes,dataset:{},getBoundingClientRect:()=>({width:500})};ctx=ctx0;scale=.01;objects=[{type:"wall",points:[{x:0,y:0},{x:200,y:0}]}];rooms=[];}};})();'),context);
+ const api=context.api;
+ const classes={toggle:(k,on)=>calls.push([k,on]),add(){},remove(){}};
+ const ctx=new Proxy({measureText:()=>({width:50}),stroke:()=>calls.push('stroke')},{get:(o,k)=>o[k]??(()=>{})});
+ api.setup(classes,ctx);api.paint();
+ assert.ok(nodes['#lqddDimensionBar'].hidden);assert.ok(!calls.includes('stroke'));assert.deepEqual(calls.at(-1),['is-reference',true]);
+ nodes['#lqddAdvanced'].open=true;api.paint();
+ assert.equal(nodes['#lqddDimensionBar'].hidden,false);assert.ok(calls.includes('stroke'));
+ nodes['#lqddAdvanced'].open=false;api.paint();assert.equal(api.state().count,1);
+ nodes['#lqddScaleForm'].scrollIntoView=()=>{};
+ api.askScale(true);assert.equal(nodes['#lqddScaleForm'].hidden,false);assert.equal(api.state().afterScale,true);
+ api.beginCalibration('0');assert.equal(api.state().mode,'idle');
+ api.beginCalibration('5,20');assert.equal(api.state().mode,'calibrate');assert.equal(nodes['#lqddCalibrationCancel'].hidden,false);assert.deepEqual(calls.at(-1),['is-reference',false]);
+ api.resetViewer();assert.equal(api.state().mode,'idle');assert.equal(api.state().afterScale,false);assert.equal(api.state().scale,.01);assert.equal(api.state().count,1);
+});

@@ -102,6 +102,14 @@ function currentDimension(){
  return focusMeasure;
 }
 function focusedDoor(){const key=currentDimension();return key?.startsWith('o:')&&objects[Number(key.slice(2))]?.type==='door'?objects[Number(key.slice(2))]:null}
+function advancedOpen(){return !!$('#lqddAdvanced')?.open}
+function syncViewerControls(){
+ const advanced=advancedOpen(),calibrating=mode==='calibrate';
+ const bar=$('#lqddDimensionBar');if(bar)bar.hidden=!advanced;
+ layer?.classList?.toggle('is-reference',!advanced&&!calibrating);
+ const badge=$('#lqddScaleState');if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':'Escala sin calibrar';
+ const cancel=$('#lqddCalibrationCancel');if(cancel)cancel.hidden=!(calibrating||!$('#lqddScaleForm')?.hidden);
+}
 function updateDoorQuick(){
  const bar=$('#lqddDoorQuick');if(!bar)return;
  const door=focusedDoor();bar.hidden=!door||!!$('#lqddDimensionBar')?.hidden;if(!door)return;
@@ -125,6 +133,13 @@ function updateDimensionStrip(){
 function paint(exportLabels=false){
  if(!ctx||!layer)return;
  ctx.clearRect(0,0,layer.width,layer.height);
+ if(!exportLabels){
+  syncViewerControls();
+  if(!advancedOpen()){
+   if(mode==='calibrate')drawPath(draft,'#e99b22','rgba(233,155,34,.10)',false);
+   updateDimensionStrip();return;
+  }
+ }
  const active=currentDimension();
  rooms.forEach((r,i)=>{
   drawPath(r.points,'#00a879','rgba(0,190,130,.18)',true,!exportLabels&&active==='r:'+i);
@@ -183,8 +198,7 @@ async function sendToCreator(){
  if(!base||!layer||!base.isConnected||base!==baseElement())return msg('Espera a que se cargue la página.',true);
  if(mode!=='idle'&&draft.length)return msg('Termina o cancela el trazo antes de crear la copia.',true);
  if(!scale){
-  calibrate();afterScale=mode==='calibrate';
-  if(afterScale)msg('Marca los dos extremos de la medida conocida para abrir el editor de planos.');
+  askScale(true);
   return
  }
  const button=$('#lqddConvert');
@@ -205,13 +219,21 @@ async function sendToCreator(){
 function startCopy(){
  open();
  if(!base||!layer)return;
- stage.scrollIntoView({block:'center'});
  sendToCreator()
 }
 
-function panel(){if($('#lqddPlanEditor'))return;const p=document.createElement('section');p.id='lqddPlanEditor';p.className='lqdd-editor';p.innerHTML='<div class="lqdd-editor-head"><button id="lqddClose" class="small-button" type="button" aria-label="Volver">←</button><div><h3>Editar y medir el plano</h3></div><button id="lqddSave" class="primary-button" type="button">Guardar</button></div><div class="pc-copybar"><button id="lqddConvert" type="button" class="primary-button">Editar como plano nuevo</button><small>Marca una distancia real con Escala. Se copiarán tus trazos sobre la página actual, sin modificar el original.</small></div><div class="lqdd-editor-tools"><div class="lqdd-editor-primary-tools"><button id="toolRoom" class="primary-button" type="button">Estancia</button><button id="toolWall" class="small-button" type="button">Pared</button><button id="toolDoor" class="small-button" type="button">Puerta</button><button id="toolWindow" class="small-button" type="button">Ventana</button><button id="toolDimension" class="small-button" type="button">Cota</button><button id="lqddScale" class="small-button" type="button">Escala</button><button id="lqddAddPoint" class="small-button" type="button" disabled>Añadir punto</button><button id="lqddFinish" class="primary-button" type="button" disabled>Terminar</button><button id="lqddCancel" class="small-button" type="button" disabled>Cancelar</button><button id="lqddUndo" class="small-button" type="button">Deshacer</button><button id="lqddRedo" class="small-button" type="button">Rehacer</button></div><details class="lqdd-editor-extra-tools"><summary>Más herramientas</summary><div><button id="lqddMove" class="small-button" type="button" title="Activa y arrastra los puntos amarillos">Mover puntos</button><button id="lqddDeleteLast" class="small-button" type="button" title="Quitar el último punto o elemento">Borrar</button><button id="lqddClear" class="small-button" type="button">Borrar todo</button><button id="lqddDetect" class="small-button" type="button">Detectar huecos</button><button id="lqddAccept" class="small-button" type="button" disabled>Añadir detectados</button><button id="lqddProps" class="small-button" type="button">Alturas / huecos</button><button id="lqddImport" class="small-button" type="button">A mediciones</button><button id="lqddExport" class="small-button" type="button">PNG</button><button id="lqddDxf" class="small-button" type="button">DXF</button></div></details></div><p id="lqddEditorStatus" class="field-help" role="status">Elige un elemento, toca el plano para marcarlo y pulsa «Finalizar trazo». Si te equivocas, usa «Deshacer» o «Cancelar trazo». Puedes cerrar el editor sin perder lo guardado.</p><div id="lqddEditorRooms" class="lqdd-editor-list"></div><p class="field-help">La detección automática solo propone contornos gráficos. Debes verificar cada pared, hueco y cota. Las medidas reales requieren una cota conocida.</p>';const viewer=$('#planViewer'),viewerStage=$('#planViewerStage');if(viewer&&viewerStage){const layout=document.createElement('div');layout.className='lqdd-cad-layout';viewerStage.parentNode.insertBefore(layout,viewerStage);layout.append(viewerStage,p);mountDimensionControls(layout,viewerStage);const head=p.querySelector('.lqdd-editor-head');if(head)layout.insertBefore(head,viewerStage);}
-$('#lqddConvert').onclick=sendToCreator;$('#lqddClose').onclick=()=>{afterScale=false;p.hidden=true;if($('#lqddDimensionBar'))$('#lqddDimensionBar').hidden=true;if($('#lqddDoorQuick'))$('#lqddDoorQuick').hidden=true;const editorHead=$('.lqdd-cad-layout>.lqdd-editor-head');if(editorHead)editorHead.hidden=true;mode='idle';draft=[];if(layer){layer.style.touchAction='pan-x pan-y pinch-zoom';layer.classList.remove('is-editing')}$('#lqddMove').classList.remove('is-active')};$('#toolRoom').onclick=()=>start('room');$('#toolWall').onclick=()=>start('wall');$('#toolDoor').onclick=()=>start('door');$('#toolWindow').onclick=()=>start('window');$('#toolDimension').onclick=()=>start('dimension');$('#lqddFinish').onclick=finish;$('#lqddAddPoint').onclick=()=>{if(mode==='idle'&&lastDrawMode){mode=lastDrawMode;if(layer){layer.style.touchAction='none';layer.classList.add('is-editing')}$('#lqddFinish').disabled=false;$('#lqddCancel').disabled=false}if(!['room','wall','door','window','dimension'].includes(mode)){msg('Selecciona primero el tipo de elemento que quieres dibujar.',true);return}awaitingPoint=true;msg(draft.length?'Añadir punto activado: toca el plano donde quieras colocar el siguiente vértice. También puedes tocar un punto existente y arrastrarlo.':'Primer punto activado: toca el plano y arrastra el punto hasta su posición exacta.');};$('#lqddCancel').onclick=cancelDraft;$('#lqddDeleteLast').onclick=deleteLast;$('#lqddClear').onclick=clearAll;$('#lqddUndo').onclick=undo;$('#lqddRedo').onclick=redo;$('#lqddMove').onclick=()=>{mode=mode==='move'?'idle':'move';if(layer){layer.style.touchAction=mode==='move'?'none':'pan-x pan-y pinch-zoom';layer.classList.toggle('is-editing',mode==='move')}$('#lqddMove').classList.toggle('is-active',mode==='move');msg(mode==='move'?'Mover puntos activado: toca un punto amarillo, mantén pulsado y arrástralo. Pulsa de nuevo para salir.':'Movimiento desactivado. Ya puedes ampliar el plano con dos dedos.')};$('#lqddScale').onclick=calibrate;$('#lqddDetect').onclick=detect;$('#lqddAccept').onclick=accept;$('#lqddSave').onclick=()=>save();$('#lqddImport').onclick=importMeasurements;$('#lqddExport').onclick=exportPng;$('#lqddDxf').onclick=exportDxf;$('#lqddProps').onclick=editProperties;p.addEventListener('click',e=>{const re=e.target.closest('[data-room-edit]'),rd=e.target.closest('[data-room-del]'),oe=e.target.closest('[data-obj-edit]'),od=e.target.closest('[data-obj-del]');if(re){const i=+re.dataset.roomEdit,r=rooms[i];if(!r)return;const n=prompt('Nombre de la estancia:',r.name||'');if(n===null)return;const h=prompt('Altura libre real de esta estancia en metros (deja vacío si no está confirmada):',r.height||'');if(h===null)return;const height=String(h).trim()?Number(String(h).replace(',','.')):null;if(height!==null&&(!(height>0&&height<10))){msg('La altura debe ser una medida real entre 0 y 10 m.',true);return}remember();r.name=n.trim()||r.name;r.height=height;save();list();msg('Estancia actualizada.')}if(rd){remember();rooms.splice(+rd.dataset.roomDel,1);save();list()}if(oe)editShape(objects[+oe.dataset.objEdit]);if(od){remember();objects.splice(+od.dataset.objDel,1);save();list()}})}
-function start(t){mode=t;lastDrawMode=t;draft=[];awaitingPoint=true;if(layer){layer.style.touchAction='none';layer.classList.add('is-editing')}$('#lqddMove').classList.remove('is-active');$('#lqddFinish').disabled=false;$('#lqddCancel').disabled=false;$('#lqddAddPoint').disabled=false;const names={room:'estancia',wall:'tabique o pared',door:'puerta',window:'ventana',dimension:'cota'};msg('Vas a dibujar: '+(names[t]||t)+'. Toca el plano para marcar los puntos y pulsa Finalizar. Si te equivocas, pulsa Cancelar trazo.');paint()}
+function panel(){if($('#lqddPlanEditor'))return;const p=document.createElement('section');p.id='lqddPlanEditor';p.className='lqdd-editor';p.innerHTML='<div class="pc-copybar viewer-main-actions"><button id="lqddConvert" type="button" class="primary-button">Editar plano</button><button id="lqddScale" class="small-button" type="button">Calibrar escala</button><small id="lqddScaleState">Escala sin calibrar</small><form id="lqddScaleForm" hidden><label>Distancia real (m)<input id="lqddScaleMeters" type="text" inputmode="decimal" placeholder="Ej. 5,20" autocomplete="off" required></label><button type="submit" class="small-button">Marcar distancia</button></form><button id="lqddCalibrationCancel" class="small-button" type="button" hidden>Cancelar calibración</button><p id="lqddEditorStatus" class="field-help" role="status">Abre el editor para dibujar sobre una copia. El original permanece intacto.</p></div><details id="lqddAdvanced" class="lqdd-advanced"><summary>Herramientas avanzadas y anotaciones anteriores</summary><div class="lqdd-editor-tools"><div class="lqdd-editor-primary-tools"><button id="toolRoom" class="primary-button" type="button">Estancia</button><button id="toolWall" class="small-button" type="button">Pared</button><button id="toolDoor" class="small-button" type="button">Puerta</button><button id="toolWindow" class="small-button" type="button">Ventana</button><button id="toolDimension" class="small-button" type="button">Cota</button><button id="lqddAddPoint" class="small-button" type="button" disabled>Añadir punto</button><button id="lqddFinish" class="primary-button" type="button" disabled>Terminar</button><button id="lqddCancel" class="small-button" type="button" disabled>Cancelar</button><button id="lqddUndo" class="small-button" type="button">Deshacer</button><button id="lqddRedo" class="small-button" type="button">Rehacer</button></div><div class="lqdd-editor-extra-tools"><div><button id="lqddMove" class="small-button" type="button" title="Activa y arrastra los puntos amarillos">Mover puntos</button><button id="lqddDeleteLast" class="small-button" type="button" title="Quitar el último punto o elemento">Borrar</button><button id="lqddClear" class="small-button" type="button">Borrar todo</button><button id="lqddDetect" class="small-button" type="button">Detectar huecos</button><button id="lqddAccept" class="small-button" type="button" disabled>Añadir detectados</button><button id="lqddProps" class="small-button" type="button">Alturas / huecos</button><button id="lqddImport" class="small-button" type="button">A mediciones</button><button id="lqddExport" class="small-button" type="button">PNG</button><button id="lqddDxf" class="small-button" type="button">DXF</button><button id="lqddSave" class="small-button" type="button">Guardar anotaciones</button></div></div></div><div id="lqddEditorRooms" class="lqdd-editor-list"></div><p class="field-help">Las anotaciones anteriores se conservan. La detección automática propone contornos que debes verificar.</p></details>';const viewer=$('#planViewer'),viewerStage=$('#planViewerStage');if(viewer&&viewerStage){const layout=document.createElement('div');layout.className='lqdd-cad-layout';viewerStage.parentNode.insertBefore(layout,viewerStage);layout.append(viewerStage,p);mountDimensionControls(layout,viewerStage);}
+$('#lqddConvert').onclick=sendToCreator;
+$('#lqddScaleForm').onsubmit=e=>{e.preventDefault();beginCalibration($('#lqddScaleMeters').value)};
+$('#lqddCalibrationCancel').onclick=()=>{cancelDraft();$('#lqddScaleForm').hidden=true;syncViewerControls();msg('Calibración cancelada. La escala anterior no cambia.')};
+$('#lqddAdvanced').ontoggle=()=>{
+ if(!advancedOpen()&&mode!=='idle'&&mode!=='calibrate'&&draft.length){$('#lqddAdvanced').open=true;msg('Termina o cancela el trazo antes de cerrar las herramientas.',true);return}
+ if(!advancedOpen()&&mode==='move'){mode='idle';drag=null;layer?.classList.remove('is-editing');$('#lqddMove').classList.remove('is-active')}
+ if(!advancedOpen()&&mode!=='idle'&&mode!=='calibrate')cancelDraft();
+ paint();
+};
+$('#toolRoom').onclick=()=>start('room');$('#toolWall').onclick=()=>start('wall');$('#toolDoor').onclick=()=>start('door');$('#toolWindow').onclick=()=>start('window');$('#toolDimension').onclick=()=>start('dimension');$('#lqddFinish').onclick=finish;$('#lqddAddPoint').onclick=()=>{if(mode==='idle'&&lastDrawMode){mode=lastDrawMode;if(layer){layer.style.touchAction='none';layer.classList.add('is-editing')}$('#lqddFinish').disabled=false;$('#lqddCancel').disabled=false}if(!['room','wall','door','window','dimension'].includes(mode)){msg('Selecciona primero el tipo de elemento que quieres dibujar.',true);return}awaitingPoint=true;msg(draft.length?'Añadir punto activado: toca el plano donde quieras colocar el siguiente vértice. También puedes tocar un punto existente y arrastrarlo.':'Primer punto activado: toca el plano y arrastra el punto hasta su posición exacta.');};$('#lqddCancel').onclick=cancelDraft;$('#lqddDeleteLast').onclick=deleteLast;$('#lqddClear').onclick=clearAll;$('#lqddUndo').onclick=undo;$('#lqddRedo').onclick=redo;$('#lqddMove').onclick=()=>{mode=mode==='move'?'idle':'move';if(layer){layer.style.touchAction=mode==='move'?'none':'pan-x pan-y pinch-zoom';layer.classList.toggle('is-editing',mode==='move')}$('#lqddMove').classList.toggle('is-active',mode==='move');msg(mode==='move'?'Mover puntos activado: toca un punto amarillo, mantén pulsado y arrástralo. Pulsa de nuevo para salir.':'Movimiento desactivado. Ya puedes ampliar el plano con dos dedos.')};$('#lqddScale').onclick=()=>askScale(false);$('#lqddDetect').onclick=detect;$('#lqddAccept').onclick=accept;$('#lqddSave').onclick=()=>save();$('#lqddImport').onclick=importMeasurements;$('#lqddExport').onclick=exportPng;$('#lqddDxf').onclick=exportDxf;$('#lqddProps').onclick=editProperties;p.addEventListener('click',e=>{const re=e.target.closest('[data-room-edit]'),rd=e.target.closest('[data-room-del]'),oe=e.target.closest('[data-obj-edit]'),od=e.target.closest('[data-obj-del]');if(re){const i=+re.dataset.roomEdit,r=rooms[i];if(!r)return;const n=prompt('Nombre de la estancia:',r.name||'');if(n===null)return;const h=prompt('Altura libre real de esta estancia en metros (deja vacío si no está confirmada):',r.height||'');if(h===null)return;const height=String(h).trim()?Number(String(h).replace(',','.')):null;if(height!==null&&(!(height>0&&height<10))){msg('La altura debe ser una medida real entre 0 y 10 m.',true);return}remember();r.name=n.trim()||r.name;r.height=height;save();list();msg('Estancia actualizada.')}if(rd){remember();rooms.splice(+rd.dataset.roomDel,1);save();list()}if(oe)editShape(objects[+oe.dataset.objEdit]);if(od){remember();objects.splice(+od.dataset.objDel,1);save();list()}})}
+function start(t){if(mode==='calibrate')return msg('Termina o cancela la calibración antes de dibujar.',true);mode=t;lastDrawMode=t;draft=[];awaitingPoint=true;if(layer){layer.style.touchAction='none';layer.classList.add('is-editing')}$('#lqddMove').classList.remove('is-active');$('#lqddFinish').disabled=false;$('#lqddCancel').disabled=false;$('#lqddAddPoint').disabled=false;const names={room:'estancia',wall:'tabique o pared',door:'puerta',window:'ventana',dimension:'cota'};msg('Vas a dibujar: '+(names[t]||t)+'. Toca el plano para marcar los puntos y pulsa Finalizar. Si te equivocas, pulsa Cancelar trazo.');paint()}
 function cancelDraft(){afterScale=false;draft=[];mode='idle';drag=null;awaitingPoint=false;if(layer){layer.style.touchAction='pan-x pan-y pinch-zoom';layer.classList.remove('is-editing')}$('#lqddMove')?.classList.remove('is-active');const f=$('#lqddFinish'),c=$('#lqddCancel'),a=$('#lqddAddPoint');if(f)f.disabled=true;if(c)c.disabled=true;if(a)a.disabled=true;paint();msg('Dibujo cancelado. No se ha guardado ningún cambio.')}
 function deleteLast(){if(draft.length){draft.pop();paint();msg('Se ha quitado el último punto del dibujo.');return}if(!rooms.length&&!objects.length){msg('No hay elementos que borrar.',true);return}if(!confirm('¿Borrar el último elemento guardado?'))return;remember();if(objects.length)objects.pop();else rooms.pop();save();list();msg('Último elemento eliminado.')}
 function clearAll(){if(!rooms.length&&!objects.length&&!draft.length){msg('La edición ya está vacía.');return}if(!confirm('¿Borrar todas las estancias, paredes, puertas, ventanas y cotas de esta copia editable? El PDF original no se modifica.'))return;remember();rooms=[];objects=[];draft=[];candidates=[];openingCandidates=[];mode='idle';if(layer){layer.style.touchAction='pan-x pan-y pinch-zoom';layer.classList.remove('is-editing')}$('#lqddMove')?.classList.remove('is-active');save();list();const f=$('#lqddFinish'),c=$('#lqddCancel'),a=$('#lqddAddPoint');if(f)f.disabled=true;if(c)c.disabled=true;if(a)a.disabled=true;msg('Edición borrada. El plano original sigue intacto.')}
@@ -236,7 +258,26 @@ function finish(){
  save();list();
  msg('Elemento guardado. Puedes dibujar otro, deshacerlo o cerrar el editor.');
 }
-function calibrate(){afterScale=false;const raw=prompt('Distancia real en metros de una cota recta visible (por ejemplo 5,20):');const m=Number(String(raw||'').replace(',','.'));if(!(m>0&&Number.isFinite(m))){msg('Calibración cancelada o valor no válido.',true);return}mode='calibrate';draft=[];if(layer){layer.style.touchAction='none';layer.classList.add('is-editing')}layer.dataset.realMeters=String(m);stage.dataset.realMeters=String(m);msg('Marca los dos extremos exactos de esa distancia en el plano.')}
+function askScale(forCopy=false){
+ if(!base||!layer)return msg('Espera a que se cargue el plano.',true);
+ if(mode!=='idle'&&mode!=='calibrate'&&draft.length)return msg('Termina o cancela primero el trazo.',true);
+ afterScale=forCopy;mode='idle';drag=null;draft=[];
+ layer.classList.remove('is-editing');
+ $('#lqddMove')?.classList.remove('is-active');
+ for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
+ $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value='';
+ paint();msg(forCopy?'Para editar en metros, introduce una distancia real conocida del plano.':'Introduce la distancia real de una cota visible.');
+ $('#lqddScaleForm').scrollIntoView({block:'nearest'});
+}
+function beginCalibration(raw){
+ const m=Number(String(raw||'').trim().replace(',','.'));
+ if(!(m>0&&Number.isFinite(m)))return msg('Introduce una distancia mayor que cero (por ejemplo 5,20).',true);
+ if(!layer||!stage)return;
+ mode='calibrate';draft=[];drag=null;layer.classList.add('is-editing');layer.dataset.realMeters=String(m);stage.dataset.realMeters=String(m);
+ $('#lqddScaleForm').hidden=true;paint();
+ msg('Toca los dos extremos exactos de esa distancia en el plano.');
+ stage.scrollIntoView({block:'center'});
+}
 async function loadCv(){if(window.cv?.Mat)return window.cv;if(cvLoading)return cvLoading;cvLoading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://docs.opencv.org/4.x/opencv.js';s.async=true;s.onload=()=>{const started=Date.now();const wait=()=>{if(window.cv?.Mat)resolve(window.cv);else if(Date.now()-started>15000)reject(new Error('El motor de detección ha tardado demasiado. Puedes seguir editando manualmente.'));else setTimeout(wait,100)};wait()};s.onerror=()=>reject(new Error('No se pudo cargar OpenCV. Puedes seguir editando manualmente.'));document.head.append(s)});return cvLoading}
 async function detect(){
  if(mode!=='idle')cancelDraft();
@@ -385,7 +426,7 @@ function mount(){
  panel();source=$('#planViewerName')?.textContent||'Plano';pageKey=$('#planViewerPage')?.textContent||'1';
  const nextKey=key(),newDocument=base!==mountedBase||nextKey!==loadedKey;
  if(newDocument){
-  if(loadedKey!==nextKey){mode='idle';drag=null;draft=[];focusMeasure='';doorSliderActive=false;afterScale=false;touchPointers.clear();touchPinching=false}
+  if(loadedKey!==nextKey){resetViewer();focusMeasure='';doorSliderActive=false;touchPointers.clear();touchPinching=false}
   const prior='lqdd-plan-editor-v3:'+source+'|'+pageKey;
   try{
    if(!localStorage.getItem(nextKey)&&localStorage.getItem(prior)){
@@ -397,22 +438,31 @@ function mount(){
  layer=stage.querySelector('#lqddPlanOverlay');
  if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.style.touchAction='pan-x pan-y pinch-zoom';layer.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){if(touchPointers.size===0)touchStartDraftLength=draft.length;touchPointers.add(e.pointerId);if(touchPointers.size>1){touchPinching=true;drag=null;if(draft.length>touchStartDraftLength)draft.splice(touchStartDraftLength);paint();return}if(mode!=='idle')down(e);return}down(e)});layer.addEventListener('pointermove',e=>{if(e.pointerType==='touch'){if(mode!=='idle'&&!touchPinching&&touchPointers.size===1&&drag)move(e);return}move(e)});layer.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){if(!touchPinching&&mode!=='idle'&&touchPointers.size===1)up(e);touchPointers.delete(e.pointerId);if(!touchPointers.size)touchPinching=false;return}up(e)});layer.addEventListener('pointercancel',e=>{up(e);if(e.pointerType==='touch'){touchPointers.delete(e.pointerId);if(!touchPointers.size)touchPinching=false}})}
  if(base instanceof HTMLImageElement&&!base.complete)base.addEventListener('load',()=>{if(base===baseElement())fit()},{once:true});
- if(mode!=='idle'){layer.classList.add('is-editing');layer.style.touchAction='none'}
+ layer.classList.toggle('is-editing',mode!=='idle');layer.style.touchAction=mode!=='idle'?'none':'pan-x pan-y pinch-zoom';
  ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;list();
- if(newDocument)msg('Editor preparado. Dibuja estancias, paredes y huecos; calibra la escala para obtener medidas reales.');
+ if(newDocument)msg(scale?'Escala guardada. Puedes abrir el editor profesional.':'Calibra una distancia conocida para editar el plano en metros.');
 }
 
 function open(){
  stage=$('#planViewerStage');base=baseElement();
  if(!stage||!base){msg('Abre primero un plano para activar el editor.',true);return}
- panel();const p=$('#lqddPlanEditor');if(p){p.hidden=false;const editorHead=$('.lqdd-cad-layout>.lqdd-editor-head');if(editorHead)editorHead.hidden=false;if($('#lqddDimensionBar'))$('#lqddDimensionBar').hidden=false;$('#lqddDimensionBar')?.scrollIntoView({behavior:'smooth',block:'start'})}
+ panel();const p=$('#lqddPlanEditor');if(p)p.hidden=false;
  mount();
 }
 
+function resetViewer(){
+ afterScale=false;mode='idle';drag=null;draft=[];awaitingPoint=false;focusMeasure='';
+ const advanced=$('#lqddAdvanced');if(advanced)advanced.open=false;
+ const form=$('#lqddScaleForm');if(form)form.hidden=true;
+ if(layer)layer.classList.remove('is-editing');
+ for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
+ $('#lqddMove')?.classList.remove('is-active');
+ syncViewerControls();
+}
 function watch(){
  window.addEventListener('resize',()=>{if(stage?.isConnected&&baseElement()===base)fit()});
  document.addEventListener('fullscreenchange',()=>{if(stage?.isConnected&&baseElement()===base)requestAnimationFrame(fit)});
 }
 
-window.LQDDPlanEditor={open,mount,startCopy,detectOpeningColorCandidates};document.addEventListener('DOMContentLoaded',watch);
+window.LQDDPlanEditor={open,mount,startCopy,resetViewer,detectOpeningColorCandidates};document.addEventListener('DOMContentLoaded',watch);
 })();
