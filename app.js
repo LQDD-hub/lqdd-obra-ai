@@ -1708,21 +1708,62 @@ function mount(){
  }
  const hasBudget=k=>d.budget.some(x=>x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId);
  const buy=()=>shopping(d.materials).map(x=>supply(x,d));
+ const shopQuantity=(n,u)=>fmt(n,6)+' '+(n===1?u:({ud:'uds.',saco:'sacos',saca:'sacas'})[u]||u);
+ const shopPrice=(x)=>fmt(x.unitPrice,5)+' € / '+(x.materialUnit||'ud');
+ const shopUnit=x=>x.materialUnit||'ud';
+ const shopNote=x=>x.calculated===0?'Stock suficiente · no necesitas comprar':x.pack?fmt(x.packages)+' '+(x.packages===1?'paquete':'paquetes')+' de '+shopQuantity(x.pack,shopUnit(x)):'Compra suelta';
+ const shopAlternative=x=>x.alt!==''?'Otra oferta: '+euros(qty(x)*num(x.alt))+' · '+(cost(x)>=qty(x)*num(x.alt)?'Ahorro ':'Coste adicional ')+euros(Math.abs(cost(x)-qty(x)*num(x.alt))):'';
  function inventoryRow(x,i){
-  return detail(x,i)+`<div class="ops-fields supply no-print"><label>En almacén (${esc(x.materialUnit||'ud')})<input data-stock="stock" data-pos="${i}" type="number" step="any" min="0" value="${x.stock}"></label>
-  <label>Unidades por caja o palé<input data-stock="pack" data-pos="${i}" type="number" step="any" min="0" value="${x.pack||''}" placeholder="Sin redondeo"></label>
-  <label>Otra oferta €/ud.<input data-stock="alt" data-pos="${i}" type="number" step="any" min="0" value="${esc(x.alt)}"></label></div>
-  <p class="mc-help">Necesitas ${fmt(x.required,4)} · Comprar ${quantityLabel(x)}${x.pack?' ('+x.packages+' paquetes)':''}${x.alt!==''?' · Alternativa '+euros(qty(x)*num(x.alt))+' · Diferencia '+euros(cost(x)-qty(x)*num(x.alt)):''}</p>`
+  const u=shopUnit(x),unit=esc(u);
+  const field=(key,label,value,placeholder)=>'<label>'+label+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="16" data-stock="'+key+'" data-pos="'+i+'" value="'+esc(String(value??'').replace('.',','))+'" placeholder="'+esc(placeholder)+'"></label>';
+  return `<article class="mc-shop-row" data-shop-row="${i}"><h4>${esc(x.name)}</h4><small>${esc(x.provider||'Proveedor sin asignar')} · Precio del cálculo: ${fmt(x.originalUnitPrice,5)} € / ${unit}</small>
+  <div class="mc-shop-metrics">
+   <div><small>Necesitas</small><strong data-shop="required">${shopQuantity(x.required,u)}</strong></div>
+   <div><small>En almacén</small><strong data-shop="stock">${shopQuantity(x.stock,u)}</strong></div>
+   <div class="mc-shop-buy"><small>A comprar</small><strong data-shop="buy">${shopQuantity(qty(x),u)}</strong></div>
+   <div class="mc-shop-buy"><small>Importe de compra</small><strong data-shop="cost">${euros(cost(x))}</strong></div>
+  </div>
+  <div class="mc-shop-price"><span>Precio de compra</span><strong data-shop="price">${shopPrice(x)}</strong></div>
+  <div class="mc-shop-edit no-print">
+  ${field('stock','En almacén ('+unit+')',x.stockInput,'0')}
+  ${field('price','Precio de compra (€ / '+unit+')',x.priceInput||String(x.originalUnitPrice),String(x.originalUnitPrice).replace('.',','))}
+  </div>
+  <small data-shop="note">${shopNote(x)}</small>
+  <details class="mc-shop-options no-print"><summary>Envases y otra oferta</summary><div class="mc-shop-edit">
+   ${field('pack',unit+' por caja o palé',x.packInput,'Sin redondeo')}
+   ${field('alt','Otra oferta (€ / '+unit+')',x.alt,'Opcional')}
+  </div><small data-shop="alternative">${shopAlternative(x)}</small></details>
+  <small class="mc-shop-error" data-shop="error" role="status"></small></article>`
  }
- root.addEventListener('change',e=>{
-  const field=e.target.dataset.stock;if(!field)return;
-  if(!e.target.reportValidity())return;
-  const x=buy()[+e.target.dataset.pos];if(!x)return;
-  d.inventory??={};const old=d.inventory[x.key];
-  d.inventory[x.key]={...old,[field]:e.target.value};
-  if(!persistData())d.inventory[x.key]=old;
-  records()
- });
+ function updateInventory(){
+  const lines=buy(),total=q('#mcShopTotal');
+  if(total)total.textContent=euros(sum(lines));
+  for(const [i,x] of lines.entries()){
+   const row=q('[data-shop-row="'+i+'"]');if(!row)continue;
+   const u=shopUnit(x),values={required:shopQuantity(x.required,u),stock:shopQuantity(x.stock,u),buy:shopQuantity(qty(x),u),cost:euros(cost(x)),price:shopPrice(x),note:shopNote(x),alternative:shopAlternative(x)};
+   for(const [key,value] of Object.entries(values)){const node=$('[data-shop="'+key+'"]',row);if(node)node.textContent=value}
+  }
+ }
+ function editInventory(e){
+  const input=e.target,field=input.dataset.stock;
+  if(tab!=='shop'||!['stock','pack','price','alt'].includes(field))return;
+  const x=buy()[+input.dataset.pos];if(!x)return;
+  const row=q('[data-shop-row="'+input.dataset.pos+'"]'),error=row&&$('[data-shop="error"]',row);
+  const raw=input.value.trim(),parsed=raw===''?0:number(raw);
+  if(!Number.isFinite(parsed)||parsed<0||(field==='pack'&&['ud','saco','saca'].includes(shopUnit(x))&&!Number.isInteger(parsed))){
+   input.setAttribute('aria-invalid','true');if(error)error.textContent='Introduce un número válido'+(field==='pack'&&['ud','saco','saca'].includes(shopUnit(x))?' de unidades enteras':'')+'. Se mantiene el último valor válido.';return
+  }
+  input.removeAttribute('aria-invalid');if(error)error.textContent='';
+  d.inventory??={};const old=d.inventory[x.key],value=raw===''?'':String(parsed);
+  if((old?.[field]??'')!==value){
+   d.inventory[x.key]={...old,[field]:value};
+   if(!persistData()){if(old)d.inventory[x.key]=old;else delete d.inventory[x.key];if(error)error.textContent='No se ha podido guardar el cambio.';return}
+  }
+  // Update only the numbers; rebuilding the row on blur loses the next tap and the mobile keyboard.
+  updateInventory();
+ }
+ root.addEventListener('input',editInventory);
+ root.addEventListener('change',editInventory);
 
  function records(){
   const all=$('#mcAll');if(all)all.innerHTML=globalRowsTable(allProjectRows('materials'),'materiales');
@@ -1731,8 +1772,8 @@ function mount(){
   if(!d.materials.length)body+='<p>Todavía no hay materiales guardados en esta obra.</p>';
   else if(tab==='shop'){
    const lines=buy();
-   body+='<div class="mc-total"><span>Compra · '+esc(project()?.name)+'</span><strong>'+euros(sum(lines))+'</strong><span>Sin IVA · '+lines.length+' referencias</span></div>'+
-    '<p class="mc-help">El stock y los paquetes solo modifican la compra. Usa la unidad indicada y deja el paquete vacío para comprar suelto. Se separan precios y proveedores distintos.</p>'+btn('print','Imprimir / Guardar PDF','mc-main')+
+   body+='<div class="mc-total"><span>Importe pendiente de comprar · '+esc(project()?.name)+'</span><strong id="mcShopTotal">'+euros(sum(lines))+'</strong><span>Sin IVA · '+lines.length+' referencias</span></div>'+
+    '<p class="mc-help">Indica las existencias y el precio real de compra de cada material. Los ajustes se guardan en esta obra y no cambian los cálculos ni el presupuesto. Si vacías el precio, vuelve al precio del cálculo.</p>'+btn('print','Imprimir / Guardar PDF','mc-main')+
     lines.map(inventoryRow).join('');
   }else{
    for(const [k,items] of [...groups(d)].reverse()){
@@ -1790,8 +1831,8 @@ function mount(){
  function printShop(){
   const sheet=document.createElement('section');sheet.id='mcPrint';
   sheet.innerHTML='<h1>Lista de compra</h1><p>'+esc(project()?.name)+' · '+new Date().toLocaleDateString('es-ES')+'</p>'+
-   '<table><thead><tr><th>Material y proveedor</th><th>Cantidad</th><th>€/ud.</th><th>Importe</th></tr></thead><tbody>'+
-   buy().map(x=>'<tr><td>□ '+esc(x.name)+(x.provider?' · '+esc(x.provider):'')+'</td><td>'+quantityLabel(x)+'</td><td>'+fmt(x.unitPrice,5)+'</td><td>'+euros(cost(x))+'</td></tr>').join('')+
+   '<table><thead><tr><th>Material y proveedor</th><th>Necesitas</th><th>En almacén</th><th>Comprar</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>'+
+   buy().map(x=>'<tr><td>'+(qty(x)>0?'□ ':'')+esc(x.name)+(x.provider?' · '+esc(x.provider):'')+'</td><td>'+shopQuantity(x.required,shopUnit(x))+'</td><td>'+shopQuantity(x.stock,shopUnit(x))+'</td><td>'+shopQuantity(qty(x),shopUnit(x))+'</td><td>'+shopPrice(x)+'</td><td>'+euros(cost(x))+'</td></tr>').join('')+
    '</tbody></table><h2>Total sin IVA · '+euros(sum(buy()))+'</h2>';
   $('#mcPrint')?.remove();document.body.append(sheet);document.body.classList.add('mc-printing');
   window.addEventListener('afterprint',()=>{sheet.remove();document.body.classList.remove('mc-printing')},{once:true});window.print();
@@ -2223,9 +2264,12 @@ async function historyDialog(d){
 function supply(x,d){
  const key=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
  const conf=d.inventory?.[key]||{},stock=Math.max(0,num(conf.stock)),pack=Math.max(0,num(conf.pack));
- const required=num(x.calculated),missing=Math.max(0,cents6(required-stock));
+ const required=Math.max(0,num(x.calculated??x.quantity)),missing=Math.max(0,cents6(required-stock));
  const packages=pack&&missing?Math.max(1,Math.ceil(missing/pack-1e-10)):0;
- return {...x,key,stock,pack,required,packages,calculated:pack?cents6(packages*pack):missing,alt:conf.alt??''}
+ const originalUnitPrice=num(x.unitPrice),priceInput=String(conf.price??'').trim();
+ const unitPrice=priceInput!==''&&/^\d+(?:[.,]\d+)?$/.test(priceInput)?num(priceInput):originalUnitPrice;
+ const buy=pack?cents6(packages*pack):['ud','saco','saca'].includes(x.materialUnit)?Math.max(0,Math.ceil(missing-1e-10)):missing;
+ return {...x,key,stock,pack,required,packages,originalUnitPrice,unitPrice,stockInput:conf.stock??'',packInput:conf.pack??'',priceInput,calculated:buy,alt:conf.alt??''}
 }
 function cents6(n){return Math.round(n*1e6)/1e6}
 
@@ -2952,9 +2996,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=156"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v156')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v158')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v156');
+   sessionStorage.setItem('lqdd-sw-reloaded','v158');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

@@ -405,3 +405,49 @@ test('Desplazar vista no modifica geometría y Deshacer/Rehacer recupera las med
  api.snapshot();plan.walls[0].x2=5;api.historyStep(false);assert.equal(api.get().current.walls[0].x2,3);
  api.historyStep(true);assert.equal(api.get().current.walls[0].x2,5);
 });
+
+test('Compra · existencias y precio se editan de forma repetida sin reconstruir el formulario',()=>{
+ const a=app(),d=a.dataFor();
+ const x={name:'Adhesivo C2TE · 25 kg',materialUnit:'saco',unitPrice:11,calculated:4};
+ const tile={name:'Azulejo 60×120 cm',materialUnit:'m²',unitPrice:15,calculated:8.64};
+ d.materials=[x,tile];a.openSection('materiales');
+ const root=a.element('#mc');root.isConnected=true;
+ root.events.click[0]({target:{closest:()=>({dataset:{mc:'tab',key:'shop'}})}});
+ const records=a.element('#mcRecords'),initialHTML=records.innerHTML;
+ assert.match(initialHTML,/Necesitas<\/small><strong data-shop="required">4 sacos/);
+ assert.match(initialHTML,/Precio de compra \(€ \/ saco\)/);
+ assert.match(initialHTML,/15 € \/ m²/);
+ const event=(field,value,pos=0,type='input')=>{
+  const target={dataset:{stock:field,pos:String(pos)},value,setAttribute(){},removeAttribute(){}};
+  for(const listener of root.events[type]||[])listener({target});
+ };
+ const key=a.supply(x,d).key;
+ event('stock','6');assert.equal(a.supply(x,d).calculated,0);
+ event('price','12,50');assert.equal(a.supply(x,d).unitPrice,12.5);
+ event('stock','');assert.equal(a.supply(x,d).calculated,4);
+ event('stock','2');assert.equal(a.supply(x,d).calculated,2);
+ event('price','');event('price','13,25');assert.equal(a.supply(x,d).unitPrice,13.25);
+ event('price','13,25',0,'change');assert.equal(d.inventory[key].price,'13.25');
+ assert.equal(a.supply(x,d).calculated,2);assert.equal(x.unitPrice,11);assert.equal(x.calculated,4);
+ assert.equal(a.supply(x,d).key,key);assert.ok(records.innerHTML===initialHTML,'No se sustituye ningún campo al escribir o cambiar de campo');
+ assert.match(a.element('#mcShopTotal').textContent,/156,10/);
+ event('price','0');assert.equal(a.supply(x,d).unitPrice,0);
+ event('price','');assert.equal(a.supply(x,d).unitPrice,11);
+ event('pack','3');assert.equal(a.supply(x,d).calculated,3);
+ event('pack','2,5');assert.equal(a.supply(x,d).pack,3);
+ event('pack','');assert.equal(a.supply(x,d).calculated,2);
+ event('alt','9,50');assert.equal(a.supply(x,d).alt,'9.5');
+ assert.equal(a.supply(x,d).unitPrice,11);
+ event('price','17,5',1);assert.equal(a.supply(tile,d).unitPrice,17.5);
+ assert.equal(a.supply(x,d).unitPrice,11);
+ event('stock','7');event('stock','0');assert.equal(a.supply(x,d).calculated,4);
+});
+test('Compra · cantidades de envases y unidades sueltas, precio de origen y valor cero',()=>{
+ const a=app(),d=a.dataFor(),x={name:'Bloque',materialUnit:'ud',unitPrice:1.2,calculated:5};
+ const key=a.supply(x,d).key;d.inventory={[key]:{stock:'2.5',price:'0',pack:'',alt:'1'}};
+ assert.equal(a.supply(x,d).calculated,3);
+ assert.equal(a.supply(x,d).unitPrice,0);assert.equal(a.supply(x,d).originalUnitPrice,1.2);
+ d.inventory[key].stock='5';assert.equal(a.supply(x,d).calculated,0);
+ d.inventory[key].stock='0';d.inventory[key].price='';assert.equal(a.supply(x,d).unitPrice,1.2);
+ assert.equal(a.supply(x,d).calculated,5);
+});
