@@ -26,7 +26,7 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={costPlan,closedCostAmounts,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v175 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=175'));assert.ok(sw.includes(path+'?v=175'));}
- assert.ok(sw.includes('lqdd-obra-ai-v175'));assert.ok(script.includes("register('./sw.js?v=175'"));
+test('v176 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=176'));assert.ok(sw.includes(path+'?v=176'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v176'));assert.ok(script.includes("register('./sw.js?v=176'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -766,4 +766,29 @@ test('Mano de obra · tarifa de venta y coste por unidad son independientes y va
  const job=a.storeLabourJob(d,draft,true);assert.equal(a.costPlan(d).planned.labour,32.5);assert.equal(a.costs(d).q.base,70);assert.equal(a.costs(d).margin,37.5);assert.equal(d.budget[1].costUnitPrice,undefined);
  values.costUnitPrice='-1';assert.equal(a.readLabourForm(form,d),null);values.costUnitPrice='abc';assert.equal(a.readLabourForm(form,d),null);
  values.costUnitPrice='0';draft=a.readLabourForm(form,d);a.storeLabourJob(d,{...draft,editingId:job.id},true);assert.equal(a.costs(d).q.base,70);assert.equal(a.costPlan(d).planned.labour,0);
+});
+
+
+test('Cierre · cero gastos: no se pide rellenar campos y se confirma resultado total',()=>{
+ const a=app(),d=a.dataFor();d.budget=[{type:'labor',id:'j',name:'Trabajo propio',quantity:1,unitPrice:270,costUnitPrice:0},{id:'v',source:'labour',sourceId:'j',quantity:1,unitPrice:270}];d.budgetQuote={vatRate:21,uplift:20};
+ const c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),[]);assert.equal(c.margin,324);
+ const amounts=a.readClosingAmounts(s.visible,()=>{throw Error('No debe leer ningún campo')},c.journal);
+ assert.equal(JSON.stringify(amounts),JSON.stringify({materials:0,labour:0,other:0}));
+ d.costsComplete=true;d.costClosure={basis:c.basis,amounts};assert.equal(a.costs(d).complete,true);assert.equal(a.costs(d).margin,324);
+});
+test('Cierre · solo aparecen costes positivos autocompletados, y los ocultos computan cero',()=>{
+ const a=app(),d=a.dataFor();
+ d.materials=[{id:'m',name:'Cemento',materialUnit:'saco',unitPrice:10,calculated:3}];d.journal=[{kind:'Jornada',units:3,rate:15}];
+ const c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),['materials','labour']);
+ assert.equal(s.defaults.materials,30);assert.equal(s.defaults.labour,45);assert.equal(s.defaults.other,0);
+ assert.match(a.closeCostField('materials',c,s.defaults.materials),/name="materials"[^>]+value="30.00"/);
+ assert.match(a.closeCostField('labour',c,s.defaults.labour),/name="labour"[^>]+value="45.00"/);
+ const amounts=a.readClosingAmounts(s.visible,k=>s.defaults[k],c.journal);assert.equal(amounts.other,0);assert.equal(amounts.labour,45);
+ assert.equal(a.readClosingAmounts(s.visible,k=>k==='labour'?44:30,c.journal),null);
+ assert.equal(a.readClosingAmounts([...s.visible,'other'],k=>k==='other'?12:s.defaults[k],c.journal).other,12);
+});
+test('Cierre · al reabrir se conservan gastos definitivos introducidos manualmente',()=>{
+ const a=app(),d=a.dataFor();const before=a.costs(d);d.costClosure={basis:before.basis,amounts:{materials:0,labour:0,other:55}};
+ let c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),['other']);assert.equal(s.defaults.other,55);
+ d.journal=[{kind:'Transporte',units:1,rate:60}];c=a.costs(d);s=a.closeCostSelection(d,c);assert.equal(s.defaults.other,60);
 });
