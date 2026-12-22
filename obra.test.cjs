@@ -1,7 +1,8 @@
 // Ejecutar con node --test obra.test.cjs desde la raíz.
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
-function app(withHistory=false){
+function app(withHistory=false,seed={}){
+ const storage=new Map(Object.entries(seed));
  const nodes=new Map();
  function element(id){
   if(!nodes.has(id)) nodes.set(id,{
@@ -14,9 +15,9 @@ function app(withHistory=false){
  }
  const document=element('document');
  document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
- const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,
+ const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,setTimeout:()=>0,clearTimeout:()=>{},
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
-  localStorage:{getItem(){return null},setItem(){},removeItem(){}},alert:console.log,confirm:()=>true};
+  localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]},alert:console.log,confirm:()=>true};
  context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
  if(withHistory){
   const entries=[];let cursor=-1;context.location={pathname:'/obra/',search:''};
@@ -24,12 +25,12 @@ function app(withHistory=false){
   context.window.history={get state(){return structuredClone(entries[cursor])},pushState(v){entries.splice(cursor+1);entries.push(structuredClone(v));cursor++},replaceState(v){if(cursor<0){entries.push(structuredClone(v));cursor=0}else entries[cursor]=structuredClone(v)},back(){move(-1)},forward(){move(1)}};
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
- selectedProjectId=LOCAL;
- globalThis.api={costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{purgeOrphanedActiveData[\s\S]+$/, `
+ if(!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
+ globalThis.api={syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudUser={id:"user-test"};cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
- return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
+ return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
 }
 const draft={name:'Tabique de bloques de hormigón',unit:'m²',length:11,width:3,quantity:1,doorCount:1,doorWidth:1,doorHeight:2,querySelectorAll:()=>[]};
 test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
@@ -565,9 +566,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v183 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=183'));assert.ok(sw.includes(path+'?v=183'));}
- assert.ok(sw.includes('lqdd-obra-ai-v183'));assert.ok(script.includes("register('./sw.js?v=183'"));
+test('v184 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=184'));assert.ok(sw.includes(path+'?v=184'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v184'));assert.ok(script.includes("register('./sw.js?v=184'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -612,13 +613,13 @@ test('Coherencia plano-medición-material-presupuesto · avisa sin alterar canti
  assert.ok(a.importPlan([wall],'Plano').ok);const id=d.measurements[0].id;
  d.materials=[{id:'material1',measurementId:id,calculationGroupId:'g',calculationMode:'advanced-system',calculated:80}];
  d.budget=[{id:'independent',quantity:2,unitPrice:3},{id:'line',calculationGroupId:'g',quantity:80,unitPrice:1},{id:'direct',measurementId:id,quantity:10,unitPrice:20}];
- assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[changed],'Plano').count,1);
+ assert.equal(a.window.LQDDMarkPlanChanges('test-project','p',[changed],'Plano').count,1);
  assert.equal(d.measurements[0].result,10);assert.equal(d.measurements[0].planSyncStatus,'changed');assert.equal(a.materialNeedsReview(d,d.materials[0]),true);assert.equal(a.budgetNeedsReview(d),true);assert.equal(a.budgetNeedsReview(d,[d.budget[0]]),false);assert.equal(d.budget[1].quantity,80);
  assert.match(a.renderMeasurements(),/pendientes de verificar con el plano/i);
  a.setConfirm(()=>false);assert.equal(a.importPlan([changed],'Plano').ok,false);assert.equal(d.measurements[0].result,10);
  a.setConfirm(()=>true);assert.equal(a.importPlan([changed],'Plano').count,1);assert.equal(d.measurements[0].result,12.5);assert.equal(d.measurements[0].id,id);assert.equal(a.needsPlanReview(d.measurements[0]),false);assert.equal(d.materials[0].stale,true);assert.equal(a.budgetNeedsReview(d,[d.budget[1]]),true);
- assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[],'Plano').count,1);assert.equal(d.measurements[0].planSyncStatus,'missing');assert.equal(d.measurements.length,1);assert.equal(d.measurements[0].result,12.5);
- assert.equal(a.window.LQDDMarkPlanChanges('local-borradores','p',[changed],'Plano').count,0);assert.equal(d.measurements[0].planSyncStatus,'current');
+ assert.equal(a.window.LQDDMarkPlanChanges('test-project','p',[],'Plano').count,1);assert.equal(d.measurements[0].planSyncStatus,'missing');assert.equal(d.measurements.length,1);assert.equal(d.measurements[0].result,12.5);
+ assert.equal(a.window.LQDDMarkPlanChanges('test-project','p',[changed],'Plano').count,0);assert.equal(d.measurements[0].planSyncStatus,'current');
 });
 
 
@@ -954,4 +955,51 @@ test('v183 · el envío exige confirmar un trabajo de tipo diferente y no conser
  a.setConfirm(()=>true);await click('send-labour-direct');assert.equal(d.budget.length,2);const job=d.budget[0];assert.ok(job.linkConfirmation);assert.equal(a.budgetPartGroups(d,d.budget)[0].measurement.id,'p');
  await click('edit-labour',job.id);fields.measurementId.value='p2';a.setConfirm(()=>false);await click('send-labour-direct');assert.equal(d.budget[0].measurementId,'p');
  fields.measurementId.value='p';fields.unitPrice.value='26';await click('send-labour-direct');assert.equal(d.budget[0].unitPrice,26);assert.equal(d.budget.length,2);assert.equal(a.budgetPartGroups(d,d.budget)[0].total,260);
+});
+
+test('v184 · sin proyecto no hay herramientas ni restos de borradores antiguos',()=>{
+ const legacy='local-borradores',orphan='obra-borrada',draft='lqdd-draft:'+legacy+':measurement',creator='lqdd-plan-creator-v1:'+legacy,annotation='lqdd-plan-editor-v4:'+JSON.stringify([orphan,1,'plano.pdf',100])+'|Página 1 de 1';
+ const a=app(true,{'lqdd-projects':'[]','lqdd-project-data-v1':JSON.stringify({[legacy]:{costClosing:{amount:690.46},budget:[{name:'Gasto viejo'}]},[orphan]:{measurements:[{}]}}),[draft]:'{}',[creator]:'[]',[annotation]:'{}','lqdd-plan-editor-v3:viejo':'{}','lqdd-user-profile-v1':'{"fullName":"Juan"}'});
+ a.purgeOrphanedActiveData();assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});
+ for(const key of [draft,creator,annotation,'lqdd-plan-editor-v3:viejo'])assert.equal(a.storage.has(key),false);
+ assert.equal(a.storage.get('lqdd-user-profile-v1'),'{"fullName":"Juan"}');
+ assert.equal(a.dataFor(legacy),null);assert.equal(a.dataFor(orphan),null);
+ for(const tab of ['resumen','planos','mediciones','materiales','presupuestos','control','mano-obra']){
+  a.openSection(tab);assert.equal(a.routeState().currentView,'proyectos');assert.match(a.element('#projectWorkspace').innerHTML,/Crea tu primera obra/);
+ }
+ a.saveDraft(draft,{name:'residuo'});assert.equal(a.storage.has(draft),false);
+ assert.equal(a.window.LQDDPlanCreatorProjectId(),null);
+ const p=a.createProject('Nueva obra','Málaga');assert.ok(p.id);a.openSection('control',p.id);assert.equal(a.routeState().selectedProjectId,p.id);assert.equal(a.costs(a.dataFor()).costTotal,0);
+});
+test('v184 · eliminar definitivamente una obra mantiene las demás y bloquea rutas antiguas',async()=>{
+ const a=app(true);a.target('A');a.target('B');a.openSection('mediciones','A');
+ const da=a.dataFor('A'),db=a.dataFor('B');
+ da.measurements.push({id:'m',name:'A'});da.materials.push({id:'mat'});da.budget.push({id:'b',quantity:1,unitPrice:690.46});da.journal=[{kind:'Materiales',units:1,rate:690.46}];
+ db.measurements.push({id:'mB',name:'Otra obra'});db.budget.push({id:'bB',quantity:2,unitPrice:10});
+ const keys=['lqdd-draft:A:measurement','lqdd-plan-creator-v1:A','lqdd-plan-creator-draft-v1:A','lqdd-plan-editor-v4:'+JSON.stringify(['A',1,'a.pdf',1])+'|Página 1 de 1'];
+ for(const key of keys)a.storage.set(key,'{}');a.storage.set('lqdd-plan-creator-v1:B','[]');
+ a.openSection('control','A');assert.equal(await a.permanentlyDeleteProject({id:'A'}),true);
+ assert.equal(a.dataFor('A'),null);assert.equal(a.routeState().currentView,'proyectos');
+ for(const key of keys)assert.equal(a.storage.has(key),false);
+ assert.equal(a.storage.get('lqdd-plan-creator-v1:B'),'[]');assert.equal(a.dataFor('B').measurements.length,1);assert.equal(a.dataFor('B').budget.length,1);
+ a.history.back();assert.equal(a.routeState().currentView,'proyectos');
+ assert.ok(JSON.parse(a.storage.get('lqdd-project-tombstones-local-v1')).includes('A'));
+ a.openSection('control','B');assert.equal(await a.permanentlyDeleteProject({id:'B'}),true);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});assert.equal(a.storage.has('lqdd-plan-creator-v1:B'),false);
+ const p=a.createProject('Obra limpia','');a.openSection('control',p.id);assert.equal(a.costs(a.dataFor()).costTotal,0);
+ assert.equal(a.dataFor().budget.length,0);
+});
+test('v184 · una obra eliminada en la nube o localmente no resucita al sincronizar',async()=>{
+ const a=app(true,{'lqdd-projects':JSON.stringify([{id:'A',name:'A'},{id:'B',name:'B'}]),'lqdd-project-data-v1':JSON.stringify({A:{budget:[{name:'pasado'}]},B:{budget:[]}})});
+ const sent=[],removed=[],tombstones=[{project_id:'A'}],remoteProjects=[{id:'A',name:'Eliminada'},{id:'B',name:'B'}],remoteData=[{project_id:'A',budget:[{name:'antigua'}]},{project_id:'B',budget:[{name:'vigente'}]},{project_id:'local-borradores',budget:[{name:'huérfano'}]}];
+ a.setCloud({from(table){const state={result:[]};return {
+  select(){state.result=table==='lqdd_project_tombstones'?tombstones:table==='lqdd_projects'?remoteProjects:remoteData;return this},
+  eq(key,value){if(state.deleting)removed.push([table,key,value]);return this},order(){return this},
+  delete(){state.deleting=true;return this},
+  upsert(row){sent.push([table,row]);if(table==='lqdd_project_tombstones')tombstones.push({project_id:row.project_id});return Promise.resolve({error:null})},
+  then(resolve,reject){return Promise.resolve({data:state.result,error:null}).then(resolve,reject)}
+ } }});
+ await a.syncCloudFromRemote();assert.equal(a.dataFor('A'),null);assert.equal(a.dataFor('local-borradores'),null);assert.equal(a.dataFor('B').budget[0].name,'vigente');
+ await a.permanentlyDeleteProject({id:'B'});assert.ok(removed.some(([table,key,value])=>table==='lqdd_project_data'&&key==='project_id'&&value==='B'));
+ await a.syncCloudFromRemote();assert.equal(a.dataFor('B'),null);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});
+ assert.ok(!sent.some(([table,row])=>table!=='lqdd_project_tombstones'&&(row.id==='A'||row.id==='B'||row.project_id==='A'||row.project_id==='B')));
 });
