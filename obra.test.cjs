@@ -26,10 +26,10 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
- return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
+ return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
 }
 const draft={name:'Tabique de bloques de hormigón',unit:'m²',length:11,width:3,quantity:1,doorCount:1,doorWidth:1,doorHeight:2,querySelectorAll:()=>[]};
 test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
@@ -43,7 +43,7 @@ test('Medición, huecos, materiales, presupuesto y copia a otra obra',()=>{
  assert.match(a.element('#mcForm').innerHTML,/10568285" selected/);
  const click=mc=>root.events.click[0]({target:{closest:()=>({dataset:{mc}})}});
  root.isConnected=true;click('saveBudget');click('saveBudget');
- assert.equal(d.materials[0].calculated,407);assert.equal(d.budget.length,3);
+ assert.equal(d.materials[0].calculated,407);assert.equal(d.budget.length,3);assert.ok(d.budget.every(x=>x.measurementId===m.id));
  const total=d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0);
  console.log('Materiales',d.materials.map(x=>[x.name,x.calculated,x.unitPrice]),total);
  a.target('B');a.copyWork(d,'budget');a.copyWork(d,'budget');
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v181 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=181'));assert.ok(sw.includes(path+'?v=181'));}
- assert.ok(sw.includes('lqdd-obra-ai-v181'));assert.ok(script.includes("register('./sw.js?v=181'"));
+test('v182 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=182'));assert.ok(sw.includes(path+'?v=182'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v182'));assert.ok(script.includes("register('./sw.js?v=182'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -870,4 +870,64 @@ test('v181 · Un solo control de navegación entre módulos, sin cabecera Atrás
  assert.match(root.innerHTML,/<details class="module-panel measurement-entry" open>/);
  a.openSection('control','A');assert.doesNotMatch(root.innerHTML,/work-section-heading|data-action="workspace-home"/);
  a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'mediciones');
+});
+
+test('v182 · las partidas de medición reúnen materiales y mano de obra, también de versiones anteriores',()=>{
+ const a=app(),d=a.dataFor();
+ d.measurements=[{id:'b1',name:'Alicatado baño',result:20,unit:'m²'},{id:'b2',name:'Alicatado baño',result:10,unit:'m²'}];
+ d.materials=[{id:'az',calculationGroupId:'g1',measurementId:'b1'},{id:'peg',calculationGroupId:'g1',measurementId:'b1'},{id:'mat2',measurementId:'b2'}];
+ d.budget=[
+  {id:'m1',measurementId:'b1',name:'Alicatado baño',quantity:20,unit:'m²',unitPrice:0},
+  {id:'j1',type:'labor',name:'Colocación',measurementId:'b1',quantity:20,unit:'m²',unitPrice:25.5,costUnitPrice:12},
+  {id:'v1',source:'labour',sourceId:'j1',name:'Colocación',quantity:20,unit:'m²',unitPrice:25.5},
+  {id:'g1-1',source:'materials-calculation',sourceId:'g1',calculationGroupId:'g1',name:'Alicatado · Azulejo',quantity:20,unit:'m²',unitPrice:10},
+  {id:'g1-2',source:'materials-calculation',sourceId:'g1',calculationGroupId:'g1',name:'Alicatado · Adhesivo',quantity:2,unit:'saco',unitPrice:15},
+  {id:'j2',type:'labor',name:'Rejuntado',measurementId:'b1',quantity:20,unit:'m²',unitPrice:3},
+  {id:'v2',source:'labour',sourceId:'j2',measurementId:'b1',name:'Rejuntado',quantity:20,unit:'m²',unitPrice:3},
+  {id:'b2mat',materialId:'mat2',name:'Azulejo segundo baño',quantity:10,unit:'m²',unitPrice:10},
+  {id:'j3',type:'labor',name:'Colocación',measurementId:'b2',quantity:10,unit:'m²',unitPrice:25},
+  {id:'v3',source:'labour',sourceId:'j3',name:'Colocación',quantity:10,unit:'m²',unitPrice:25},
+  {id:'j4',type:'labor',name:'Trabajo sin vincular',quantity:1,unit:'ud',unitPrice:50},
+  {id:'v4',source:'labour',sourceId:'j4',name:'Trabajo sin vincular',quantity:1,unit:'ud',unitPrice:50},
+  {id:'pendiente',type:'labor',name:'Solo calculado',measurementId:'b1',quantity:1,unit:'ud',unitPrice:999},
+  {id:'transport',name:'Transporte',quantity:1,unit:'ud',unitPrice:20}
+ ];
+ d.budgetQuote={vatRate:21,uplift:10,discountRate:5};d.budgetQuoteReady=true;
+ const before=JSON.stringify(d.budget),groups=a.budgetPartGroups(d,d.budget);
+ assert.equal(groups.length,4);assert.deepEqual(Array.from(groups,g=>g.total),[800,350,50,20]);
+ assert.deepEqual(Array.from(groups[0].items,x=>x.id),['m1','g1-1','g1-2','v1','v2']);
+ assert.equal(groups[1].measurement.id,'b2');assert.equal(groups[2].measurement,undefined);
+ const html=a.renderBudget(),cards=html.split('class="quote-cards">')[1].split('class="quote-table-wrap"')[0],table=html.split('class="quote-table">')[1].split('</table>')[0];
+ for(const view of [cards,table]){
+  assert.match(view,/Alicatado baño[\s\S]*Azulejo[\s\S]*Adhesivo[\s\S]*Mano de obra · Colocación[\s\S]*561,00 €[\s\S]*Mano de obra · Rejuntado[\s\S]*66,00 €[\s\S]*880,00 €/);
+  assert.doesNotMatch(view,/Solo calculado|costUnitPrice|Coste de personal/);
+ }
+ assert.equal((cards.match(/class="quote-item(?: quote-item-grouped)?"/g)||[]).length,4);
+ assert.match(html,/Sin medición vinculada/);assert.match(html,/Vincular medición/);assert.equal(JSON.stringify(d.budget),before);
+ const expected=a.quoteAmounts(d.budgetQuote,d.budget);assert.equal(expected.subtotal,1342);assert.equal(a.budgetPartGroups(d,expected.entries).reduce((n,g)=>n+g.total,0),expected.subtotal);
+ a.target('Destino');a.copyWork(d,'budget');a.copyWork(d,'budget');const dest=a.dataFor('Destino');
+ assert.equal(dest.budget.filter(x=>x.type!=='labor').length,9);assert.equal(dest.budget.filter(x=>x.type==='labor').length,4);
+ assert.equal(dest.measurements.length,2);assert.equal(a.budgetPartGroups(dest,dest.budget).reduce((n,g)=>n+g.total,0),1220);
+});
+test('v182 · no adivina vínculos por título ni por cálculos contradictorios; al editar la medición del trabajo cambia su partida',()=>{
+ const a=app(),d=a.dataFor();d.measurements=[{id:'a',name:'Tabique',unit:'m²',result:10},{id:'b',name:'Tabique',unit:'m²',result:10}];
+ d.materials=[{id:'x',calculationGroupId:'mixed',measurementId:'a'},{id:'y',calculationGroupId:'mixed',measurementId:'b'}];
+ const mixed={id:'mix',calculationGroupId:'mixed',name:'Tabique · Placa',quantity:1,unitPrice:1};d.budget.push(mixed);
+ assert.equal(a.budgetMeasurementId(d,mixed),null);
+ const job=a.storeLabourJob(d,{name:'Tabique',category:'pladur',unit:'m²',quantity:10,unitPrice:20,measurementId:'a'},true);
+ let groups=a.budgetPartGroups(d,d.budget);assert.equal(groups.length,2);assert.equal(groups[1].measurement.id,'a');
+ a.storeLabourJob(d,{...job,editingId:job.id,measurementId:'b'},true);groups=a.budgetPartGroups(d,d.budget);assert.equal(groups.length,2);assert.equal(groups[1].measurement.id,'b');
+ a.storeLabourJob(d,{...job,editingId:job.id,measurementId:null},true);groups=a.budgetPartGroups(d,d.budget);assert.equal(groups[1].measurement,undefined);assert.equal(d.budget.length,3);
+});
+test('v182 · vincular desde presupuesto y modificar precio de mano de obra conserva el cálculo original',async()=>{
+ const a=app(true);a.target('Obra');const d=a.dataFor('Obra');
+ d.measurements=[{id:'m',name:'Tabique de pladur',result:10,unit:'m²'}];
+ const job=a.storeLabourJob(d,{name:'Colocación',category:'pladur',quantity:10,unit:'m²',unitPrice:20,costUnitPrice:8,measurementId:null},true),line=d.budget[1];
+ const form=a.element('#labourForm'),fields={name:{value:job.name},category:{value:'pladur'},unit:{value:'m²'},quantity:{value:'10'},unitPrice:{value:'20'},costUnitPrice:{value:'8'},measurementId:{value:'m'}};
+ form.elements={namedItem:k=>fields[k]};form.reportValidity=()=>true;a.openSection('presupuestos','Obra');
+ const click=async(action,id)=>a.element('#projectWorkspace').events.click.find(fn=>fn.toString().includes('send-labour-direct'))({target:{closest:()=>({dataset:{action,id}})}});
+ await click('link-budget-labour',job.id);assert.equal(a.routeState().currentView,'mano-obra');assert.match(a.renderLabourArea(),/value="Colocación"/);
+ await click('send-labour-direct');assert.equal(d.budget.length,2);assert.equal(d.budget[1].id,line.id);assert.equal(d.budget[1].measurementId,'m');
+ await click('go-labour-budget');const replies=['Colocación de pladur','10','22'];a.setPrompt(()=>replies.shift());await click('edit-budget',line.id);
+ assert.equal(d.budget[0].unitPrice,22);assert.equal(d.budget[0].costUnitPrice,8);assert.equal(d.budget[1].unitPrice,22);assert.equal(a.budgetPartGroups(d,d.budget)[0].total,220);assert.equal(a.costPlan(d).planned.labour,80);
 });
