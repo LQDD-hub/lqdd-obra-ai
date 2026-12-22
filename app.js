@@ -2194,26 +2194,55 @@ function costs(d){
  const q=quoteAmounts(d.budgetQuote||{vatRate:21},d.budget||[]);
  return {...plan,complete,needsCloseReview,basis,rows,spent,q,labour:journal.labour,paid,journal,forecast,expected,costTotal,margin:cents(q.base-costTotal)}
 }
+// Preseleccionar exclusivamente costes existentes; preservar los importes revisados al reabrir.
+function closeCostSelection(d,current){
+ const prior=d.costClosure?.amounts||{},sameBasis=d.costClosure?.basis===current.basis;
+ const defaults={},visible=[];
+ for(const k of COST_CATEGORIES){
+  const previous=parseLabourCost(prior[k]);
+  defaults[k]=cents(Math.max(current.journal[k],sameBasis&&previous!==null?previous:Math.max(current.forecast[k],previous??0)));
+  if(defaults[k]>0||current.forecast[k]>0)visible.push(k);
+ }
+ return {defaults,visible};
+}
+function readClosingAmounts(visible,getValue,journal){
+ const active=new Set(visible);
+ return closedCostAmounts(Object.fromEntries(COST_CATEGORIES.map(k=>[k,active.has(k)?getValue(k):0])),journal);
+}
+function closeCostField(k,current,amount){
+ return `<label class="ops-final-cost"><strong>${COST_LABELS[k]}</strong><small>Previsto: ${fmt(current.planned[k])} € · Anotado: ${fmt(current.journal[k])} €</small><span>Coste definitivo (€)</span><input name="${k}" type="number" step=".01" min="${current.journal[k]}" max="10000000000" value="${amount.toFixed(2)}" required inputmode="decimal"></label>`;
+}
 function closeCostsDialog(d){
- const current=costs(d),dialog=document.createElement('dialog');
+ const current=costs(d),dialog=document.createElement('dialog'),selection=closeCostSelection(d,current),visible=new Set(selection.visible);
+ const missing=COST_CATEGORIES.filter(k=>!visible.has(k));
  dialog.className='dialog save-target ops ops-close-dialog';
- dialog.innerHTML=`<form><h3>Revisar costes definitivos</h3><p>Comprueba el coste real completo de cada categoría, sin IVA. Hemos mantenido la previsión para que no desaparezcan gastos que aún no están en el diario. Puedes corregir estos importes.</p>
- ${COST_CATEGORIES.map(k=>`<label class="ops-final-cost"><strong>${COST_LABELS[k]}</strong><small>Previsto: ${fmt(current.planned[k])} € · Anotado: ${fmt(current.journal[k])} €</small><span>Coste definitivo (€)</span><input name="${k}" type="number" step=".01" min="${current.journal[k]}" max="10000000000" value="${current.forecast[k].toFixed(2)}" required inputmode="decimal"></label>`).join('')}
- <label class="ops-final-confirm"><input name="confirmCosts" type="checkbox" required> Confirmo que los tres importes incluyen el material consumido (también el almacén), personal y demás gastos, sin duplicados.</label>
- <div class="ops-close-preview" aria-live="polite"></div><div class="ops-actions"><button type="button" data-cancel-close>Cancelar</button><button type="submit">Guardar cierre</button></div></form>`;
+ dialog.innerHTML=`<form><h3 tabindex="-1" autofocus>Confirmar cierre de costes</h3><p class="ops-close-intro">${visible.size?'Importes rellenados automáticamente. Revisa solo los gastos que correspondan a esta obra.':'No se han registrado costes de materiales, personal contratado ni otros gastos.'}</p>
+ <div class="ops-close-fields">${selection.visible.map(k=>closeCostField(k,current,selection.defaults[k])).join('')}</div>
+ ${missing.length?`<details class="ops-add-cost"><summary>¿Falta algún coste?</summary><p>Añade una categoría solo si tienes un gasto sin registrar.</p><div class="ops-add-cost-buttons">${missing.map(k=>`<button type="button" data-add-close-cost="${k}">+ ${COST_LABELS[k]}</button>`).join('')}</div></details>`:''}
+ <div class="ops-close-preview" aria-live="polite"></div><p class="ops-close-confirm-note">Al confirmar, declaras que se han incluido todos los costes reales de la obra, sin duplicados. Este cierre es interno.</p>
+ <div class="ops-actions"><button type="button" data-cancel-close>Cancelar</button><button type="submit" class="ops-confirm-close">Confirmar cierre</button></div></form>`;
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
- const form=dialog.querySelector('form'),preview=dialog.querySelector('.ops-close-preview');
- const read=()=>closedCostAmounts(Object.fromEntries(COST_CATEGORIES.map(k=>[k,form.elements.namedItem(k).value])),current.journal);
+ dialog.querySelector('h3')?.focus({preventScroll:true});dialog.scrollTop=0;
+ const form=dialog.querySelector('form'),preview=dialog.querySelector('.ops-close-preview'),fields=form.querySelector('.ops-close-fields');
+ const read=()=>readClosingAmounts(visible,k=>form.elements.namedItem(k)?.value,current.journal);
  function refresh(){
   const m=read();if(!m){preview.textContent='Introduce importes válidos, no inferiores al diario. Si el diario contiene un error, corrígelo antes.';return}
-  const total=cents(COST_CATEGORIES.reduce((n,k)=>n+m[k],0));preview.innerHTML='<strong>Coste definitivo: '+fmt(total)+' €</strong>'+(current.hasQuote?'<strong>Resultado: '+fmt(cents(current.q.base-total))+' €</strong>':'');
+  const total=cents(COST_CATEGORIES.reduce((n,k)=>n+m[k],0));preview.innerHTML='<strong>Coste definitivo: '+fmt(total)+' €</strong>'+(current.hasQuote?'<strong>Resultado antes de impuestos: '+fmt(cents(current.q.base-total))+' €</strong>':'');
  }
  form.addEventListener('input',refresh);refresh();
+ form.addEventListener('click',e=>{
+  const button=e.target.closest('[data-add-close-cost]');if(!button)return;
+  const k=button.dataset.addCloseCost;if(!COST_CATEGORIES.includes(k)||visible.has(k))return;
+  visible.add(k);fields.insertAdjacentHTML('beforeend',closeCostField(k,current,selection.defaults[k]));button.remove();
+  const extra=form.querySelector('.ops-add-cost');if(extra&&!extra.querySelector('[data-add-close-cost]'))extra.remove();
+  form.querySelector('.ops-close-intro').textContent='Revisa los costes de esta obra antes de cerrar.';
+  refresh();form.elements.namedItem(k)?.focus();
+ });
  dialog.querySelector('[data-cancel-close]').onclick=()=>dialog.close();
  form.onsubmit=e=>{
   e.preventDefault();const latest=costs(d),amounts=read();
-  if(d!==dataFor()||latest.basis!==current.basis){alert('Los costes han cambiado. Abre de nuevo el cierre para revisar los datos actualizados.');dialog.close();return}
-  if(!amounts||!form.elements.confirmCosts.checked)return;
+  if(d!==dataFor()||latest.basis!==current.basis||latest.hasQuote!==current.hasQuote||latest.q.base!==current.q.base){alert('Los importes han cambiado. Abre de nuevo el cierre para revisar los datos actualizados.');dialog.close();return}
+  if(!amounts)return;
   const old=d.costsComplete,oldClosure=d.costClosure;d.costsComplete=true;d.costClosure={amounts,basis:latest.basis,confirmedAt:new Date().toISOString()};
   if(!persistData()){if(old===undefined)delete d.costsComplete;else d.costsComplete=old;if(oldClosure===undefined)delete d.costClosure;else d.costClosure=oldClosure;return}
   dialog.close();renderModule();
@@ -3187,17 +3216,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=175"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=176"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v175')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v176')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v175');
+   sessionStorage.setItem('lqdd-sw-reloaded','v176');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=175',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=176',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=175'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=176'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
