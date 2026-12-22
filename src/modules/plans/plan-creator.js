@@ -362,6 +362,7 @@ function analyzeRasterCanvas(source,ref){
  let colors=[];try{colors=window.LQDDPlanEditor?.detectOpeningColorCandidates(ctx,c.width,c.height)||[]}catch{}
  return recognizeRaster(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,ref,colors);
 }
+window.LQDDPlanScanCanvas=analyzeRasterCanvas;
 function mergeScan(plan,detected){
  const newer=[];
  for(const w of detected.walls){
