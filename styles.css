@@ -1329,3 +1329,19 @@ dialog.ops{margin:auto}
 #labourForm .labour-send-button:hover{background:#09695c}
 #labourForm .labour-notice{margin:0;padding:10px 12px;border:1px solid #2e8c79;border-radius:10px;color:#a6f2d8;background:#16332f;font-size:14px;font-weight:700}
 #labourForm .labour-notice[hidden]{display:none}
+
+/* Cierre de costes: compacto, legible y solo con los gastos necesarios. */
+.ops-close-dialog{box-sizing:border-box;width:min(540px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:86dvh;margin:auto;padding:20px;overflow-y:auto;overscroll-behavior:contain}
+.ops-close-dialog h3{color:#f5f8fc;font-size:1.28rem;margin:0 0 10px;outline:none}
+.ops-close-dialog p,.ops-close-dialog small,.ops-close-dialog .ops-final-cost small{color:#bccbda}
+.ops-close-dialog .ops-final-cost{padding:9px 0;border-bottom:1px solid #536478;gap:4px}
+.ops-close-dialog .ops-final-cost input{min-height:44px;padding:8px 10px}
+.ops-close-dialog .ops-close-preview{color:#15344a;background:#e8f1f7;margin-top:12px}
+.ops-close-dialog .ops-add-cost{margin-top:12px;border:1px solid #536478;padding:10px;border-radius:10px;color:#e5edf5}
+.ops-close-dialog .ops-add-cost summary{cursor:pointer;font-weight:650}
+.ops-close-dialog .ops-add-cost-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.ops-close-dialog .ops-add-cost-buttons button{font-size:.85rem}
+.ops-close-dialog .ops-close-confirm-note{font-size:.85rem;line-height:1.45;margin:12px 0}
+.ops-close-dialog .ops-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.ops-close-dialog .ops-actions button:first-child{background:#304458;color:#fff}
+.ops-close-dialog .ops-actions .ops-confirm-close{background:#c9e6d9;color:#06463b}
