@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v177 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=177'));assert.ok(sw.includes(path+'?v=177'));}
- assert.ok(sw.includes('lqdd-obra-ai-v177'));assert.ok(script.includes("register('./sw.js?v=177'"));
+test('v178 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=178'));assert.ok(sw.includes(path+'?v=178'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v178'));assert.ok(script.includes("register('./sw.js?v=178'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -810,4 +810,32 @@ test('Navegación por apartados: Ir a conserva la obra y Atrás conserva la proc
  change({target:{id:'workSection',value:'control'}});assert.equal(a.routeState().activeWorkTab,'control');assert.match(root.innerHTML,/Ver informe de obra/);
  change({target:{id:'workSection',value:'informes'}});assert.equal(a.routeState().activeWorkTab,'informes');assert.match(root.innerHTML,/Ver control de obra/);
  a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'control');a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'presupuestos');
+});
+
+test('v178 · Las mediciones muestran partida y resultado completo sin tabla horizontal',()=>{
+ const a=app();a.target('A');a.openSection('mediciones','A');const d=a.dataFor('A');
+ d.measurements=[{id:'uno',name:'Pladur',result:15.15,unit:'m²'},{id:'dos',name:'Tabique de pladur',result:8.96,unit:'m²'},{id:'tres',name:'Puerta 1',result:1,unit:'ud',elementId:'door',sourcePlan:'Plano'}];
+ const html=a.renderMeasurements(),list=html.slice(html.indexOf('class="measurement-record-header"'));
+ assert.match(list,/Partida<\/span><span>Resultado/);
+ assert.match(list,/<strong>Pladur<\/strong><\/div><strong class="measurement-record-result">15,15 m²/);
+ assert.match(list,/<strong>Tabique de pladur<\/strong><\/div><strong class="measurement-record-result">8,96 m²/);
+ assert.match(list,/measurement-record-result">1 ud/);
+ assert.doesNotMatch(list,/<table|table-scroll/);
+ for(const action of ['view-measurement','copy-measurement','edit-measurement','send-saved-measurement-materials','import-measurement','delete-measurement'])assert.match(list,new RegExp('data-action="'+action+'"'));
+ assert.doesNotMatch(list.slice(list.indexOf('Puerta 1')),/send-saved-measurement-materials/);
+});
+
+test('v178 · Informes muestra solo las opciones de documentación; detalle completo disponible para PDF',()=>{
+ const a=app();a.target('A');a.openSection('mediciones','A');const d=a.dataFor('A');
+ d.measurements=[{id:'m',name:'Partida de prueba única',result:15.15,unit:'m²'}];
+ d.materials=[{name:'Material de prueba único',calculated:12,materialUnit:'ud'}];
+ d.budget=[{name:'Concepto de prueba único',quantity:2,unitPrice:25}];
+ a.openSection('informes','A');const html=a.element('#projectWorkspace').innerHTML;
+ const start=html.indexOf('class="report-print-content"');assert.ok(start>0);
+ const screen=html.slice(0,start),print=html.slice(start);
+ assert.doesNotMatch(screen,/Partida de prueba única|Material de prueba único|Concepto de prueba único/);
+ assert.match(print,/Partida de prueba única: 15,15 m²/);assert.match(print,/Material de prueba único: 12 ud/);assert.match(print,/Concepto de prueba único: 50 €/);
+ for(const action of ['print-report','export-project'])assert.match(screen,new RegExp('data-action="'+action+'"'));
+ assert.match(screen,/Ver presupuesto/);assert.match(screen,/Ver control de obra/);
+ const css=fs.readFileSync('styles.css','utf8');assert.match(css,/\.report-print-content\{display:none\}/);assert.match(css,/@media print\{\s*\.report-print-content\{display:block!important\}/);
 });
