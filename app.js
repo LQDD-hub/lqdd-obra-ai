@@ -15,7 +15,6 @@ const MODULES = {
   proyectos: ['Proyectos','Todos tus proyectos en un solo lugar'],
   obra: ['Área de trabajo','Planos, mediciones, materiales y presupuesto'],
   'mano-obra': ['Mano de obra por metro','Rendimientos y precios de colocación'],
-  informes: ['Informes','Resumen y documentación de obra'],
   asistente: ['Asistente','Asistente técnico de obra']
 };
 const STORAGE_PROJECTS='lqdd-projects';
@@ -378,7 +377,7 @@ function copyWork(source,kind,key){
   renderProjects();alert('Copia guardada en «'+p.name+'». Se conserva el original.');
  });
 }
-const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['mano-obra','Mano de obra'],['presupuestos','Presupuesto'],['control','Control de obra'],['informes','Informes']];
+const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['mano-obra','Mano de obra'],['presupuestos','Presupuesto'],['control','Control de obra']];
 function contextBar(){
  const section=currentView==='mano-obra'?'mano-obra':activeWorkTab;
  const sections=PROJECT_SECTIONS.filter(([id])=>id!=='resumen'||selectedProjectId!==LOCAL);
@@ -404,12 +403,12 @@ function showDashboard(){
   content.classList.remove('project-detail-mode');
 }
 function setHeader(view){
-  const item=MODULES[view]||MODULES.inicio;crumb.textContent=view==='obra'&&activeWorkTab!=='resumen'?({control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Materiales',presupuestos:'Presupuestos',informes:'Informes'}[activeWorkTab]||item[0]):item[0];pageTitle.textContent=item[1];
+  const item=MODULES[view]||MODULES.inicio;crumb.textContent=view==='obra'&&activeWorkTab!=='resumen'?({control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Materiales',presupuestos:'Presupuestos'}[activeWorkTab]||item[0]):item[0];pageTitle.textContent=item[1];
   $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   sidebar.classList.remove('open');
 }
 // Una entrada de historial representa la sección, su obra y el detalle abierto.
-const WORK_TABS=new Set(['resumen','control','planos','mediciones','materiales','presupuestos','informes']);
+const WORK_TABS=new Set(['resumen','control','planos','mediciones','materiales','presupuestos']);
 const routeScroll=new Map(),routeUI=new Map();
 let activeRoute=null;
 function routeFor(view,options={}){
@@ -455,6 +454,9 @@ function backToPrevious(){
  showView('inicio');
 }
 function showView(view,options={}){
+ // Enlaces antiguos a Informes: abre Control de obra dentro de la misma obra.
+ const legacyReport=view==='informes'||(view==='obra'&&options.tab==='informes');
+ if(legacyReport){view='obra';options={...options,tab:'control',measurementId:null,quoteOpen:false};}
  if(!MODULES[view])return;
  const target=routeFor(view,options),prior=activeRoute;
  if(options.fromBack&&options.projectId&&options.projectId!==LOCAL&&!projects.some(p=>p.id===options.projectId)){
@@ -482,7 +484,7 @@ function showView(view,options={}){
  if(view==='obra'&&activeWorkTab==='presupuestos'&&dataFor())dataFor().budgetQuoteReady=target.quoteOpen;
  scopedProjectView=['obra','mano-obra'].includes(view);
  activeRoute=route;
- if(!options.fromBack)writeRoute(route,!!options.replace);
+ if(!options.fromBack||legacyReport)writeRoute(route,!!options.replace||!!options.fromBack);
  const back=$('#appBackButton');if(back)back.hidden=view==='inicio';
  setHeader(view);
  if(view==='inicio'){showDashboard();renderProjects()}
@@ -527,7 +529,7 @@ keepAppHistory();
 window.addEventListener('popstate',event=>{
  sidebar.classList.remove('open');
  const state=event.state;
- if(state?.lqddApp&&state.routeVersion===2&&MODULES[state.view]){
+ if(state?.lqddApp&&state.routeVersion===2&&(MODULES[state.view]||state.view==='informes')){
   showView(state.view,{fromBack:true,tab:state.workTab,projectId:state.projectId,measurementId:state.measurementId,quoteOpen:state.quoteOpen,key:state.key,depth:state.depth,nested:state.nested});
  }else showView('inicio',{fromBack:true,key:uid(),depth:0});
 });
@@ -650,7 +652,6 @@ function renderModule(){
     const p=project();if(!focusedWorkSection)html+='<div class="active-project-title"><div><small>TRABAJANDO EN</small><strong>'+esc(p.name)+'</strong><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div>';
     if(currentView==='obra')html+=renderWorkArea();
     if(currentView==='mano-obra')html+=renderLabourArea();
-    if(currentView==='informes')html+=renderReports();
     if(currentView==='asistente')html+=renderAssistant();
   }
   workspace.innerHTML=html;updateAdvancedSystemFields();
@@ -661,9 +662,9 @@ function renderModule(){
 }
 function renderWorkArea(){
  const d=dataFor(),budget=d.budget.filter(x=>x.type!=='labor'),total=budget.reduce((s,x)=>s+num(x.quantity)*num(x.unitPrice),0);
- const cards=[['mano-obra','€/h','Mano de obra','Tarifas y rendimientos'],['planos','▧','Planos','Consultar planos y estancias'],['mediciones','↔','Mediciones','Medir y dictar dimensiones'],['materiales','▤','Calculadora de materiales','Ladrillo, Pladur, cemento y más'],['presupuestos','€','Presupuestos','Partidas y costes de la obra'],['informes','▤','Informes','Resumen y documentación'],['control','▥','Control de obra','Gastos, jornadas, cobros y fotos']];
+ const cards=[['mano-obra','€/h','Mano de obra','Tarifas y rendimientos'],['planos','▧','Planos','Consultar planos y estancias'],['mediciones','↔','Mediciones','Medir y dictar dimensiones'],['materiales','▤','Calculadora de materiales','Ladrillo, Pladur, cemento y más'],['presupuestos','€','Presupuestos','Partidas y costes de la obra'],['control','▥','Control de obra','Gastos, jornadas, cobros y fotos']];
  if(activeWorkTab==='resumen')return '<section class="work-home"><div class="work-home-heading"><p class="eyebrow">TU OBRA · ÁREA DE TRABAJO</p><h2>¿Qué necesitas hacer?</h2><p class="field-help">Elige una sección. Todo queda organizado dentro de esta obra.</p></div><div class="work-shortcut-grid">'+cards.map(([id,icon,label,desc])=>'<button type="button" class="work-shortcut" data-action="workspace-tab" data-tab="'+id+'"><span class="work-shortcut-icon">'+icon+'</span><strong>'+label+'</strong><small>'+desc+'</small><b>Abrir →</b></button>').join('')+'</div><section class="work-overview"><h3>Resumen de esta obra</h3><div class="work-overview-stats"><div><strong>'+d.measurements.length+'</strong><span>Mediciones</span></div><div><strong>'+d.materials.length+'</strong><span>Cálculos de materiales</span></div><div><strong>'+budget.length+'</strong><span>Partidas de presupuesto</span></div><div><strong>'+fmt(total)+' €</strong><span>Total de presupuesto</span></div></div></section></section>';
- const body=activeWorkTab==='control'?renderControl(d):activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():activeWorkTab==='presupuestos'?renderBudget():renderReports();
+ const body=activeWorkTab==='control'?renderControl(d):activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():renderBudget();
  return body;
 }
 const LABOUR_CATEGORIES=[
@@ -2294,7 +2295,7 @@ function renderControl(d){
  <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal y otros gastos antes de cerrar. La previsión no se borra.'}</small>
  </div>
  <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
- <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-action="workspace-tab" data-tab="informes">Ver informe de obra</button><button data-ops="report">Informe de costes / PDF</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
+ <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
  <label>Objetivo del equipo (m²)<input id="opsGoal" type="number" step=".01" min="0" value="${esc(d.targetArea||'')}" placeholder="Metros de un mismo trabajo"></label>
  <p>${fmt(done)} m² realizados · ${fmt(rate)} m²/día ${rate&&d.targetArea?' · '+Math.ceil(remaining/rate)+' días de trabajo restantes':''}. Para estimar el plazo, reparte los metros del equipo entre los trabajadores sin repetirlos.</p>
  <form id="opsEntry"><h3>Añadir al diario</h3><div class="ops-fields">
@@ -2642,12 +2643,6 @@ function updateLiveTotal(formId){
  const out=document.getElementById(formId==='materialForm'?'materialLiveTotal':'budgetLiveTotal');if(out)out.textContent=(formId==='materialForm'?'Coste estimado: ':'Importe de la partida: ')+fmt(total)+' €';
 }
 
-function renderReports(){
- const d=dataFor(),p=project(),budgetLines=d.budget.filter(b=>b.type!=='labor'),total=cents(budgetLines.reduce((s,b)=>s+cents(num(b.quantity)*num(b.unitPrice)),0));
- const reportRows=(items,render,empty)=>items.length?'<ul>'+items.map(render).join('')+'</ul>':'<p>'+empty+'</p>';
- const reportContent='<div class="report-print-content"><div class="report-kpis"><div><small>Mediciones</small><strong>'+d.measurements.length+'</strong></div><div><small>Materiales</small><strong>'+d.materials.length+'</strong></div><div><small>Partidas</small><strong>'+budgetLines.length+'</strong></div><div><small>Partidas sin IVA</small><strong>'+fmt(total)+' €</strong></div></div><h4>Mediciones</h4>'+reportRows(d.measurements,m=>'<li>'+esc(m.name)+': '+fmt(m.result)+' '+esc(m.unit)+(needsPlanReview(m)?' · Pendiente de revisión':'')+'</li>','Sin mediciones registradas.')+'<h4>Materiales</h4>'+reportRows(d.materials,m=>'<li>'+esc(m.name)+': '+fmt(m.calculated)+' '+esc(m.materialUnit)+'</li>','Sin cálculos de materiales.')+'<h4>Presupuesto</h4>'+reportRows(budgetLines,b=>'<li>'+esc(b.name)+': '+fmt(b.quantity*b.unitPrice)+' €</li>','Sin partidas de presupuesto.')+'<p class="formula-note">Resumen de los datos guardados de la obra. El control de costes, los gastos y los beneficios se consultan en Control de obra.</p></div>';
- return '<section class="module-panel report-sheet" id="printReport"><div class="panel-heading report-heading"><div><h3>Informe de obra</h3><p>'+esc(p.name)+' · '+esc(p.location||'Ubicación no indicada')+'</p></div></div><div class="report-simple-actions no-print"><button type="button" class="primary-button" data-action="print-report">Imprimir / Guardar PDF</button><button type="button" class="small-button" data-action="export-project">Exportar CSV</button></div>'+reportContent+'</section>';
-}
 function renderAssistant(){
  const d=dataFor();
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Analizador de planos LQDD</h3><p>Prepara el flujo de análisis automático de planos.</p></div><span class="beta-tag">PRUEBAS GRATUITAS</span></div><div class="assistant-explainer"><strong>Modo de pruebas:</strong> esta versión no llama a ninguna API ni genera costes. La IA real todavía no está conectada. El ejemplo que puedes abrir es ficticio y no procede de tu plano.</div><div class="data-form"><label>Selecciona un plano para preparar la prueba<input id="demoPlanFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"></label><p id="demoPlanName" class="field-help">No se envía ni se analiza ningún archivo.</p><div class="form-actions"><button type="button" class="primary-button" data-action="show-analysis-demo">Ver ejemplo de resultado</button><button type="button" class="small-button" data-action="run-checks">Revisar datos del proyecto</button></div></div><div id="analysisDemo" class="assistant-results"></div><div id="assistantResults" class="assistant-results">'+assistantChecks(d)+'</div></section>';
@@ -3213,10 +3208,6 @@ workspace.addEventListener('click',async event=>{
   const line={id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return;
  }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
- if(action==='print-report'){window.print();return}
- if(action==='export-project'){
-  exportCsv('LQDD-resumen-proyecto.csv',[['Tipo','Descripción','Unidad','Cantidad','Precio unitario','Importe'],...d.measurements.map(m=>['Medición',m.name,m.unit,m.result,'','']),...d.materials.map(m=>['Material',m.name,m.materialUnit,m.calculated,m.unitPrice,m.calculated*m.unitPrice]),...d.budget.filter(x=>x.type!=='labor').map(b=>['Presupuesto',b.name,b.unit,b.quantity,b.unitPrice,b.quantity*b.unitPrice])]);return;
- }
  if(action==='run-checks'){$('#assistantResults').innerHTML=assistantChecks(d);return}
  if(action==='show-analysis-demo'){const file=$('#demoPlanFile')?.files?.[0];if(!file){alert('Selecciona primero un plano PDF o una imagen.');return}if(file.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}const out=$('#analysisDemo');out.innerHTML='<div class="assistant-explainer"><strong>Ejemplo ilustrativo — NO es el análisis de tu archivo.</strong><br>El archivo «'+esc(file.name)+'» no se ha enviado ni interpretado. Estas cifras son inventadas para probar cómo se presentarán los resultados cuando conectemos la IA.</div><div class="analysis-demo-grid"><div><small>Superficie de ejemplo</small><strong>42,50 m²</strong></div><div><small>Longitud de ejemplo</small><strong>18,20 ml</strong></div><div><small>Volumen de ejemplo</small><strong>3,40 m³</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Elemento ficticio</th><th>Unidad</th><th>Cantidad</th><th>Confianza</th></tr></thead><tbody><tr><td>Tabique interior</td><td>m²</td><td>24,00</td><td>Ejemplo</td></tr><tr><td>Hueco de puerta</td><td>ud</td><td>2</td><td>Ejemplo</td></tr><tr><td>Solera</td><td>m³</td><td>3,40</td><td>Ejemplo</td></tr></tbody></table></div><p class="formula-note">En el análisis real se mostrarán las cotas detectadas, su ubicación, las fórmulas, el nivel de confianza y las dudas que haya que confirmar. No se aprobarán mediciones automáticamente.</p>';out.scrollIntoView({behavior:'smooth',block:'nearest'});return}
 });
@@ -3228,17 +3219,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=179"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=180"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v179')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v180')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v179');
+   sessionStorage.setItem('lqdd-sw-reloaded','v180');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=179',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=180',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=179'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=180'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
