@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v173 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=173'));assert.ok(sw.includes(path+'?v=173'));}
- assert.ok(sw.includes('lqdd-obra-ai-v173'));assert.ok(script.includes("register('./sw.js?v=173'"));
+test('v174 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=174'));assert.ok(sw.includes(path+'?v=174'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v174'));assert.ok(script.includes("register('./sw.js?v=174'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -728,4 +728,17 @@ test('Mano de obra · rechaza entrada inválida, conserva vínculo y admite tari
  d.measurements[0].planSyncStatus='ok';fields.unitPrice='7';draft=a.readLabourForm(form,d);assert.equal(draft.measurementId,'m');
  const job=a.storeLabourJob(d,draft,false);assert.equal(d.budget.length,1);assert.equal(job.sentToBudget,false);
  a.storeLabourJob(d,{...draft,editingId:job.id},true);assert.equal(d.budget.length,2);assert.equal(d.budget[1].measurementId,'m');assert.equal(d.budget[1].sourceId,job.id);assert.equal(a.costPlan(d).planned.labour,70);
+});
+
+
+test('Inicio · sin proyectos recientes; el contador abre todos los proyectos y conserva el buscador',()=>{
+ const a=app(true),counter=a.element('#projectCount'),stat=a.element('#projectStat'),link=a.element('#projectStatLink');
+ counter.closest=()=>stat;stat.querySelector=()=>link;
+ a.target('Obra A');a.target('Obra B');a.showView('proyectos');a.showView('inicio');
+ assert.equal(counter.textContent,2);assert.equal(link.textContent,'Ver todos los proyectos →');
+ assert.doesNotMatch(script,/Proyectos recientes|savedProjects/);
+ assert.equal(typeof stat.onclick,'function');stat.onclick();
+ assert.equal(a.routeState().currentView,'proyectos');
+ const list=a.element('#projectWorkspace').innerHTML;
+ assert.match(list,/Obra A/);assert.match(list,/Obra B/);assert.match(list,/id="projectSearch"/);
 });
