@@ -1,4 +1,4 @@
-const CACHE='lqdd-obra-ai-v188-budget-delete2';
+const CACHE='lqdd-obra-ai-v188-sidebar-logo3';
 const FILES=['./','./index.html','./privacidad.html','./condiciones.html','./legal.css?v=1','./styles.css?v=188','./src/modules/measurements/parser.js?v=141','./src/services/cloud-files.js?v=188','./src/modules/plans/plan-surfaces.js?v=188','./app.js?v=188','./src/modules/plans/plan-editor.js?v=188','./src/modules/plans/voice-drawing.js?v=3','./src/modules/plans/plan-import.js?v=188','./src/modules/plans/plan-designer.js?v=188','./src/modules/plans/plan-creator.js?v=188','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/launch-192.png','./assets/launch-512.png','./assets/obra-192.png','./assets/obra-512.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()));
