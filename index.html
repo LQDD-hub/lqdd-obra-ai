@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/obra-192.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/launch-192.png">
-  <link rel="stylesheet" href="styles.css?v=186">
+  <link rel="stylesheet" href="styles.css?v=187">
   <link rel="stylesheet" href="legal.css?v=1">
 </head>
 <body>
@@ -23,7 +23,7 @@
       <div id="authDivider" class="auth-divider"><span>o con tu correo</span></div>
       <form id="authForm">
         <label id="authEmailLabel" for="authEmail">Correo electrónico<input id="authEmail" type="email" placeholder="tu@email.com" autocomplete="email" required></label>
-        <label id="authPasswordLabel" for="authPassword">Contraseña<input id="authPassword" type="password" placeholder="Tu contraseña" autocomplete="current-password" required></label>
+        <label id="authPasswordLabel" for="authPassword">Contraseña<input id="authPassword" type="password" placeholder="Tu contraseña" autocomplete="current-password" required></label><p id="authPasswordHelp" class="field-help" hidden>Contraseña nueva: al menos 12 caracteres. Usa una frase larga o el gestor de contraseñas.</p>
         <button id="authSubmit" type="submit" class="primary-button" disabled>Iniciar sesión</button>
       </form>
       <p id="authMessage" role="status" aria-live="polite">Comprobando sesión…</p>
@@ -97,11 +97,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
   <script src="src/modules/measurements/parser.js?v=141"></script>
-  <script src="app.js?v=186"></script>
-  <script src="src/modules/plans/plan-editor.js?v=186"></script>
+  <script src="src/services/cloud-files.js?v=187"></script>
+  <script src="app.js?v=187"></script>
+  <script src="src/modules/plans/plan-editor.js?v=187"></script>
   <script src="src/modules/plans/voice-drawing.js?v=3"></script>
-  <script src="src/modules/plans/plan-import.js?v=186"></script>
-  <script src="src/modules/plans/plan-designer.js?v=186"></script>
-  <script src="src/modules/plans/plan-creator.js?v=186"></script>
+  <script src="src/modules/plans/plan-import.js?v=187"></script>
+  <script src="src/modules/plans/plan-designer.js?v=187"></script>
+  <script src="src/modules/plans/plan-creator.js?v=187"></script>
 </body>
 </html>
