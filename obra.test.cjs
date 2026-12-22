@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v179 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=179'));assert.ok(sw.includes(path+'?v=179'));}
- assert.ok(sw.includes('lqdd-obra-ai-v179'));assert.ok(script.includes("register('./sw.js?v=179'"));
+test('v180 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=180'));assert.ok(sw.includes(path+'?v=180'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v180'));assert.ok(script.includes("register('./sw.js?v=180'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -807,12 +807,12 @@ test('Navegación por apartados: Ir a conserva la obra y Atrás conserva la proc
  assert.equal(d.budget.length,1);assert.equal(d.budget[0].quantity,12);assert.equal(a.dataFor('B').budget.length,0);
  a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'mediciones');
  await click('import-measurement','m-nav');assert.equal(d.budget.length,1);assert.equal(a.routeState().activeWorkTab,'presupuestos');
- change({target:{id:'workSection',value:'control'}});assert.equal(a.routeState().activeWorkTab,'control');assert.match(root.innerHTML,/Ver informe de obra/);
- change({target:{id:'workSection',value:'informes'}});assert.equal(a.routeState().activeWorkTab,'informes');assert.match(root.innerHTML,/<option value="control"[^>]*>Control de obra<\/option>/);
+ change({target:{id:'workSection',value:'control'}});assert.equal(a.routeState().activeWorkTab,'control');assert.doesNotMatch(root.innerHTML,/Ver informe de obra|value="informes"|data-tab="informes"|data-ops="report"/);
+ change({target:{id:'workSection',value:'mediciones'}});assert.equal(a.routeState().activeWorkTab,'mediciones');
  a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'control');a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'presupuestos');
 });
 
-test('v179 · Mediciones: una fila por partida, formulario plegado y acciones en la ficha',()=>{
+test('v180 · Mediciones: una fila por partida, formulario plegado y acciones en la ficha',()=>{
  const a=app(true);a.target('A');a.openSection('mediciones','A');const d=a.dataFor('A');
  d.measurements=[{id:'uno',name:'Pladur',result:15.15,unit:'m²'},{id:'dos',name:'Tabique de pladur',result:8.96,unit:'m²'},{id:'tres',name:'Puerta 1',result:1,unit:'ud',elementId:'door',sourcePlan:'Plano'}];
  const html=a.renderMeasurements(),list=html.slice(html.indexOf('class="measurement-record-header"'));
@@ -830,27 +830,30 @@ test('v179 · Mediciones: una fila por partida, formulario plegado y acciones en
  a.openSection('mediciones','A',{measurementId:'tres'});assert.doesNotMatch(a.renderMeasurements(),/send-saved-measurement-materials/);
 });
 
-test('v179 · Informes muestra solo las opciones de documentación; detalle completo disponible para PDF',()=>{
- const a=app();a.target('A');a.openSection('mediciones','A');const d=a.dataFor('A');
- d.measurements=[{id:'m',name:'Partida de prueba única',result:15.15,unit:'m²'}];
- d.materials=[{name:'Material de prueba único',calculated:12,materialUnit:'ud'}];
- d.budget=[{name:'Concepto de prueba único',quantity:2,unitPrice:25}];
- a.openSection('informes','A');const html=a.element('#projectWorkspace').innerHTML;
- const start=html.indexOf('class="report-print-content"');assert.ok(start>0);
- const screen=html.slice(0,start),print=html.slice(start);
- assert.doesNotMatch(screen,/Partida de prueba única|Material de prueba único|Concepto de prueba único/);
- assert.match(print,/Partida de prueba única: 15,15 m²/);assert.match(print,/Material de prueba único: 12 ud/);assert.match(print,/Concepto de prueba único: 50 €/);
- for(const action of ['print-report','export-project'])assert.match(screen,new RegExp('data-action="'+action+'"'));
- assert.match(screen,/<option value="presupuestos"[^>]*>Presupuesto<\/option>/);assert.match(screen,/<option value="control"[^>]*>Control de obra<\/option>/);assert.doesNotMatch(screen,/report-document-card|Ver presupuesto|Ver control de obra/);
- const css=fs.readFileSync('styles.css','utf8');assert.match(css,/\.report-print-content\{display:none\}/);assert.match(css,/@media print\{\s*\.report-print-content\{display:block!important\}/);
+test('v180 · Sin apartado duplicado de Informes; las rutas antiguas vuelven a Control de obra',()=>{
+ const a=app(true);a.target('A');a.target('B');a.openSection('mediciones','A');const d=a.dataFor('A');
+ d.measurements=[{id:'m',name:'Pared',result:15.15,unit:'m²'}];
+ d.materials=[{name:'Material de prueba',calculated:12,materialUnit:'ud'}];
+ d.budget=[{name:'Concepto de prueba',quantity:2,unitPrice:25}];d.budgetQuoteReady=false;
+ const before=JSON.stringify(d),root=a.element('#projectWorkspace');
+ a.openSection('informes','A');assert.equal(a.routeState().activeWorkTab,'control');assert.equal(a.routeState().selectedProjectId,'A');
+ assert.match(root.innerHTML,/Resultado de obra/);
+ assert.doesNotMatch(root.innerHTML,/data-tab="informes"|value="informes"|Ver informe de obra|data-ops="report"|printReport/);
+ assert.equal(JSON.stringify(d),before);
+ a.openSection('resumen','A');assert.doesNotMatch(root.innerHTML,/data-tab="informes"/);
+ const html=fs.readFileSync('index.html','utf8');assert.doesNotMatch(html,/data-home-tab="informes"|data-view="informes"/);
+ a.openSection('presupuestos','A');assert.match(root.innerHTML,/Presupuestos de esta obra/);assert.match(root.innerHTML,/Concepto de prueba/);
+ a.history.pushState({lqddApp:true,routeVersion:2,view:'obra',workTab:'informes',projectId:'A',key:'old-report',depth:5});
+ a.openSection('mediciones','B');a.history.back();
+ assert.equal(a.routeState().activeWorkTab,'control');assert.equal(a.routeState().selectedProjectId,'A');assert.equal(a.history.state.workTab,'control');assert.equal(JSON.stringify(d),before);
 });
 
-test('v179 · Un solo control de navegación entre módulos, sin cabecera Atrás duplicada',()=>{
+test('v180 · Un solo control de navegación entre módulos, sin cabecera Atrás duplicada',()=>{
  const a=app(true);a.target('A');const root=a.element('#projectWorkspace');
  a.openSection('mediciones','A');
  assert.match(root.innerHTML,/id="workContext"/);assert.match(root.innerHTML,/id="workSection"/);
  assert.doesNotMatch(root.innerHTML,/work-section-heading|data-action="workspace-home"/);
  assert.match(root.innerHTML,/<details class="module-panel measurement-entry" open>/);
- a.openSection('informes','A');assert.doesNotMatch(root.innerHTML,/work-section-heading|data-action="workspace-home"/);
+ a.openSection('control','A');assert.doesNotMatch(root.innerHTML,/work-section-heading|data-action="workspace-home"/);
  a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'mediciones');
 });
