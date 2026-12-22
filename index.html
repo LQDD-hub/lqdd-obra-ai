@@ -10,6 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/launch-192.png">
   <link rel="stylesheet" href="styles.css?v=185">
+  <link rel="stylesheet" href="legal.css?v=1">
 </head>
 <body>
   <section id="authGate" class="auth-gate" aria-label="Acceso a LQDD Obra AI">
@@ -17,6 +18,7 @@
       <img class="auth-logo" src="assets/obra-512.png" alt="LQDD OBRA AI">
       <h1 id="authTitle">Bienvenido</h1>
       <p id="authIntro">Inicia sesión para acceder a tus proyectos.</p>
+      <p class="field-help">Gestiona tus planos, mediciones, materiales y presupuestos en un solo lugar.</p>
       <button id="authGoogle" class="auth-google" type="button" disabled><svg aria-hidden="true" width="21" height="21" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.2 3.6l6.9-6.9C35.9 2.3 30.5 0 24 0 14.6 0 6.4 5.4 2.5 13.3l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.15-3.1-.4-4.5H24v9h12.7c-.55 3-2.2 5.6-4.9 7.3l7.8 6C44.1 38.1 46.5 31.7 46.5 24.5z"/><path fill="#FBBC05" d="M10.5 28.5c-.5-1.4-.8-2.9-.8-4.5s.3-3.1.8-4.5l-8-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.5 10.7z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.7l-7.8-6c-2.2 1.5-5 2.2-8.1 2.2-6.3 0-11.6-4.2-13.5-10l-8 6.2C6.4 42.6 14.6 48 24 48z"/></svg>Continuar con Google</button>
       <div id="authDivider" class="auth-divider"><span>o con tu correo</span></div>
       <form id="authForm">
@@ -26,6 +28,7 @@
       </form>
       <p id="authMessage" role="status" aria-live="polite">Comprobando sesión…</p>
       <div class="auth-links"><button id="authMode" type="button">Crear cuenta</button><button id="authRecover" type="button">He olvidado mi contraseña</button><button id="authCancelRecovery" type="button" hidden>Cancelar</button></div>
+      <nav class="legal-links" aria-label="Información legal"><a href="privacidad.html">Política de privacidad</a><a href="condiciones.html">Condiciones de uso</a></nav>
     </article>
   </section>
   <div class="app-shell" hidden inert>
@@ -76,7 +79,7 @@
             <button class="tool-card compact-tool" data-view="mano-obra"><span class="tool-symbol">€/m²</span><b>Mano de obra</b></button>
           </div>
         </section>
-        <footer>LQDD OBRA AI <span>·</span> Construcción con precisión.</footer>
+        <footer>LQDD OBRA AI <span>·</span> Construcción con precisión.<nav class="legal-links no-print" aria-label="Información legal"><a href="privacidad.html">Privacidad</a><a href="condiciones.html">Condiciones de uso</a></nav></footer>
       </section>
     </main>
   </div>
