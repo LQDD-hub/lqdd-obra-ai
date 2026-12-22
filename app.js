@@ -20,14 +20,20 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
+const STORAGE_TOMBSTONES='lqdd-project-tombstones-local-v1';
+const LEGACY_LOCAL_ID='local-borradores';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null, labourNotice='', labourNextDefaults=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
 let deletedProjectIds=[];
 try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]');deletedProjectIds=Array.isArray(queued)?queued.filter(x=>typeof x==='string'):[]}catch{}
+const knownDeletedProjects=new Set(deletedProjectIds);
+try{const ids=JSON.parse(localStorage.getItem(STORAGE_TOMBSTONES)||'[]');if(Array.isArray(ids))ids.filter(id=>typeof id==='string').forEach(id=>knownDeletedProjects.add(id))}catch{}
+function persistTombstones(){try{localStorage.setItem(STORAGE_TOMBSTONES,JSON.stringify([...knownDeletedProjects]));return true}catch{return false}}
+function isProjectActive(id){return !!id&&id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(id)&&projects.some(p=>p.id===id)}
 function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
-async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}
+async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;knownDeletedProjects.add(id);if(persistTombstones()){deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}}
 function cloudStatus(message,kind='info'){
  const el=$('#cloudStatus');
  if(el)el.remove();
@@ -165,46 +171,61 @@ function openProfileDialog(){
  dialog.showModal();
 }
 
+async function readCloudTombstones(){
+ const {data,error}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);if(error)throw error;
+ const ids=new Set((data||[]).map(row=>row.project_id).filter(Boolean));
+ let changed=false;
+ for(const id of ids){
+  knownDeletedProjects.add(id);
+  if(projects.some(p=>p.id===id)||Object.hasOwn(projectData,id)){changed=true;projects=projects.filter(p=>p.id!==id);delete projectData[id];purgeProjectStorage(id);cleanupProjectFilesAndHistory(id).catch(console.warn)}
+ }
+ persistTombstones();if(changed){persistProjects();persistData();repairProjectRoute()}
+ return ids;
+}
+function repairProjectRoute(){
+ if(!isProjectActive(selectedProjectId))selectedProjectId=null;
+ renderProjects();
+ if(currentView==='inicio')return;
+ if(currentView==='proyectos'){renderAllProjects();return}
+ if(!isProjectActive(activeRoute?.projectId)){showView('proyectos',{replace:true,force:true});return}
+ renderModule();
+}
 async function syncCloudFromRemote(){
- if(!cloudUser||!cloudClient)return;
- cloudStatus('Sincronizando…','busy');
- const {data:cloudTombstones,error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);
- if(tombstoneError)throw tombstoneError;
- const tombstonedIds=new Set((cloudTombstones||[]).map(row=>row.project_id));
- if(tombstonedIds.size){projects=projects.filter(p=>!tombstonedIds.has(p.id));for(const id of tombstonedIds)delete projectData[id];deletedProjectIds=[...new Set([...deletedProjectIds,...tombstonedIds])];persistDeletionQueue();persistProjects();persistData();for(const id of tombstonedIds)deleteProjectFiles(id).catch(()=>{})}
- await flushCloudDeletions();
- const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').order('created_at',{ascending:false});
- if(error)throw error;
- const remoteIds=new Set((remoteProjects||[]).map(p=>p.id));
- const deletedSet=new Set(deletedProjectIds);
- const localOnly=projects.filter(p=>!remoteIds.has(p.id)&&!deletedSet.has(p.id));
- const merged=[...(remoteProjects||[]).map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
- projects=merged;
- const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*');
- if(dataError)throw dataError;
- (remoteData||[]).forEach(d=>{projectData[d.project_id]={...projectData[d.project_id],measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]}});
- persistProjects();persistData();selectedProjectId=selectedProjectId===LOCAL||selectedProjectId&&projects.some(p=>p.id===selectedProjectId)?selectedProjectId:projects[0]?.id||null;
- for(const p of localOnly){const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError}
- for(const p of localOnly){const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError}
- renderProjects();if(currentView!=='inicio')renderModule();cloudStatus('Nube conectada','ok');
+ if(!cloudUser||!cloudClient||cloudSyncBusy)return;
+ cloudSyncBusy=true;
+ try{
+  await readCloudTombstones();await flushCloudDeletions();
+  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').eq('user_id',cloudUser.id).order('created_at',{ascending:false});if(error)throw error;
+  const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*').eq('user_id',cloudUser.id);if(dataError)throw dataError;
+  const allowed=p=>p.id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(p.id);
+  const remote=(remoteProjects||[]).filter(allowed),remoteIds=new Set(remote.map(p=>p.id));
+  const localOnly=projects.filter(p=>allowed(p)&&!remoteIds.has(p.id));
+  projects=[...remote.map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
+  for(const d of remoteData||[])if(isProjectActive(d.project_id))projectData[d.project_id]={...projectData[d.project_id],measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]};
+  persistProjects();persistData();repairProjectRoute();
+  for(const p of localOnly){if(!isProjectActive(p.id))continue;const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError;
+   if(!isProjectActive(p.id))continue;const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError;}
+  await flushCloudDeletions();cloudStatus('Nube conectada','ok');
+ }finally{cloudSyncBusy=false}
 }
 async function syncCloudToRemote(){
  if(!cloudUser||!cloudClient||cloudSyncBusy)return;
  cloudSyncBusy=true;
  try{
-  await flushCloudDeletions();
-  for(const p of projects){
+  await readCloudTombstones();await flushCloudDeletions();
+  for(const p of [...projects]){
+   if(!isProjectActive(p.id))continue;
    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
    if(error)throw error;
+   if(!isProjectActive(p.id))continue;
    const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
-   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});
-   if(dataError)throw dataError;
+   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(dataError)throw dataError;
   }
-  cloudStatus('Nube sincronizada','ok');
+  await flushCloudDeletions();cloudStatus('Nube sincronizada','ok');
  }catch(err){cloudStatus('Error de sincronización','error');console.error('LQDD cloud sync:',err)}
  finally{cloudSyncBusy=false}
 }
-function scheduleCloudSync(){clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(syncCloudToRemote,900)}
+function scheduleCloudSync(){clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){scheduleCloudSync();return}syncCloudToRemote()},900)}
 async function initCloud(){
  try{
   if(!window.supabase?.createClient){cloudStatus('Nube no disponible','error');return}
@@ -219,9 +240,9 @@ async function initCloud(){
 let projectData={};
 try { const parsed=JSON.parse(localStorage.getItem(STORAGE_PROJECTS)||'[]'); projects=Array.isArray(parsed)?parsed:[]; } catch {}
 try { const parsed=JSON.parse(localStorage.getItem(STORAGE_DATA)||'{}'); projectData=parsed&&typeof parsed==='object'?parsed:{}; } catch {}
-projects=projects.map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)}));
+projects=projects.filter(p=>p&&typeof p==='object').map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)})).filter(p=>p.id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(p.id));
 function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));if(cloudUser)scheduleCloudSync();return true}catch{return false}}
-function persistData(){try{const before=localStorage.getItem(STORAGE_DATA);localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));try{trackVersions(JSON.parse(before||'{}'),projectData)}catch{}if(cloudUser)scheduleCloudSync();return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
+function persistData(){try{for(const id of Object.keys(projectData))if(!isProjectActive(id))delete projectData[id];const before=localStorage.getItem(STORAGE_DATA);localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));try{trackVersions(JSON.parse(before||'{}'),projectData)}catch{}if(cloudUser)scheduleCloudSync();return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
 const equalPlanMeasurements=(a,b)=>['category','unit','name','sourcePlan','planId','elementType','length','width','height','result','area','perimeter','openingArea','sill'].every(k=>{const x=a[k]??(typeof b[k]==='number'?0:''),y=b[k]??(typeof a[k]==='number'?0:'');return typeof x==='number'&&typeof y==='number'?Math.abs(x-y)<1e-8:x===y});
 function planMeasurementFromItem(item,sourceName){
   const category=String(item.category||'estancia'),area=Number(item.area)||0,perimeter=Number(item.perimeter)||0,line=Number(item.length)||0;
@@ -271,10 +292,10 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  openSection('mediciones',selectedProjectId);
  return {ok:true,count:added.length+updates.length,skipped:skipped.length,message:added.length+' nueva(s) · '+updates.length+' actualizada(s) · '+skipped.length+' sin cambios. Revisa los cálculos de materiales vinculados.'};
 };
-window.LQDDPlanCreatorProjectId=()=>selectedProjectId;
+window.LQDDPlanCreatorProjectId=()=>isProjectActive(selectedProjectId)?selectedProjectId:null;
 function draftKey(section){return 'lqdd-draft:'+selectedProjectId+':'+section}
 function saveDraft(key,value){
- try{if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}
+ try{const id=key.match(/^lqdd-draft:([^:]+):/)?.[1];if(value==null||!isProjectActive(id))localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}
  catch{console.warn('No se pudo guardar el borrador local')}
 }
 function getDraft(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
@@ -304,9 +325,7 @@ function reviewBatch(f,rows){
  box.innerHTML='<div class="measurement-review-card"><h4>Revisar mediciones</h4>'+rows.map(m=>'<p>'+esc(m.name)+' · '+(m.result>0?fmt(m.result,4)+' '+m.unit:'Revisa las medidas')+'</p>').join('')+(valid?'<button type="button" class="primary-button" data-action="save-batch">Guardar aquí</button><button type="button" class="small-button" data-action="project-batch">Guardar en proyecto</button>':'Corrige el texto y vuelve a interpretar.')+'</div>';
  f.dataset.batch=f.elements.voiceText.value;
 }
-const LOCAL='local-borradores';
-const localWork={id:LOCAL,name:'Sin proyecto',location:'Solo en este dispositivo'};
-function openSection(tab,id=LOCAL,options={}){
+function openSection(tab,id=isProjectActive(selectedProjectId)?selectedProjectId:undefined,options={}){
  return showView(tab==='mano-obra'?'mano-obra':'obra',{...options,tab,projectId:id});
 }
 function chooseProject(callback){
@@ -337,6 +356,7 @@ window.LQDDChooseProject=chooseProject;
 function copyWork(source,kind,key){
  chooseProject(p=>{
   const dest=dataFor(p.id);
+  if(!dest||!Object.values(projectData).includes(source))return false;
   if(dest===source){alert('Ya está guardado en esta obra.');return}
   const before=JSON.stringify(dest);
   const added=new Set();
@@ -380,8 +400,8 @@ function copyWork(source,kind,key){
 const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['mano-obra','Mano de obra'],['presupuestos','Presupuesto'],['control','Control de obra']];
 function contextBar(){
  const section=currentView==='mano-obra'?'mano-obra':activeWorkTab;
- const sections=PROJECT_SECTIONS.filter(([id])=>id!=='resumen'||selectedProjectId!==LOCAL);
- return '<div class="work-context no-print"><label>Obra<select id="workContext">'+[localWork,...projects].map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
+ const sections=PROJECT_SECTIONS;
+ return '<div class="work-context no-print"><label>Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
 }
 workspace.addEventListener('change',e=>{
  if(e.target.id==='workContext')openSection(currentView==='mano-obra'?'mano-obra':activeWorkTab,e.target.value);
@@ -392,8 +412,8 @@ function openBudgetReview(){
  openSection('presupuestos',selectedProjectId,{quoteOpen:false});
 }
 
-function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
-function project(){return selectedProjectId===LOCAL?localWork:projects.find(p=>p.id===selectedProjectId)||null}
+function dataFor(id=selectedProjectId){if(!isProjectActive(id))return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
+function project(){return isProjectActive(selectedProjectId)?projects.find(p=>p.id===selectedProjectId)||null:null}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function num(value){const n=Number(String(value??'').replace(',','.'));return Number.isFinite(n)?n:0}
 function fmt(value,digits=2){return num(value).toLocaleString('es-ES',{minimumFractionDigits:0,maximumFractionDigits:digits})}
@@ -414,8 +434,7 @@ let activeRoute=null;
 function routeFor(view,options={}){
  const workTab=view==='obra'?(WORK_TABS.has(options.tab)?options.tab:'resumen'):view==='mano-obra'?'mano-obra':null;
  const requested=options.projectId!==undefined?options.projectId:selectedProjectId;
- const projectId=view==='inicio'||view==='proyectos'?null:projects.some(p=>p.id===requested)?requested:
-  (view==='mano-obra'||view==='obra'&&workTab!=='resumen')?LOCAL:projects[0]?.id||null;
+ const projectId=view==='inicio'||view==='proyectos'?null:isProjectActive(requested)?requested:options.projectId==null&&projects.length===1?projects[0].id:null;
  return {lqddApp:true,routeVersion:2,view,workTab,projectId,
   measurementId:view==='obra'&&workTab==='mediciones'&&options.measurementId?options.measurementId:null,
   quoteOpen:view==='obra'&&workTab==='presupuestos'?(options.quoteOpen??!!projectData[projectId]?.budgetQuoteReady):false};
@@ -436,7 +455,7 @@ function updateRoute(patch){
 }
 function captureRouteUI(prior){
  if(!prior)return;
- if(prior.workTab==='planos')window.LQDDPlanCheckpoint?.();
+ if(prior.workTab==='planos'&&isProjectActive(prior.projectId))window.LQDDPlanCheckpoint?.();
  routeScroll.set(prior.key,window.scrollY||0);
  if(!window.history)return;
  const details=$$('details',workspace).map(el=>el.open);
@@ -450,7 +469,7 @@ function closeRouteDetail(options={}){
 }
 function backToPrevious(){
  if(activeRoute?.depth>0&&window.history){window.history.back();return}
- if(currentView==='obra'&&activeWorkTab!=='resumen'&&project()&&selectedProjectId!==LOCAL){openSection('resumen',selectedProjectId);return}
+ if(currentView==='obra'&&activeWorkTab!=='resumen'&&project()){openSection('resumen',selectedProjectId);return}
  showView('inicio');
 }
 function showView(view,options={}){
@@ -459,8 +478,9 @@ function showView(view,options={}){
  if(legacyReport){view='obra';options={...options,tab:'control',measurementId:null,quoteOpen:false};}
  if(!MODULES[view])return;
  const target=routeFor(view,options),prior=activeRoute;
- if(options.fromBack&&options.projectId&&options.projectId!==LOCAL&&!projects.some(p=>p.id===options.projectId)){
-  return showView('proyectos',{replace:true,force:true});
+ if(!['inicio','proyectos'].includes(view)&&!isProjectActive(target.projectId)){
+  if(!isProjectActive(selectedProjectId))selectedProjectId=null;
+  return showView('proyectos',{replace:!!options.fromBack||!!options.replace,force:true});
  }
  if(!options.fromBack&&sameRoute(prior,target)&&!options.force){sidebar.classList.remove('open');return;}
  captureRouteUI(prior);
@@ -546,6 +566,7 @@ const dialog=$('#projectDialog'), projectForm=$('#projectForm');
 $('#newProject')?.addEventListener('click',()=>dialog.showModal());
 $('#cancelProject')?.addEventListener('click',()=>dialog.close());
 function createProject(name,location){
+  if(!String(name||'').trim())return null;
   const p={id:uid(),name:name.trim(),location:location.trim(),createdAt:new Date().toISOString()};
   projects.unshift(p);
   if(!persistProjects()){projects.shift();alert('No se pudo guardar el proyecto. Revisa el espacio disponible.');return}
@@ -558,6 +579,8 @@ projectForm?.addEventListener('submit',event=>{
   projectForm.reset();dialog.close();openSection('resumen',p.id);
 });
 function renderProjects(){
+  if(currentView==='inicio'){const tools=$('.home-workflow');if(tools)tools.hidden=!projects.length;}
+  const labour=$('.nav-item[data-view="mano-obra"]');if(labour)labour.hidden=!projects.length;
   $('#projectCount').textContent=projects.length;
   const projectStat=$('#projectCount')?.closest('.stat-card');
   if(projectStat){
@@ -585,6 +608,7 @@ function renderAllProjects(){
   return '<article class="project-overview-card" data-project-search="'+esc(p.name+' '+(p.location||''))+'"><div class="project-overview-head"><div><small>PROYECTO</small><h3>'+esc(p.name)+'</h3><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="primary-button" data-action="open-project" data-project-id="'+esc(p.id)+'">Abrir proyecto</button></div><div class="project-overview-stats"><span><b>'+(d.measurements||[]).length+'</b> mediciones</span><span><b>'+(d.materials||[]).length+'</b> materiales</span><span><b>' +budgetLines.length+'</b> partidas</span><span><b>'+fmt(total)+' €</b> presupuesto</span></div></article>';
  }).join('');
  workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">CARTERA DE OBRAS</p><h2>Todos tus proyectos</h2></div><button class="primary-button" data-action="new-project">＋ Nuevo proyecto</button></div>'+(cards?'<label class="project-search no-print">Buscar obra<input type="search" id="projectSearch" placeholder="Nombre o ubicación" autocomplete="off"></label><p class="empty-projects" id="projectSearchEmpty" hidden>No hay obras que coincidan.</p><div class="all-projects-list">'+cards+'</div>':'<div class="no-project"><h3>Aún no tienes proyectos</h3><p>Crea tu primera obra para empezar a guardar planos, mediciones, materiales y presupuestos.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>');
+ refreshLegacyTrashButton();
 }
 workspace.addEventListener('input',event=>{
  if(event.target.id!=='projectSearch')return;
@@ -593,33 +617,6 @@ workspace.addEventListener('input',event=>{
  for(const card of $$('.project-overview-card',workspace)){card.hidden=!normalize(card.dataset.projectSearch).includes(query);if(!card.hidden)matches++}
  const empty=$('#projectSearchEmpty');if(empty)empty.hidden=matches!==0;
 });
-function allProjectRows(type){
- const rows=[];
- projects.forEach(p=>{
-  const d=projectData[p.id]||{};
-  (d[type]||[]).forEach(item=>rows.push({project:p,item}));
- });
- return rows;
-}
-function globalModule(view){
- if(view==='materiales'){
-  if(!projects.length){selectedProjectId=null;return renderMaterials()+projectSelect()}
-  if(!project())selectedProjectId=projects[0].id;
- }
- const rows=allProjectRows(view==='mediciones'?'measurements':view==='materiales'?'materials':'budget');
- const projectPicker='<section class="module-panel"><label>Guardar en el proyecto<select id="globalProjectSelect">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><p class="field-help">Elige la obra donde quieres guardar el nuevo registro. El formulario permite escribir o dictar con el micrófono.</p></section>';
- if(view==='mediciones'){
-  return projectPicker+renderMeasurements()+'<section class="module-panel"><h3>Registros de todas las obras</h3>'+globalRowsTable(rows,'mediciones')+'</section>';
- }
- if(view==='materiales'){
-  return projectPicker+renderMaterials()+'<details class="module-panel"><summary>Materiales de todas las obras</summary><div id="mcAll">'+globalRowsTable(rows,'materiales')+'</div></details>';
- }
- return projectPicker+renderBudget()+'<section class="module-panel"><h3>Registros de todas las obras</h3>'+globalRowsTable(rows,'presupuestos')+'</section>';
-}
-function globalRowsTable(rows,kind){
- const body=rows.map(({project:p,item})=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(item.name)+'</td><td>'+esc(item.unit||item.materialUnit||'')+'</td><td>'+fmt(item.result??item.calculated??item.quantity??0)+'</td></tr>').join('');
- return body?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Proyecto</th><th>Concepto</th><th>Unidad</th><th>Cantidad</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p class="empty-projects">Todavía no hay registros.</p>';
-}
 function projectSelect(){
   if(!projects.length)return '<div class="no-project"><h3>Primero crea tu proyecto</h3><p>Los planos, mediciones, materiales y presupuestos quedarán organizados dentro de cada obra.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>';
   return '<div class="project-context"><label for="activeProject">Obra activa</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
@@ -629,22 +626,16 @@ function moduleTabs(){
 }
 function showProjectSection(view,id){return WORK_TABS.has(view)?openSection(view,id):showView(view,{projectId:id})}
 function renderModule(){
-  window.LQDDPlanCheckpoint?.();
-  if(!scopedProjectView&&['mediciones','materiales','presupuestos'].includes(currentView)){
-   workspace.innerHTML='<div class="workspace-top"><div><p class="eyebrow">VISTA GENERAL · TODAS LAS OBRAS</p><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+globalModule(currentView);
-   updateAdvancedSystemFields();$('#globalProjectSelect',workspace)?.addEventListener('change',e=>showView(currentView,{tab:activeWorkTab,projectId:e.target.value}));
-   return;
-  }
+  if(project())window.LQDDPlanCheckpoint?.();
+  if(!project()){if(currentView!=='proyectos')showView('proyectos',{replace:true,force:true});else renderAllProjects();return}
   const focusedWorkSection=currentView==='obra'&&activeWorkTab!=='resumen';
   if(focusedWorkSection||currentView==='mano-obra'){
-   selectedProjectId=project()?.id||LOCAL;
    workspace.innerHTML=contextBar()+(currentView==='mano-obra'?renderLabourArea():renderWorkArea());
    updateAdvancedSystemFields();
    if(currentView==='mano-obra')updateLabourTotal();else if(activeWorkTab==='mediciones')restoreMeasurement();
    if(currentView==='obra'&&activeWorkTab==='planos')renderFiles();
    return;
   }
-  if(selectedProjectId===LOCAL)selectedProjectId=projects[0]?.id||null;
   let html=focusedWorkSection?'':'<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2><p class="field-help">Todo lo que añadas aquí queda vinculado al proyecto seleccionado.</p></div></div>'+projectSelect();
   if(!projects.length){workspace.innerHTML=html+'<section class="module-panel"><h3>Empieza creando tu primera obra</h3><p>Después podrás guardar sus planos, mediciones, materiales y presupuestos en el mismo proyecto.</p><button class="primary-button" id="emptyCreateProject">＋ Crear proyecto</button></section>';$('#emptyCreateProject')?.addEventListener('click',()=>$('#projectDialog').showModal());return;}
   if(projects.length){
@@ -1880,7 +1871,6 @@ function mount(){
  root.addEventListener('change',editInventory);
 
  function records(){
-  const all=$('#mcAll');if(all)all.innerHTML=globalRowsTable(allProjectRows('materials'),'materiales');
   const list=q('#mcRecords');
   let body=undo?btn('undo','↶ Deshacer último cambio','mc-link'):'';
   if(!d.materials.length)body+='<p>Todavía no hay materiales guardados en esta obra.</p>';
@@ -2364,7 +2354,7 @@ function renderControl(d){
  <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal y otros gastos antes de cerrar. La previsión no se borra.'}</small>
  </div>
  <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
- <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
+ <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button></div>
  <label>Objetivo del equipo (m²)<input id="opsGoal" type="number" step=".01" min="0" value="${esc(d.targetArea||'')}" placeholder="Metros de un mismo trabajo"></label>
  <p>${fmt(done)} m² realizados · ${fmt(rate)} m²/día ${rate&&d.targetArea?' · '+Math.ceil(remaining/rate)+' días de trabajo restantes':''}. Para estimar el plazo, reparte los metros del equipo entre los trabajadores sin repetirlos.</p>
  <form id="opsEntry"><h3>Añadir al diario</h3><div class="ops-fields">
@@ -2442,7 +2432,7 @@ workspace.addEventListener('submit',async e=>{
 workspace.addEventListener('click',async e=>{
  const b=e.target.closest('[data-ops]');if(!b)return;
  const d=dataFor(),op=b.dataset.ops;
- if(op==='trashProjects')return projectTrash();
+ if(!d)return;
  if(op==='history')return historyDialog(d);
  if(op==='toggle-costs'){
   if(!costs(d).complete)return closeCostsDialog(d);
@@ -2488,20 +2478,76 @@ function versionKey(id){return (cloudUser?.id||'local')+'/'+id}
 function trackVersions(before,after){
  if(typeof indexedDB==='undefined')return;
  for(const [id,d] of Object.entries(before)){
-  if(JSON.stringify(d)===JSON.stringify(after[id]))continue;
+  if(!isProjectActive(id)||JSON.stringify(d)===JSON.stringify(after[id]))continue;
   const key=versionKey(id);
   if(versionTimers.has(key))continue;
   versionTimers.set(key,setTimeout(()=>versionTimers.delete(key),1500));
   versionStore(key,rows=>[{date:Date.now(),data:d},...rows].slice(0,12)).catch(()=>{versionTimers.delete(key);console.warn('No se pudo guardar una versión de la obra')})
  }
 }
-async function archiveWork(p){
- const key=versionKey('trash'),id=uid();
- const files=await getFiles(p.id),plans=localStorage.getItem('lqdd-plan-creator-v1:'+p.id);
- if(key!==versionKey('trash')||p!==project())throw Error('Cambio de sesión');
- const record={id,p,files,plans,data:dataFor(p.id),date:Date.now()};
- await versionStore(key,items=>[record,...items]);
- return key===versionKey('trash')&&p===project()
+function storageProjectId(key){
+ const draft=key.match(/^lqdd-draft:([^:]+):/);if(draft)return draft[1];
+ for(const prefix of ['lqdd-plan-creator-v1:','lqdd-plan-creator-draft-v1:'])if(key.startsWith(prefix))return key.slice(prefix.length);
+ if(key.startsWith('lqdd-plan-editor-v4:')){try{return JSON.parse(key.slice('lqdd-plan-editor-v4:'.length).split('|Página ')[0])[0]}catch{return null}}
+ return null;
+}
+function storageKeys(){return Array.from({length:localStorage.length||0},(_,i)=>localStorage.key(i)).filter(Boolean)}
+function purgeProjectStorage(id){
+ window.LQDDPlanForgetDraft?.(id);
+ for(const key of storageKeys())if(storageProjectId(key)===id)localStorage.removeItem(key);
+ for(const key of ['lqdd-draft:'+id+':measurement','lqdd-draft:'+id+':materials','lqdd-plan-creator-v1:'+id,'lqdd-plan-creator-draft-v1:'+id])localStorage.removeItem(key);
+}
+function purgeOrphanedActiveData(){
+ const removed=new Set([LEGACY_LOCAL_ID,...knownDeletedProjects]);
+ for(const id of Object.keys(projectData))if(!isProjectActive(id)){removed.add(id);delete projectData[id]}
+ for(const key of storageKeys()){const id=storageProjectId(key);if(id&&!isProjectActive(id))removed.add(id);if(!projects.length&&key.startsWith('lqdd-plan-editor-v3:'))localStorage.removeItem(key)}
+ for(const id of removed)purgeProjectStorage(id);
+ persistProjects();persistData();
+ return removed;
+}
+async function cleanupHistory(id=null){
+ if(typeof indexedDB==='undefined')return;
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('lqdd-control-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('history');req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{const db=req.result,tx=db.transaction('history','readwrite'),store=tx.objectStore('history'),r=store.openCursor();
+   r.onsuccess=()=>{const c=r.result;if(!c)return;const part=String(c.key).split('/').pop();
+    if(part!=='trash'&&(id?part===id:!isProjectActive(part)))c.delete();
+    else if(part==='trash'&&id&&Array.isArray(c.value)){const rows=c.value.filter(x=>x.p?.id!==id);if(rows.length!==c.value.length)rows.length?c.update(rows):c.delete()}
+    c.continue();};
+   tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
+async function cleanupProjectFilesAndHistory(id){
+ await Promise.all([deleteProjectFiles(id),cleanupHistory(id)]);
+}
+async function cleanupOrphanedFiles(){
+ if(typeof indexedDB==='undefined')return;
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),r=store.openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return;if(!isProjectActive(c.value.projectId))c.delete();c.continue()};tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)}});
+}
+async function refreshLegacyTrashButton(){
+ if(typeof indexedDB==='undefined')return;
+ const key=versionKey('trash');try{const rows=await versionStore(key);if(!rows.length||currentView!=='proyectos'||key!==versionKey('trash')||workspace.querySelector('[data-action="legacy-trash"]'))return;
+  const el=document.createElement('button');el.className='small-button no-print';el.textContent='Copias antiguas de obras eliminadas';el.dataset.action='legacy-trash';workspace.append(el);
+ }catch{}
+}
+async function permanentlyDeleteProject(p){
+ if(!p||!isProjectActive(p.id))return false;
+ const id=p.id;
+ deletedProjectIds=[...new Set([...deletedProjectIds,id])];
+ if(!persistDeletionQueue()){deletedProjectIds=deletedProjectIds.filter(x=>x!==id);alert('No se pudo confirmar la eliminación. No se ha borrado la obra.');return false}
+ knownDeletedProjects.add(id);persistTombstones();
+ // Invalidate all in-memory views and drafts before deleting their persistent storage.
+ if(selectedProjectId===id){window.LQDDPlanForgetDraft?.(id);window.LQDDPlanEditor?.resetViewer();if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);activePlanViewer=null;
+  if(activeVoiceRecognition){const recognition=activeVoiceRecognition;activeVoiceRecognition=null;try{recognition.stop()}catch{}}
+  selectedProjectId=null;
+ }
+ projects=projects.filter(x=>x.id!==id);delete projectData[id];routeUI.clear();routeScroll.clear();purgeProjectStorage(id);
+ if(!projects.length)purgeOrphanedActiveData();else{persistProjects();persistData()}
+ showView('proyectos',{replace:true,force:true});
+ try{await cleanupProjectFilesAndHistory(id);if(!projects.length)await Promise.all([cleanupOrphanedFiles(),cleanupHistory()])}catch(error){console.warn('Limpieza local de obra pendiente:',error);alert('La obra ya no está disponible. Queda una limpieza de archivos pendiente; se volverá a intentar al abrir la aplicación.')}
+ if(cloudUser){if(cloudSyncBusy)scheduleCloudSync();else await syncCloudToRemote()}
+ return true;
 }
 async function projectTrash(){
  const key=versionKey('trash');
@@ -2509,10 +2555,11 @@ async function projectTrash(){
  try{rows=await versionStore(key)}catch{return alert('No se pudo abrir la papelera de este navegador.')}
  if(key!==versionKey('trash'))return;
  const dialog=document.createElement('dialog');dialog.className='dialog save-target ops';
- dialog.innerHTML=`<h3>Papelera de obras</h3><small>Copias locales de obras eliminadas en este navegador. Se recuperan con un identificador nuevo. Comprueba los presupuestos antes de enviarlos de nuevo.</small><button>Cerrar</button>${rows.map(({p,date,files},i)=>`<article><b>${esc(p.name)}</b>${new Date(date).toLocaleString('es-ES')} · ${files.length} archivos<button data-recover="${i}">Recuperar obra</button><button data-erase="${i}">Eliminar definitivamente</button></article>`).join('')||'<p>Papelera vacía</p>'}`;
+ dialog.innerHTML=`<h3>Copias antiguas</h3><small>Copias conservadas por versiones anteriores. Las nuevas eliminaciones son definitivas.</small><button>Cerrar</button><button data-erase-all>Eliminar todas las copias antiguas</button>${rows.map(({p,date,files},i)=>`<article><b>${esc(p.name)}</b>${new Date(date).toLocaleString('es-ES')} · ${files.length} archivos<button data-recover="${i}">Recuperar obra</button><button data-erase="${i}">Eliminar definitivamente</button></article>`).join('')||'<p>Papelera vacía</p>'}`;
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
  dialog.onclick=async e=>{
   const b=e.target.closest('button');if(!b||dialog.dataset.busy)return;
+  if(b.dataset.eraseAll!==undefined){if(confirm('¿Eliminar definitivamente todas estas copias antiguas?')){try{await versionStore(key,()=>[]);dialog.close();if(currentView==='proyectos')renderAllProjects()}catch{alert('No se pudieron eliminar las copias. Inténtalo otra vez.')}}return}
   const row=rows[Number(b.dataset.recover??b.dataset.erase)];
   if(!row||key!==versionKey('trash'))return dialog.close();
   dialog.dataset.busy='1';
@@ -2524,10 +2571,10 @@ async function projectTrash(){
    }
    const p={...row.p,id:uid(),createdAt:new Date().toISOString()};
    try{
+    projects.unshift(p);projectData[p.id]=structuredClone(row.data);
     for(const f of row.files)await saveFile(p.id,f.blob);
     if(key!==versionKey('trash'))throw Error('Cambio de sesión');
     if(row.plans)localStorage.setItem('lqdd-plan-creator-v1:'+p.id,row.plans);
-    projectData[p.id]=row.data;projects.unshift(p);
     if(!persistData()||!persistProjects())throw Error('Sin espacio')
    }catch(err){
     projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistData();persistProjects();
@@ -2772,12 +2819,13 @@ async function openDb(){
  });
 }
 async function saveFile(projectId,file){
- const db=await openDb();return new Promise((resolve,reject)=>{
+ if(!isProjectActive(projectId))throw Error('Proyecto no disponible');
+ const db=await openDb();if(!isProjectActive(projectId)){db.close();throw Error('Proyecto no disponible')}return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readwrite');tx.objectStore('files').add({projectId,name:file.name,type:file.type,size:file.size,addedAt:new Date().toISOString(),blob:file});
   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
  });
 }
-async function deleteProjectFiles(projectId){const files=await getFiles(projectId);for(const file of files)await deleteFile(file.id)}
+async function deleteProjectFiles(projectId){if(typeof indexedDB==='undefined')return;const files=await getFiles(projectId);for(const file of files)await deleteFile(file.id)}
 async function getFiles(projectId){
  const db=await openDb();return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readonly'),request=tx.objectStore('files').index('projectId').getAll(projectId);
@@ -2882,7 +2930,7 @@ function renderPlanAnalysis(name,analysis){
 async function saveFileAnalysis(id,analysis){
  const db=await openDb();return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),request=store.get(Number(id));
-  request.onsuccess=()=>{if(request.result){request.result.analysis=analysis;store.put(request.result)}};
+  request.onsuccess=()=>{if(request.result&&isProjectActive(request.result.projectId)){request.result.analysis=analysis;store.put(request.result)}};
   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
  });
 }
@@ -2917,7 +2965,7 @@ async function createSpanishOcrWorker(){
  });
 }
 async function analyzePlanFile(file){
- const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy)return;
+ const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy||!isProjectActive(file.projectId)||file.projectId!==selectedProjectId)return;
  if(file.analysis?.visualVersion===1){renderPlanAnalysis(name,file.analysis);return}
  if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
  planAnalysisBusy=true;
@@ -2970,12 +3018,13 @@ async function analyzePlanFile(file){
   }
   const averageConfidence=ocrConfidences.length?ocrConfidences.reduce((sum,value)=>sum+value,0)/ocrConfidences.length:null;
   const analysis={visualVersion:1,visual,extracted:extracted.trim(),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
-  await saveFileAnalysis(id,analysis);file.analysis=analysis;renderPlanAnalysis(name,analysis);
+  if(!isProjectActive(file.projectId))return;await saveFileAnalysis(id,analysis);file.analysis=analysis;if(isProjectActive(file.projectId)&&selectedProjectId===file.projectId&&out.isConnected)renderPlanAnalysis(name,analysis);
  }catch(error){out.innerHTML='<div class="check-list">No se pudo leer este archivo. Comprueba que el PDF no esté protegido y que tengas conexión para cargar las bibliotecas gratuitas de lectura. Detalle: '+esc(error.message||String(error))+'</div>'}
  finally{planAnalysisBusy=false}
 }
 let activePlanViewer=null;
 async function openPlanViewer(file){
+ if(!isProjectActive(file.projectId)||selectedProjectId!==file.projectId)return false;
  const panel=$('#planViewer'),stage=$('#planViewerStage'),title=$('#planViewerName');if(!panel||!stage)return;
  window.LQDDPlanEditor?.resetViewer();
  if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);
@@ -3010,7 +3059,7 @@ async function renderPlanViewerPage(){
  // Keep the PDF drawing coordinates stable across zoom levels.
  let scale=Math.min(2,2300/Math.max(base.width,base.height));
  try{
-  const prior=JSON.parse(localStorage.getItem('lqdd-plan-editor-v4:'+stage.dataset.fileKey+'|Página '+state.page+' de '+state.pages)||localStorage.getItem('lqdd-plan-editor-v3:'+state.file.name+'|Página '+state.page+' de '+state.pages)||'null');
+  const prior=JSON.parse(localStorage.getItem('lqdd-plan-editor-v4:'+stage.dataset.fileKey+'|Página '+state.page+' de '+state.pages)||'null');
   if(prior)scale=prior.pdfScale||Math.max(.2,Math.min(5,(Math.max(220,stage.clientWidth-22)/base.width)));
  }catch{}
  const viewport=page.getViewport({scale});
@@ -3018,15 +3067,15 @@ async function renderPlanViewerPage(){
  await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;
  // Read text-layer room labels in the exact canvas coordinate system; images/scans may have none.
  try{const content=await page.getTextContent(),reader=window.LQDDPlanImport;if(reader){canvas.lqddRoomLabels=reader.textPositions(content.items,viewport);if(reader.scaleCandidates(canvas.lqddRoomLabels).length){const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;canvas.lqddGraphicalScale=reader.graphicalScale(canvas.lqddRoomLabels,rgba,canvas.width,canvas.height)}}}catch{canvas.lqddRoomLabels=[]}
- if(activePlanViewer!==state||state.ticket!==ticket)return;stage.replaceChildren(canvas);stage.scrollLeft=0;stage.scrollTop=0;
+ if(activePlanViewer!==state||state.ticket!==ticket||!stage.isConnected||!isProjectActive(state.file.projectId))return;stage.replaceChildren(canvas);stage.scrollLeft=0;stage.scrollTop=0;
  const label=$('#planViewerPage');if(label)label.textContent='Página '+state.page+' de '+state.pages;
  const prev=$('[data-viewer="prev"]'),next=$('[data-viewer="next"]');if(prev)prev.disabled=state.page<=1;if(next)next.disabled=state.page>=state.pages;
 }
 async function renderFiles(){
  window.LQDDRenderSavedPlans?.();
- const list=$('#projectFileList');if(!list||!selectedProjectId)return;
+ const list=$('#projectFileList'),id=selectedProjectId;if(!list||!isProjectActive(id))return;
  try{
-  const files=await getFiles(selectedProjectId);list.innerHTML='';
+  const files=await getFiles(id);if(!isProjectActive(id)||id!==selectedProjectId||!list.isConnected)return;list.innerHTML='';
   if(!files.length){list.innerHTML='<p class="empty-projects">Todavía no has subido ningún plano o documento.</p>';return}
   files.forEach(file=>{
    const row=document.createElement('div');row.className='file-row';
@@ -3084,11 +3133,11 @@ workspace.addEventListener('input',event=>{const pf=event.target.closest('#planR
 workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;if(!labourEditingId)event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';const f=event.target.form,m=dataFor()?.measurements.find(x=>x.id===f.elements.namedItem('measurementId')?.value),name=f.elements.namedItem('name');f.elements.namedItem('unit').value=m?.unit||unit;if(name&&(!name.value||m&&name.value===m.name||LABOUR_CATEGORIES.some(c=>sameLabourDescription(c[1],name.value))))name.value=m&&event.target.value===explicitLabourCategory(m.name)?m.name:labourCategoryLabel(event.target.value);updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m)selectLabourMeasurement(event.target.form,dataFor(),m);updateLabourTotal()}
  if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
-  const files=[...event.target.files];for(const file of files){
+  const projectId=selectedProjectId;if(!isProjectActive(projectId))return;const files=[...event.target.files];for(const file of files){if(!isProjectActive(projectId))break;
    if(file.size>20*1024*1024){alert(file.name+' supera el límite de 20 MB.');continue}
    if(!['application/pdf','image/png','image/jpeg'].includes(file.type)){alert('Formato no admitido: '+file.name);continue}
-   try{await saveFile(selectedProjectId,file)}catch{alert('No se pudo guardar '+file.name+'. Comprueba el almacenamiento del dispositivo.')}
-  }event.target.value='';renderFiles();
+   try{await saveFile(projectId,file)}catch{alert('No se pudo guardar '+file.name+'. Comprueba el almacenamiento del dispositivo.')}
+  }event.target.value='';if(selectedProjectId===projectId&&isProjectActive(projectId))renderFiles();
  }
 });
 workspace.addEventListener('submit',event=>{
@@ -3118,9 +3167,11 @@ function exportCsv(filename,rows){
 }
 workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;const action=button.dataset.action,d=dataFor();
- if(action.startsWith('copy-')){copyWork(d,action.slice(5),button.dataset.id);return}
+ if(action==='legacy-trash'){projectTrash();return}
  if(action==='open-project'){openSection('resumen',button.dataset.projectId);return}
  if(action==='new-project'){dialog.showModal();return}
+ if(!d)return;
+ if(action.startsWith('copy-')){copyWork(d,action.slice(5),button.dataset.id);return}
  if(action==='project-home'){openSection('resumen',selectedProjectId);return}
  if(action==='workspace-home'){backToPrevious();return}
  if(action==='workspace-tab'){openSection(button.dataset.tab||'resumen',selectedProjectId);return}
@@ -3158,14 +3209,8 @@ workspace.addEventListener('click',async event=>{
   const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(!confirm('¿Borrar este cálculo de mano de obra?'))return;d.budget=d.budget.filter(x=>x.id!==item.id&&x.sourceId!==item.id);if(labourEditingId===item.id){labourEditingId=null;laborDraft=null}persistData();renderModule();return;
  }
  if(action==='delete-project'){
-  const p=project();if(!p||!confirm('¿Quitar «'+p.name+'» del dispositivo y de la nube? Quedará una copia en Control de obra → Papelera de obras solo en este navegador.'))return;
-  try{if(!await archiveWork(p))return}catch{return alert('No se pudo guardar en la papelera. Se conserva el proyecto.')}
-  localStorage.removeItem('lqdd-plan-creator-v1:'+p.id);window.LQDDPlanForgetDraft?.(p.id);
-  deletedProjectIds=[...new Set([...deletedProjectIds,p.id])];persistDeletionQueue();projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistProjects();persistData();
-  try{await deleteProjectFiles(p.id)}catch(error){console.warn('No se pudieron borrar todos los archivos locales del proyecto:',error)}
-  selectedProjectId=projects[0]?.id||null;showView('inicio');
-  if(cloudUser){try{await flushCloudDeletions();cloudStatus('Nube sincronizada','ok')}catch(error){cloudStatus('Error de sincronización','error');alert('El proyecto se ha quitado del teléfono, pero no se pudo confirmar su borrado en la nube. Se volverá a intentar al recuperar la conexión.')}}
-  return;
+  const p=project();if(!p||!confirm('¿Eliminar definitivamente «'+p.name+'»? Se borrarán sus planos, archivos, mediciones, materiales, mano de obra, presupuesto, gastos y versiones guardadas. No se podrá recuperar.'))return;
+  await permanentlyDeleteProject(p);return;
  }
  if(action==='calculate-plan-room'){
   const area=num(button.dataset.area),length=num(button.dataset.length),width=num(button.dataset.width),name=button.dataset.name||'Estancia';if(!(area>0)){alert('Esta estancia no tiene una superficie válida. Revisa el plano y confirma sus medidas primero.');return}const id='plan-'+uid();pendingPlanMeasurement={id,name,unit:'m²',length:length||0,width:width||0,height:0,quantity:1,result:area,sourcePlan:'Plano analizado',verifiedDimension:'Superficie detectada en plano; revisar sobre el dibujo antes de ejecutar',reviewed:false,updatedAt:new Date().toISOString()};openSection('materiales',selectedProjectId,{keepPending:true});openMaterialMeasurement(id);return;
@@ -3330,17 +3375,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=183"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=184"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v183')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v184')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v183');
+   sessionStorage.setItem('lqdd-sw-reloaded','v184');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=183',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=184',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=183'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=184'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
@@ -3372,6 +3417,7 @@ document.addEventListener('click',event=>{if(!event.target.closest('.account-men
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountDropdown()});
 $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
+try{purgeOrphanedActiveData();Promise.all([cleanupOrphanedFiles(),cleanupHistory()]).catch(console.warn)}catch(error){console.warn('Limpieza inicial pendiente:',error)}
 try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
 cloudStatus('Conectar cuenta','info');
 initCloud();
