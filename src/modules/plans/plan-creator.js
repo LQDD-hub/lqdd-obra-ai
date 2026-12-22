@@ -590,7 +590,7 @@ function checkpoint(force=false){
  const badge=root&&$('#pcDraftState',root);if(!badge&&!force)return false;
  const saved=plans.find(p=>p.id===current.id),record=draftRecord(current,saved,{scale,panX,panY,selected:selectValid(current,selected),pickFilter});
  const key=DRAFT_STORE+projectId;let encoded;
- try{encoded=JSON.stringify(record);if(encoded!==lastCheckpoint){localStorage.setItem(key,encoded);lastCheckpoint=encoded;}
+ try{encoded=JSON.stringify(record);if(encoded!==lastCheckpoint){const old=JSON.parse(localStorage.getItem(key)||'null');localStorage.setItem(key,encoded);lastCheckpoint=encoded;if(JSON.stringify(old?.plan||null)!==JSON.stringify(record.plan||null))window.LQDDDraftChanged?.(projectId);}
   if(badge&&!badge.dataset.calibration){const label=record.plan&&planHasContent(current)?'Borrador protegido · pulsa Guardar para actualizar el plano':saved?'Plano guardado':'Plano nuevo';if(badge.textContent!==label)badge.textContent=label;badge.dataset.error='false'}return true;
  }catch{if(badge&&!badge.dataset.calibration){badge.textContent='Borrador sin guardar · comprueba el espacio y pulsa Guardar';badge.dataset.error='true'}return false}
 }

@@ -16,7 +16,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  const document=element('document');
  document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
- const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,console,setTimeout:()=>0,clearTimeout:()=>{},
+ const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,console,setTimeout:()=>0,clearTimeout:()=>{},
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]},alert:console.log,confirm:()=>true};
  context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
@@ -30,7 +30,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -570,8 +570,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=186'));assert.ok(sw.includes(path+'?v=186'));}
- assert.ok(sw.includes('lqdd-obra-ai-v186'));assert.ok(script.includes("register('./sw.js?v=186'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=187'));assert.ok(sw.includes(path+'?v=187'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v187'));assert.ok(script.includes("register('./sw.js?v=187'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1107,4 +1107,20 @@ test('v186 · una obra nueva se crea en nube una sola vez, incluidos datos y pla
  const writes=[];a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},insert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
  await a.syncCloudFromRemote();const p=a.createProject('Nueva obra','Málaga');a.dataFor(p.id).journal=[{name:'Trabajo'}];a.persistData();
  await a.syncCloudToRemote();assert.equal(writes.length,2);assert.equal(rows.lqdd_project_data[0].workspace_data.journal[0].name,'Trabajo');await a.syncCloudToRemote();assert.equal(writes.length,2);
+});
+test('v187 · los borradores de medición, materiales y editor se sincronizan y recuperan',async()=>{
+ const a=app(true),stamp='2026-12-22T08:00:00Z';const rows={lqdd_projects:[{id:'A',name:'A'}],lqdd_project_data:[{project_id:'A',updated_at:stamp,workspace_data:{},saved_plans:[],draft_state:{measurement:{name:'Muro sin guardar'},materials:{value:12},plan:{id:'p',base:null,plan:{id:'p',walls:[]}}}}],lqdd_project_tombstones:[]};
+ const writes=[];a.setCloud({from(table){let row;return{select(){return this},eq(){return this},order(){return this},update(v){row=v;writes.push(v);return this},then(resolve){return Promise.resolve({data:row?[{updated_at:row.updated_at}]:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();assert.equal(a.draftRecords('A').measurement.name,'Muro sin guardar');assert.equal(a.draftRecords('A').plan.plan.id,'p');
+ a.saveDraft('lqdd-draft:A:measurement',{name:'Nuevo borrador'});await a.syncCloudToRemote();assert.equal(writes[0].draft_state.measurement.name,'Nuevo borrador');assert.equal(writes[0].draft_state.materials.value,12);
+});
+test('v187 · versión histórica se recupera con planos y borradores sin sustituir el original',()=>{
+ const a=app(true,{'lqdd-projects':JSON.stringify([{id:'A',name:'A'}])});
+ a.dataFor('A').budget.push({name:'Actual'});
+ const snapshot={measurements:[],materials:[],budget:[{name:'Anterior'}],openings:[],workspace_data:{journal:[]},saved_plans:[{id:'p'}],draft_state:{measurement:{name:'Borrador'}}};
+ const copy=a.recoverVersion('A',{data:a.cloudVersionData(snapshot),plans:snapshot.saved_plans,drafts:snapshot.draft_state,cloud:true});
+ assert.ok(copy.id!=='A');assert.equal(a.dataFor('A').budget[0].name,'Actual');assert.equal(a.dataFor(copy.id).budget[0].name,'Anterior');assert.equal(JSON.parse(a.storage.get('lqdd-plan-creator-v1:'+copy.id))[0].id,'p');assert.equal(a.draftRecords(copy.id).measurement.name,'Borrador');
+});
+test('v187 · contraseñas nuevas largas, sin afectar a los inicios de sesión existentes',()=>{
+ const a=app();assert.equal(a.strongNewPassword('123456789012'),false);assert.equal(a.strongNewPassword('aaaaaa'),false);assert.equal(a.strongNewPassword('Mi frase larga de prueba'),true);assert.equal(a.strongNewPassword('ñ'.repeat(40)),false);a.updateAuthForm('login');assert.equal(a.element('#authPassword').minLength,1);a.updateAuthForm('signup');assert.equal(a.element('#authPassword').minLength,12);
 });

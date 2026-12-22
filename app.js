@@ -43,6 +43,10 @@ async function flushCloudDeletions(owner=cloudUser?.id,epoch=authEpoch){
   if(!sameAccount(owner,epoch))return;
   const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:owner,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;
   if(!sameAccount(owner,epoch))return;
+  const fileTask=fileSyncTasks.get(owner+'/'+id);if(fileTask)try{await fileTask}catch{}
+  if(!sameAccount(owner,epoch))return;
+  if(cloudClient.storage&&window.LQDDCloudFiles)await window.LQDDCloudFiles.purgeProject(cloudClient,owner,id,()=>sameAccount(owner,epoch));
+  if(!sameAccount(owner,epoch))return;
   const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',owner);if(dataError)throw dataError;
   if(!sameAccount(owner,epoch))return;
   const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',owner);if(projectError)throw projectError;
@@ -63,8 +67,8 @@ function updateAuthForm(mode='login'){
  $('#authTitle').textContent=recovery?'Crea una nueva contraseña':reset?'Recupera tu contraseña':signup?'Crea tu cuenta':'Bienvenido';
  $('#authIntro').textContent=recovery?'Elige una contraseña nueva para tu cuenta.':reset?'Te enviaremos un enlace a tu correo.':signup?'Regístrate para empezar a organizar tus obras.':'Inicia sesión para acceder a tus proyectos.';
  $('#authEmailLabel').hidden=recovery;$('#authEmail').required=!recovery;
- $('#authPasswordLabel').hidden=reset;$('#authPassword').required=!reset;$('#authPassword').minLength=signup||recovery?8:1;$('#authPassword').autocomplete=signup||recovery?'new-password':'current-password';
- $('#authPassword').value='';
+ $('#authPasswordLabel').hidden=reset;$('#authPassword').required=!reset;$('#authPassword').minLength=signup||recovery?12:1;$('#authPassword').autocomplete=signup||recovery?'new-password':'current-password';
+ $('#authPassword').value='';const help=$('#authPasswordHelp');if(help)help.hidden=!(signup||recovery);
  $('#authSubmit').textContent=recovery?'Guardar contraseña':reset?'Enviar enlace':signup?'Crear cuenta':'Iniciar sesión';
  $('#authGoogle').hidden=recovery||reset;$('#authDivider').hidden=recovery||reset;
  $('#authMode').hidden=recovery;$('#authMode').textContent=signup||reset?'Volver a iniciar sesión':'Crear cuenta';
@@ -91,16 +95,18 @@ async function startGoogleLogin(){
   const {error}=await cloudClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:APP_URL,queryParams:{prompt:'select_account'}}});if(error)throw error}
  catch(error){gateMessage(/provider.*(disabled|not enabled|unsupported)/i.test(String(error.message))?'El acceso con Google aún no está activado. Puedes entrar con tu correo.':'No se pudo abrir Google. Prueba otra vez o entra con tu correo.',true);setAuthBusy(false)}
 }
+function strongNewPassword(value){return typeof value==='string'&&value.length>=12&&new TextEncoder().encode(value).length<=72&&!/^(.)\1+$/.test(value)&&!['password1234','contraseña123','123456789012','1234567890123456','qwertyuiop12','administrador123','password123456'].includes(value.toLowerCase())}
 async function submitAuth(event){
  event.preventDefault();if(authBusy||!(await ensureCloud()))return;
  const mode=authMode,email=$('#authEmail').value.trim(),password=$('#authPassword').value;
+ if((mode==='signup'||mode==='recovery')&&!strongNewPassword(password)){gateMessage('Usa entre 12 caracteres y 72 bytes, evita las más comunes y usa una frase larga o el gestor de contraseñas.',true);return}
  setAuthBusy(true);gateMessage('Conectando…');
  try{
   if(mode==='reset'){const {error}=await cloudClient.auth.resetPasswordForEmail(email,{redirectTo:APP_URL});if(error)throw error;updateAuthForm('login');gateMessage('Si el correo está registrado, recibirás un enlace para recuperar la contraseña.');return}
   if(mode==='recovery'){
    if(!recoveryMode)throw Error('Enlace de recuperación no válido');
    const {error}=await cloudClient.auth.updateUser({password});if(error)throw error;
-   recoveryMode=false;await cloudClient.auth.signOut({scope:'local'});lockAccount('Contraseña actualizada. Inicia sesión con la nueva contraseña.');return;
+   recoveryMode=false;const {error:logoutError}=await cloudClient.auth.signOut({scope:'global'});if(logoutError){await cloudClient.auth.signOut({scope:'local'});lockAccount('Contraseña actualizada. No se pudo confirmar el cierre de las demás sesiones.');return}lockAccount('Contraseña actualizada. Inicia sesión con la nueva contraseña.');return;
   }
   const result=mode==='signup'?await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:APP_URL}}):await cloudClient.auth.signInWithPassword({email,password});
   if(result.error)throw result.error;
@@ -164,7 +170,7 @@ async function verifySession(session){
 }
 async function signOutAccount(){
  if(!cloudClient){lockAccount();return true}
- if(hasAccount()&&!cloudSyncBusy&&(dirtyProjects.size||deletedProjectIds.length))await syncCloudToRemote();
+ if(hasAccount()&&!cloudSyncBusy)await syncCloudToRemote();
  const {error}=await cloudClient.auth.signOut({scope:'local'});if(error)throw error;
  recoveryMode=false;lockAccount();return true;
 }
@@ -305,10 +311,20 @@ function savedCloudPlans(id){
  if(!Array.isArray(plans))throw Error('No se pudieron leer los planos locales');
  return plans;
 }
+function draftRecords(id){
+ const result={};for(const section of ['measurement','materials']){const raw=localStorage.getItem('lqdd-draft:'+id+':'+section);if(raw!==null)result[section]=JSON.parse(raw)}
+ const plan=JSON.parse(localStorage.getItem('lqdd-plan-creator-draft-v1:'+id)||'null');if(plan?.plan)result.plan={id:plan.id,base:plan.base??null,plan:plan.plan};
+ return result;
+}
+function applyDraftRecords(id,value){
+ for(const section of ['measurement','materials']){const key='lqdd-draft:'+id+':'+section;if(value?.[section]!=null)localStorage.setItem(key,JSON.stringify(value[section]));else localStorage.removeItem(key)}
+ const key='lqdd-plan-creator-draft-v1:'+id,raw=localStorage.getItem(key);if(value?.plan?.plan)localStorage.setItem(key,JSON.stringify(value.plan));else if(raw&&JSON.parse(raw)?.plan)localStorage.removeItem(key);
+}
+window.LQDDDraftChanged=id=>{if(isProjectActive(id)){dirtyProjects.add(id);persistDirty();scheduleCloudSync()}};
 function workspacePayload(id){
  const d=projectData[id]||{};
  const {measurements=[],materials=[],budget=[],openings=[],...workspace_data}=d;
- return {measurements,materials,budget,openings,workspace_data,saved_plans:savedCloudPlans(id)};
+ return {measurements,materials,budget,openings,workspace_data,saved_plans:savedCloudPlans(id),draft_state:draftRecords(id)};
 }
 function persistCloudBases(){
  if(!hasAccount())return;
@@ -344,14 +360,15 @@ async function syncCloudFromRemote(){
     continue;
    }
    const local=workspacePayload(id);
-   const legacyExtra=row.workspace_data==null,legacyPlans=row.saved_plans==null;
+   const legacyExtra=row.workspace_data==null,legacyPlans=row.saved_plans==null,legacyDrafts=row.draft_state==null;
    const extra=legacyExtra?local.workspace_data:row.workspace_data;
    projectData[id]={...extra,measurements:row.measurements||[],materials:row.materials||[],budget:row.budget||[],openings:row.openings||[]};
    if(!legacyPlans){
     if(!Array.isArray(row.saved_plans))throw Error('Planos de nube no válidos');
     localStorage.setItem(planStorageKey(id),JSON.stringify(row.saved_plans));
    }
-   if((legacyExtra&&Object.keys(local.workspace_data).length)||(legacyPlans&&local.saved_plans.length))dirtyProjects.add(id);
+   if(!legacyDrafts)applyDraftRecords(id,row.draft_state);
+   if((legacyExtra&&Object.keys(local.workspace_data).length)||(legacyPlans&&local.saved_plans.length)||(legacyDrafts&&Object.keys(local.draft_state).length))dirtyProjects.add(id);
    if(row.updated_at)cloudBases[id]=row.updated_at;
   }
   for(const p of projects)if(!dataIds.has(p.id)){dirtyProjects.add(p.id);delete cloudBases[p.id]}
@@ -359,7 +376,7 @@ async function syncCloudFromRemote(){
   persistCloudBases();repairProjectRoute();
   await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch)){cloudReadReady=true;if(!conflictProjectId)cloudStatus('Nube conectada','ok')}
  }catch(err){if(sameAccount(owner,epoch)){cloudReadReady=false;cloudStatus('No se pudo recuperar la nube. Tus cambios locales se conservan; revisa la conexión.','error')}throw err}
- finally{if(sameAccount(owner,epoch)){cloudSyncBusy=false;if(cloudReadReady&&(dirtyProjects.size||deletedProjectIds.length))scheduleCloudSync()}}
+ finally{if(sameAccount(owner,epoch)){cloudSyncBusy=false;if(cloudReadReady&&(dirtyProjects.size||deletedProjectIds.length||typeof indexedDB!=='undefined'))scheduleCloudSync()}}
 }
 async function syncCloudToRemote(){
  if(!hasAccount()||!cloudClient||cloudSyncBusy)return;
@@ -389,7 +406,9 @@ async function syncCloudToRemote(){
    }
    if(sameAccount(owner,epoch)&&snapshot===JSON.stringify([projects.find(x=>x.id===p.id),workspacePayload(p.id)])){dirtyProjects.delete(p.id);persistDirty()}
   }
-  await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch))cloudStatus('Nube sincronizada','ok');
+  await flushCloudDeletions(owner,epoch);
+  let filesPending=false;for(const p of [...projects]){if(!sameAccount(owner,epoch))return;if(isProjectActive(p.id)&&cloudBases[p.id])try{await syncProjectFiles(p.id)}catch(error){filesPending=true;console.warn('Archivos pendientes',error)}}
+  if(sameAccount(owner,epoch))cloudStatus(filesPending?'Hay documentos pendientes de enviar. Se conservan en este dispositivo.':'Nube sincronizada',filesPending?'error':'ok');
  }catch(err){if(sameAccount(owner,epoch))cloudStatus(err.message==='LQDD_CONFLICT'?'Esta obra cambió en otro dispositivo. Se conserva tu copia local; no se ha sobrescrito la versión de nube.':'No se pudo guardar en la nube. Tus cambios locales siguen pendientes.','error');console.error('LQDD cloud sync:',err)}
  finally{if(sameAccount(owner,epoch))cloudSyncBusy=false}
 }
@@ -401,11 +420,11 @@ async function preserveConflictCopy(){
  const owner=cloudUser.id,epoch=authEpoch,copy={...p,id:uid(),name:p.name+' (copia local)',createdAt:new Date().toISOString()};
  try{
   const plans=savedCloudPlans(id);projectData[copy.id]=structuredClone(projectData[id]||{});
-  localStorage.setItem(planStorageKey(copy.id),JSON.stringify(plans));projects.unshift(copy);
+  localStorage.setItem(planStorageKey(copy.id),JSON.stringify(plans));applyDraftRecords(copy.id,draftRecords(id));projects.unshift(copy);
   if(!persistProjects()||!persistData())throw Error('No se pudo guardar la copia');
  }catch(err){
   projects=projects.filter(x=>x.id!==copy.id);delete projectData[copy.id];dirtyProjects.delete(copy.id);
-  try{localStorage.removeItem(planStorageKey(copy.id));persistProjects(false);persistData(false)}catch{}
+  try{purgeProjectStorage(copy.id);persistProjects(false);persistData(false)}catch{}
   cloudStatus('No se pudo crear la copia local. Se conserva tu obra sin cambios.','error');return false;
  }
  dirtyProjects.delete(id);persistDirty();conflictProjectId=null;
@@ -498,7 +517,7 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
 window.LQDDPlanCreatorProjectId=()=>isProjectActive(selectedProjectId)?selectedProjectId:null;
 function draftKey(section){return 'lqdd-draft:'+selectedProjectId+':'+section}
 function saveDraft(key,value){
- try{const id=key.match(/^lqdd-draft:([^:]+):/)?.[1];if(!isProjectActive(id))return;if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}
+ try{const id=key.match(/^lqdd-draft:([^:]+):/)?.[1];if(!isProjectActive(id))return;const next=value==null?null:JSON.stringify(value);if(localStorage.getItem(key)===next)return;if(next===null)localStorage.removeItem(key);else localStorage.setItem(key,next);window.LQDDDraftChanged(id)}
  catch{console.warn('No se pudo guardar el borrador local')}
 }
 function getDraft(key){const id=storageProjectId(key);if(!isProjectActive(id))return null;try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
@@ -1042,7 +1061,7 @@ function measurementsForSelectedProject(){return dataFor()?.measurements||[]}
 function clearLabourPreview(){laborDraft=null;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');if(slot)slot.innerHTML='';if(notice){notice.hidden=true;notice.textContent=''}}
 function updateLabourTotal(){const f=$('#labourForm');if(!f)return;const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),c=parseLabourCost(f.elements.namedItem('costUnitPrice')?.value)??0,o=$('#labourLiveTotal');if(o)o.textContent='Importe a cobrar: '+fmt(q*p)+' € · Coste de personal: '+fmt(q*c)+' €';updateLabourMeasurementStatus(f,dataFor())}
 function renderPlans(){
- return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los documentos se guardan en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
+ return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los originales se guardan de forma privada en tu cuenta cuando hay conexión; sin conexión, quedan pendientes en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
 }
 function renderMeasurements(){
  const d=dataFor(),editing=d.measurements.find(m=>m.id===editingMeasurementId),viewing=d.measurements.find(m=>m.id===viewingMeasurementId);
@@ -2799,26 +2818,45 @@ async function projectTrash(){
  }
 }
 
-async function historyDialog(d){
- const id=selectedProjectId,key=versionKey(id);
- let rows;
- try{rows=await versionStore(key)}catch{return alert('El navegador no permite acceder al historial local.')}
- if(dataFor()!==d)return;
- const dialog=document.createElement('dialog');dialog.className='dialog save-target ops';
- dialog.innerHTML=`<h3>Versiones locales</h3><p>Hasta 12 versiones anteriores por obra. Incluyen mediciones, materiales, presupuesto y diario. Se recuperan en una obra nueva sin reemplazar la actual. Los planos y archivos adjuntos van aparte.</p>
- <button>Cerrar</button>${rows.map(({date,data},i)=>`<article>${new Date(date).toLocaleString('es-ES')}<small>${data.measurements.length} mediciones · ${data.materials.length} materiales · ${data.journal?.length||0} anotaciones</small><button data-index="${i}">Recuperar copia</button></article>`).join('')||'<p>Aún no hay versiones guardadas.</p>'}`;
- document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
- dialog.onclick=e=>{
-  const b=e.target.closest('button');if(!b)return;
-  if(!b.dataset.index)return dialog.close();
-  if(d!==dataFor()||key!==versionKey(selectedProjectId))return dialog.close();
-  const copy=structuredClone(rows[+b.dataset.index].data);
-  delete copy.approval;if(copy.budgetQuote)copy.budgetQuote.number=nextQuoteNumber(new Date().getFullYear());
-  const p={...project(),id:uid(),name:project().name+' · Recuperado',createdAt:new Date().toISOString()};
-  projectData[p.id]=copy;projects.unshift(p);
-  if(!persistData()){projects.shift();delete projectData[p.id];return}
-  if(!persistProjects()){projects.shift();delete projectData[p.id];persistData();alert('Sin espacio para recuperar la obra.');return}dialog.close();renderProjects();openSection('control',p.id)
+function cloudVersionData(snapshot){
+ if(!snapshot||typeof snapshot!=='object'||!['measurements','materials','budget','openings','saved_plans'].every(k=>Array.isArray(snapshot[k])))return null;
+ return {...(snapshot.workspace_data||{}),measurements:snapshot.measurements,materials:snapshot.materials,budget:snapshot.budget,openings:snapshot.openings};
+}
+async function loadCloudVersions(id){
+ if(!isProjectActive(id)||!cloudClient)return [];
+ const owner=cloudUser.id,epoch=authEpoch;
+ const {data,error}=await cloudClient.from('lqdd_project_versions').select('id,user_id,project_id,captured_at,snapshot').eq('user_id',owner).eq('project_id',id).order('captured_at',{ascending:false}).limit(5);
+ if(error)throw error;if(!sameAccount(owner,epoch)||!isProjectActive(id))return [];
+ return (data||[]).filter(r=>r.user_id===owner&&r.project_id===id&&cloudVersionData(r.snapshot)).map(r=>({date:Date.parse(r.captured_at),data:cloudVersionData(r.snapshot),plans:r.snapshot.saved_plans,drafts:r.snapshot.draft_state,cloud:true}));
+}
+function recoverVersion(id,row){
+ if(!isProjectActive(id)||!row?.data)return null;
+ const source=projects.find(p=>p.id===id),copy=structuredClone(row.data);
+ delete copy.approval;if(copy.budgetQuote)copy.budgetQuote.number=nextQuoteNumber(new Date().getFullYear());
+ const p={...source,id:uid(),name:source.name+' · Recuperado',createdAt:new Date().toISOString()};
+ try{
+  projects.unshift(p);projectData[p.id]=copy;
+  if(row.cloud){localStorage.setItem(planStorageKey(p.id),JSON.stringify(row.plans||[]));applyDraftRecords(p.id,row.drafts||{})}
+  if(!persistProjects()||!persistData())throw Error('Sin espacio');
+  return p;
+ }catch{
+  projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];try{purgeProjectStorage(p.id);persistProjects(false);persistData(false)}catch{}
+  alert('No se pudo recuperar la copia. La obra original y su historial se conservan.');return null
  }
+}
+async function historyDialog(d){
+ const id=selectedProjectId,key=versionKey(id),owner=cloudUser?.id,epoch=authEpoch;
+ const [local,remote]=await Promise.allSettled([versionStore(key),loadCloudVersions(id)]);
+ if(!sameAccount(owner,epoch)||dataFor()!==d||selectedProjectId!==id)return;
+ const rows=[...(remote.status==='fulfilled'?remote.value:[]),...(local.status==='fulfilled'?local.value:[])].sort((a,b)=>b.date-a.date);
+ const dialog=document.createElement('dialog');dialog.className='dialog save-target ops';
+ dialog.innerHTML=`<h3>Historial y recuperación</h3><p>Hasta cinco versiones anteriores en la nube (4 MB por versión), además de las copias locales. Las versiones de nube incluyen los datos, planos editables y borradores guardados. Los PDF y fotografías originales no forman parte del historial. Se recupera en una obra nueva sin reemplazar la actual.</p>
+ ${remote.status==='rejected'?'<p class="field-help">No se pudo consultar la nube. Comprueba tu conexión.</p>':''}${local.status==='rejected'?'<p class="field-help">Historial local no disponible.</p>':''}
+ <button>Cerrar</button>${rows.map(({date,data,cloud},i)=>`<article>${new Date(date).toLocaleString('es-ES')} · ${cloud?'Nube privada':'Dispositivo'}<small>${data.measurements?.length||0} mediciones · ${data.materials?.length||0} materiales · ${data.journal?.length||0} anotaciones</small><button data-index="${i}">Recuperar copia</button></article>`).join('')||'<p>Aún no hay versiones guardadas.</p>'}`;
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+ dialog.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.index===undefined)return dialog.close();if(!sameAccount(owner,epoch)||dataFor()!==d||selectedProjectId!==id)return dialog.close();if(!confirm('Se creará una obra recuperada sin reemplazar la actual. ¿Continuar?'))return;
+  const p=recoverVersion(id,rows[Number(b.dataset.index)]);if(p){dialog.close();renderProjects();openSection('control',p.id)}
+ };
 }
 function supply(x,d){
  const key=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
@@ -3026,30 +3064,65 @@ function assistantChecks(d){
 async function openDb(){
  return new Promise((resolve,reject)=>{
   if(!('indexedDB'in window)){reject(new Error('IndexedDB no disponible'));return}
-  const request=indexedDB.open('lqdd-obra-ai-db',2);
-  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('files')){const store=db.createObjectStore('files',{keyPath:'id',autoIncrement:true});store.createIndex('projectId','projectId',{unique:false})}};
+  const request=indexedDB.open('lqdd-obra-ai-db',3);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('files')){const store=db.createObjectStore('files',{keyPath:'id',autoIncrement:true});store.createIndex('projectId','projectId',{unique:false})}const store=request.transaction.objectStore('files');if(!store.indexNames.contains('cloudId'))store.createIndex('cloudId','cloudId',{unique:true})};
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
  });
 }
-async function saveFile(projectId,file){
- if(!isProjectActive(projectId))throw Error('Proyecto no disponible');
- const db=await openDb();if(!isProjectActive(projectId)){db.close();throw Error('Proyecto no disponible')}return new Promise((resolve,reject)=>{
-  const tx=db.transaction('files','readwrite');tx.objectStore('files').add({projectId,name:file.name,type:file.type,size:file.size,addedAt:new Date().toISOString(),blob:file});
-  tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
- });
-}
-async function deleteProjectFiles(projectId){if(typeof indexedDB==='undefined')return;const files=await getFiles(projectId);for(const file of files)await deleteFile(file.id)}
-async function getFiles(projectId){
+const fileSyncTasks=new Map();
+function cloudFileId(){return globalThis.crypto?.randomUUID?.()||uid()}
+async function localFileRows(projectId,owner=cloudUser?.id){
  const db=await openDb();return new Promise((resolve,reject)=>{
   const tx=db.transaction('files','readonly'),request=tx.objectStore('files').index('projectId').getAll(projectId);
-  request.onsuccess=()=>{db.close();resolve(request.result||[])};request.onerror=()=>{db.close();reject(request.error)};
+  request.onsuccess=()=>{db.close();resolve((request.result||[]).filter(f=>!f.ownerId||f.ownerId===owner))};request.onerror=()=>{db.close();reject(request.error)};
  });
 }
+async function putFileRow(row,active){
+ if(!active())throw Error('Cambio de sesión');const db=await openDb();if(!active()){db.close();throw Error('Cambio de sesión')}
+ return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite'),request=tx.objectStore('files').put(row);let id;request.onsuccess=()=>{id=request.result};tx.oncomplete=()=>{db.close();resolve(id)};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)}});
+}
+async function removeLocalFile(id,active){
+ if(!active())throw Error('Cambio de sesión');const db=await openDb();if(!active()){db.close();throw Error('Cambio de sesión')}
+ return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(Number(id));tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)}});
+}
+async function syncProjectFiles(projectId){
+ if(typeof indexedDB==='undefined'||!cloudClient?.storage||!window.LQDDCloudFiles||!isProjectActive(projectId)||!cloudBases[projectId])return;
+ const owner=cloudUser.id,epoch=authEpoch,key=owner+'/'+projectId,active=()=>sameAccount(owner,epoch)&&isProjectActive(projectId);
+ if(fileSyncTasks.has(key))return fileSyncTasks.get(key);
+ const promise=window.LQDDCloudFiles.syncProject({client:cloudClient,owner,project:projectId,active,readLocal:()=>localFileRows(projectId,owner),writeLocal:row=>putFileRow(row,active),removeLocal:id=>removeLocalFile(id,active),newId:cloudFileId});
+ fileSyncTasks.set(key,promise);try{await promise}finally{if(fileSyncTasks.get(key)===promise)fileSyncTasks.delete(key)}
+}
+async function saveFile(projectId,file){
+ if(!isProjectActive(projectId))throw Error('Proyecto no disponible');
+ const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(projectId);
+ if(!file||!file.size||file.size>20*1024*1024||!['application/pdf','image/png','image/jpeg'].includes(file.type))throw Error('Archivo inválido');
+ await putFileRow({projectId,ownerId:owner,cloudId:cloudFileId(),cloudState:'pending',name:file.name||'Documento',type:file.type,size:file.size,addedAt:new Date().toISOString(),blob:file},active);scheduleCloudSync();
+}
+async function deleteProjectFiles(projectId){
+ if(typeof indexedDB==='undefined'||!hasAccount())return;const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch);
+ const files=await localFileRows(projectId,owner);for(const file of files)await removeLocalFile(file.id,active);
+}
+async function getFiles(projectId){
+ if(!isProjectActive(projectId))return [];const owner=cloudUser.id,epoch=authEpoch;
+ try{await syncProjectFiles(projectId)}catch(error){console.warn('Documentos de nube no disponibles',error);if(sameAccount(owner,epoch))cloudStatus('No se pudo completar la sincronización de documentos. Se conserva la copia local.','error')}
+ if(!sameAccount(owner,epoch)||!isProjectActive(projectId))return [];
+ const files=await localFileRows(projectId,owner);if(!sameAccount(owner,epoch)||!isProjectActive(projectId))return [];return files.filter(f=>f.cloudState!=='deleted');
+}
+async function ensureFileBlob(file){
+ if(!isProjectActive(file.projectId))throw Error('Obra no disponible');
+ const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(file.projectId);
+ if(file.ownerId&&file.ownerId!==owner)throw Error('Archivo no disponible');
+ if(file.blob)return file;
+ if(!file.cloudId||!cloudClient?.storage)throw Error('Archivo no disponible sin conexión');
+ const data=await window.LQDDCloudFiles.download(cloudClient,owner,file.projectId,file.cloudId,file.size,active);
+ const latest=(await localFileRows(file.projectId,owner)).find(r=>r.id===file.id);if(!active()||!latest||latest.cloudState==='deleted')throw Error('Archivo eliminado');const blob=new File([data],file.name,{type:file.type});const next={...latest,blob};await putFileRow(next,active);return next;
+}
 async function deleteFile(id){
- const db=await openDb();return new Promise((resolve,reject)=>{
-  const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(Number(id));
-  tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
- });
+ const projectId=selectedProjectId;if(!isProjectActive(projectId))return;const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(projectId);
+ const task=fileSyncTasks.get(owner+'/'+projectId);if(task)try{await task}catch{}
+ if(!active())return;const file=(await localFileRows(projectId,owner)).find(f=>f.id===Number(id));if(!file)return;
+ if(file.cloudId)await putFileRow({...file,ownerId:owner,cloudState:'deleted',blob:null},active);else await removeLocalFile(file.id,active);
+ scheduleCloudSync();
 }
 let planAnalysisBusy=false;
 function classifyPlanText(text){
@@ -3178,6 +3251,7 @@ async function createSpanishOcrWorker(){
  });
 }
 async function analyzePlanFile(file){
+ try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return}
  const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy||!isProjectActive(file.projectId)||file.projectId!==selectedProjectId)return;
  if(file.analysis?.visualVersion===1){renderPlanAnalysis(name,file.analysis);return}
  if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
@@ -3237,6 +3311,7 @@ async function analyzePlanFile(file){
 }
 let activePlanViewer=null;
 async function openPlanViewer(file){
+ try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return false}
  if(!isProjectActive(file.projectId)||selectedProjectId!==file.projectId)return false;
  const panel=$('#planViewer'),stage=$('#planViewerStage'),title=$('#planViewerName');if(!panel||!stage)return;
  window.LQDDPlanEditor?.resetViewer();
@@ -3295,13 +3370,13 @@ async function renderFiles(){
    const info=document.createElement('div');info.className='file-info';
    const icon=document.createElement('span');icon.className='file-type-icon';icon.textContent=file.type==='application/pdf'?'PDF':'IMG';
    const name=document.createElement('strong');name.textContent=file.name;
-   const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES');
+   const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES')+' · '+(file.cloudState==='synced'?'En nube privada':'Pendiente de enviar');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
     const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent='Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
    const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Abrir plano';view.addEventListener('click',()=>openPlanViewer(file));
-   const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',()=>{const url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)});
-   const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){await deleteFile(file.id);renderFiles()}});
+   const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
+   const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){try{await deleteFile(file.id);renderFiles()}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
    const copy=document.createElement('button');copy.type='button';copy.className='file-open pc-open-copy';copy.textContent='Editar plano';
    copy.onclick=async()=>{if(await openPlanViewer(file))window.LQDDPlanEditor?.startCopy()};
    actions.append(copy,view,analyze,download,remove);row.append(info,actions);list.append(row);
@@ -3596,7 +3671,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=186',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=187',{updateViaCache:'none'});
   await registration.update();
   if(registration.active?.scriptURL.endsWith('sw.js?v=185'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
