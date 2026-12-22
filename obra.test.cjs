@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
 function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
- const accountKeys=['lqdd-projects','lqdd-project-data-v1','lqdd-deleted-projects-v1','lqdd-project-tombstones-local-v1'];
+ const accountKeys=['lqdd-projects','lqdd-project-data-v1','lqdd-deleted-projects-v1','lqdd-project-tombstones-local-v1','lqdd-project-cloud-base-v1','lqdd-project-dirty-v1'];
  const storage=new Map(Object.entries(seed).map(([k,v])=>[!rawLegacy&&accountKeys.includes(k)?k+':account:user-test':k,v]));
  const nodes=new Map();
  function element(id){
@@ -569,9 +569,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v185 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=185'));assert.ok(sw.includes(path+'?v=185'));}
- assert.ok(sw.includes('lqdd-obra-ai-v185'));assert.ok(script.includes("register('./sw.js?v=185'"));
+test('v186 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=186'));assert.ok(sw.includes(path+'?v=186'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v186'));assert.ok(script.includes("register('./sw.js?v=186'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1060,9 +1060,51 @@ test('v185 · espera la verificación real antes de habilitar una cuenta de Goog
 test('v185 · edición local pendiente no se pierde al volver a iniciar sesión con datos antiguos en nube',async()=>{
  const a=app(true),p=a.createProject('Obra pendiente','');a.dataFor(p.id).budget.push({name:'Nuevo',quantity:1,unitPrice:99});a.persistData();
  a.lockAccount();a.loadAccount({id:'user-test',email:'juan@example.test'});
- const rows={lqdd_projects:[{id:p.id,name:'Obra pendiente'}],lqdd_project_data:[{project_id:p.id,budget:[{name:'Antiguo'}]}],lqdd_project_tombstones:[]},updates=[];
- a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){updates.push(row);return Promise.resolve({error:null})},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
+ const rows={lqdd_projects:[{id:p.id,name:'Obra pendiente'}],lqdd_project_data:[{project_id:p.id,budget:[{name:'Antiguo'}],updated_at:'2026-12-22T12:00:00Z'}],lqdd_project_tombstones:[]},updates=[];
+ a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){updates.push(row);return Promise.resolve({error:null})},update(row){updates.push(row);return this},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
  await a.syncCloudFromRemote();assert.equal(a.dataFor(p.id).budget[0].name,'Nuevo');
  await a.syncCloudToRemote();assert.ok(updates.some(r=>r.project_id===p.id&&r.budget[0].name==='Nuevo'));
  assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-dirty-v1:account:user-test')),[]);
+});
+
+test('v186 · sincroniza datos completos y planos guardados de una cuenta en otro dispositivo sin reescribir los proyectos limpios',async()=>{
+ const stamp='2026-12-22T08:00:00Z',plan={id:'plano-1',name:'Planta',walls:[{id:'muro'}],openings:[]};
+ const data={measurements:[{id:'m',name:'Tabique'}],materials:[{id:'mat'}],budget:[{id:'b'}],openings:[{id:'v'}],workspace_data:{journal:[{name:'Jornada'}],inventory:{x:{stock:2}},budgetQuote:{number:'P-1'},costClosure:{amount:50}},saved_plans:[plan],updated_at:stamp};
+ const rows={lqdd_projects:[{id:'A',name:'A'}],lqdd_project_data:[{project_id:'A',...data}],lqdd_project_tombstones:[]};
+ const writes=[];function client(){return {from(table){let update;return {select(){return this},eq(){return this},order(){return this},update(row){update=row;writes.push(row);return this},then(resolve){return Promise.resolve({data:update?[{updated_at:update.updated_at}]:rows[table],error:null}).then(resolve)}}}}}
+ const a=app(true);a.setCloud(client());await a.syncCloudFromRemote();await a.syncCloudToRemote();
+ assert.equal(writes.length,0);assert.equal(a.dataFor('A').journal[0].name,'Jornada');assert.equal(a.dataFor('A').openings[0].id,'v');assert.equal(a.dataFor('A').budgetQuote.number,'P-1');assert.deepEqual(JSON.parse(a.storage.get('lqdd-plan-creator-v1:A')),[plan]);
+ a.dataFor('A').journal.push({name:'Segunda jornada'});a.persistData();
+ a.storage.set('lqdd-plan-creator-v1:A',JSON.stringify([{...plan,name:'Plano actualizado'}]));a.window.LQDDPlanSavedInProject('A');
+ await a.syncCloudToRemote();assert.equal(writes[0].workspace_data.journal.length,2);assert.equal(writes[0].saved_plans[0].name,'Plano actualizado');assert.equal(writes[0].openings[0].id,'v');
+ const b=app(true);rows.lqdd_project_data=[writes[0]];b.setCloud(client());await b.syncCloudFromRemote();assert.equal(b.dataFor('A').journal.length,2);assert.equal(JSON.parse(b.storage.get('lqdd-plan-creator-v1:A'))[0].name,'Plano actualizado');
+});
+test('v186 · conflicto conserva la copia local pendiente y no modifica los metadatos de la obra',async()=>{
+ const a=app(true);let updateCount=0;
+ const rows={lqdd_projects:[{id:'A',name:'A'}],lqdd_project_data:[{project_id:'A',updated_at:'2026-12-22T08:00:00Z',workspace_data:{journal:[]},saved_plans:[]}],lqdd_project_tombstones:[]};
+ a.setCloud({from(table){let updating=false;return {select(){return this},eq(){return this},order(){return this},update(){updating=true;updateCount++;return this},then(resolve){return Promise.resolve({data:updating?[]:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();a.dataFor('A').journal.push({name:'Trabajo sin conexión'});a.persistData();
+ await a.syncCloudToRemote();assert.equal(updateCount,1);assert.equal(a.dataFor('A').journal[0].name,'Trabajo sin conexión');assert.ok(JSON.parse(a.storage.get('lqdd-project-dirty-v1:account:user-test')).includes('A'));assert.match(a.element('#cloudStatus').textContent,/otro dispositivo/);
+});
+test('v186 · migra los campos y planos antes solo locales sin perderlos',async()=>{
+ const a=app(true,{'lqdd-projects':JSON.stringify([{id:'A',name:'A'}]),'lqdd-project-data-v1':JSON.stringify({A:{journal:[{name:'Local'}]}}),'lqdd-plan-creator-v1:A':'[{"id":"plano-local"}]'});
+ const rows={lqdd_projects:[{id:'A',name:'A'}],lqdd_project_data:[{project_id:'A',updated_at:'2026-12-22T08:00:00Z',budget:[{name:'Nube'}],workspace_data:null,saved_plans:null}],lqdd_project_tombstones:[]};
+ const writes=[];a.setCloud({from(table){let row;return {select(){return this},eq(){return this},order(){return this},update(v){row=v;writes.push(v);return this},then(resolve){return Promise.resolve({data:row?[{updated_at:row.updated_at}]:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();assert.equal(a.dataFor('A').journal[0].name,'Local');assert.equal(a.dataFor('A').budget[0].name,'Nube');await a.syncCloudToRemote();assert.equal(writes[0].workspace_data.journal[0].name,'Local');assert.equal(writes[0].saved_plans[0].id,'plano-local');
+});
+test('v186 · se puede conservar una copia ante un conflicto y recuperar la obra original',async()=>{
+ const a=app(true);
+ const rows={lqdd_projects:[{id:'A',name:'A'}],lqdd_project_data:[{project_id:'A',updated_at:'2026-12-22T08:00:00Z',workspace_data:{journal:[]},saved_plans:[]}],lqdd_project_tombstones:[]};
+ a.setCloud({from(table){let updating=false;return {select(){return this},eq(){return this},order(){return this},update(){updating=true;return this},then(resolve){return Promise.resolve({data:updating?[]:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();a.dataFor('A').journal.push({name:'Copia pendiente'});a.persistData();
+ await a.syncCloudToRemote();rows.lqdd_project_data[0].workspace_data.journal=[{name:'Versión más reciente de nube'}];rows.lqdd_project_data[0].updated_at='2026-12-22T08:10:00Z';
+ await a.element('#cloudConflictCopy').events.click[0]();
+ const localProjects=JSON.parse(a.storage.get('lqdd-projects:account:user-test'));const copy=localProjects.find(p=>p.name==='A (copia local)');
+ assert.ok(copy);assert.equal(a.dataFor(copy.id).journal[0].name,'Copia pendiente');assert.equal(a.dataFor('A').journal[0].name,'Versión más reciente de nube');
+});
+test('v186 · una obra nueva se crea en nube una sola vez, incluidos datos y planos',async()=>{
+ const a=app(true),rows={lqdd_projects:[],lqdd_project_data:[],lqdd_project_tombstones:[]};
+ const writes=[];a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},insert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();const p=a.createProject('Nueva obra','Málaga');a.dataFor(p.id).journal=[{name:'Trabajo'}];a.persistData();
+ await a.syncCloudToRemote();assert.equal(writes.length,2);assert.equal(rows.lqdd_project_data[0].workspace_data.journal[0].name,'Trabajo');await a.syncCloudToRemote();assert.equal(writes.length,2);
 });

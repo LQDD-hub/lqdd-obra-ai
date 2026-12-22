@@ -607,8 +607,8 @@ const structuredCopy=p=>JSON.parse(JSON.stringify(p));
 function persist(){
  const previous=current.updatedAt;current.updatedAt=new Date().toISOString();
  try{const next=[...plans],i=next.findIndex(p=>p.id===current.id);if(i<0)next.unshift(structuredCopy(current));else next[i]=structuredCopy(current);localStorage.setItem(STORE+projectId,JSON.stringify(next));plans=next}catch{current.updatedAt=previous;status('No se pudo guardar. Comprueba el espacio disponible.',true);return false}
- checkpoint(true);renderSaved();const review=calibrated(current)?window.LQDDMarkPlanChanges?.(projectId,current.id,planMeasurements(current),current.name):null;
- status(review?.error?'Plano guardado, pero no se pudo registrar la revisión de las mediciones. Comprueba el espacio y vuelve a guardar.':review?.count?'Plano guardado · '+review.count+' medición(es) pendientes de revisar.':'Plano guardado en este dispositivo.',!!review?.error);return true;
+ window.LQDDPlanSavedInProject?.(projectId);checkpoint(true);renderSaved();const review=calibrated(current)?window.LQDDMarkPlanChanges?.(projectId,current.id,planMeasurements(current),current.name):null;
+ status(review?.error?'Plano guardado, pero no se pudo registrar la revisión de las mediciones. Comprueba el espacio y vuelve a guardar.':review?.count?'Plano guardado · '+review.count+' medición(es) pendientes de revisar.':'Plano guardado. Se enviará a tu cuenta cuando haya conexión.',!!review?.error);return true;
 }
 function keepBeforeSwitch(){
  const saved=plans.find(p=>p.id===current.id);
@@ -2082,6 +2082,7 @@ function deleteSavedPlan(id,planId){
  if(!confirm('¿Seguro que quieres eliminar el plano editable «'+(item.name||'Plano sin título')+'»?'+extra+' El documento original no se borra. Las mediciones vinculadas se marcarán para revisión.'))return false;
  const next=existing.filter(p=>!validPlan(p)||p.id!==planId);
  try{localStorage.setItem(STORE+id,JSON.stringify(next))}catch{if(root)status('No se pudo eliminar el plano.',true);else alert('No se pudo eliminar el plano.');return false}
+ window.LQDDPlanSavedInProject?.(id);
  // Remove only the draft belonging to this copy; leave other drawings and source files untouched.
  try{const rec=JSON.parse(localStorage.getItem(DRAFT_STORE+id)||'null');if(rec?.id===planId)localStorage.removeItem(DRAFT_STORE+id)}catch{}
  const marked=window.LQDDMarkPlanChanges?.(id,planId,[],null);
@@ -2345,7 +2346,7 @@ function onClick(e){
    try{
     const key=STORE+p.id,other=JSON.parse(localStorage.getItem(key)||'[]');
     if(other.some(x=>x.id===current.id)&&!confirm('¿Actualizar el plano de destino?'))return false;
-    localStorage.setItem(key,JSON.stringify([current,...other.filter(x=>x.id!==current.id)]));
+    localStorage.setItem(key,JSON.stringify([current,...other.filter(x=>x.id!==current.id)]));window.LQDDPlanSavedInProject?.(p.id);
     status('Plano guardado en '+p.name);
    }catch{status('No se pudo guardar el plano.',true);return false}
   });return
