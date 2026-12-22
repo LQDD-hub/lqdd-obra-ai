@@ -21,74 +21,155 @@ const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
 const STORAGE_TOMBSTONES='lqdd-project-tombstones-local-v1';
+const STORAGE_DIRTY='lqdd-project-dirty-v1';
 const LEGACY_LOCAL_ID='local-borradores';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null, labourNotice='', labourNextDefaults=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
-let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
-let deletedProjectIds=[];
-try{const queued=JSON.parse(localStorage.getItem(STORAGE_DELETED_PROJECTS)||'[]');deletedProjectIds=Array.isArray(queued)?queued.filter(x=>typeof x==='string'):[]}catch{}
-const knownDeletedProjects=new Set(deletedProjectIds);
-try{const ids=JSON.parse(localStorage.getItem(STORAGE_TOMBSTONES)||'[]');if(Array.isArray(ids))ids.filter(id=>typeof id==='string').forEach(id=>knownDeletedProjects.add(id))}catch{}
-function persistTombstones(){try{localStorage.setItem(STORAGE_TOMBSTONES,JSON.stringify([...knownDeletedProjects]));return true}catch{return false}}
-function isProjectActive(id){return !!id&&id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(id)&&projects.some(p=>p.id===id)}
-function persistDeletionQueue(){try{localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
-async function flushCloudDeletions(){if(!cloudUser||!cloudClient||!deletedProjectIds.length)return;for(const id of [...deletedProjectIds]){const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:cloudUser.id,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',cloudUser.id);if(dataError)throw dataError;const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',cloudUser.id);if(projectError)throw projectError;knownDeletedProjects.add(id);if(persistTombstones()){deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}}}
+const APP_URL='https://lqdd-hub.github.io/lqdd-obra-ai/';
+let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,accountReady=false,authEpoch=0,recoveryMode=false;
+let deletedProjectIds=[],knownDeletedProjects=new Set(),dirtyProjects=new Set();
+function hasAccount(){return !!cloudUser?.id&&accountReady&&!recoveryMode}
+function accountKey(key,id=cloudUser?.id){return key+':account:'+id}
+function cacheRead(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
+function persistTombstones(){if(!hasAccount())return false;try{localStorage.setItem(accountKey(STORAGE_TOMBSTONES),JSON.stringify([...knownDeletedProjects]));return true}catch{return false}}
+function isProjectActive(id){return hasAccount()&&!!id&&id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(id)&&projects.some(p=>p.id===id)}
+function persistDeletionQueue(){if(!hasAccount())return false;try{localStorage.setItem(accountKey(STORAGE_DELETED_PROJECTS),JSON.stringify([...new Set(deletedProjectIds)]));return true}catch{return false}}
+function sameAccount(owner,epoch){return hasAccount()&&cloudUser.id===owner&&authEpoch===epoch}
+async function flushCloudDeletions(owner=cloudUser?.id,epoch=authEpoch){
+ if(!sameAccount(owner,epoch)||!cloudClient)return;
+ for(const id of [...deletedProjectIds]){
+  if(!sameAccount(owner,epoch))return;
+  const {error:tombstoneError}=await cloudClient.from('lqdd_project_tombstones').upsert({user_id:owner,project_id:id,deleted_at:new Date().toISOString()},{onConflict:'user_id,project_id'});if(tombstoneError)throw tombstoneError;
+  if(!sameAccount(owner,epoch))return;
+  const {error:dataError}=await cloudClient.from('lqdd_project_data').delete().eq('project_id',id).eq('user_id',owner);if(dataError)throw dataError;
+  if(!sameAccount(owner,epoch))return;
+  const {error:projectError}=await cloudClient.from('lqdd_projects').delete().eq('id',id).eq('user_id',owner);if(projectError)throw projectError;
+  if(!sameAccount(owner,epoch))return;
+  knownDeletedProjects.add(id);if(persistTombstones()){deletedProjectIds=deletedProjectIds.filter(value=>value!==id);persistDeletionQueue()}
+ }
+}
 function cloudStatus(message,kind='info'){
  const el=$('#cloudStatus');
  if(el)el.remove();
 }
-function openCloudDialog(){
- let dialog=$('#cloudDialog');
- if(!dialog){
-  dialog=document.createElement('dialog');dialog.id='cloudDialog';dialog.className='dialog cloud-dialog';
-  dialog.innerHTML='<form id="cloudForm"><button type="button" class="dialog-close" id="cloudClose" aria-label="Cerrar">×</button><p class="eyebrow">LQDD OBRA AI · NUBE</p><h2 id="cloudTitle">Tu cuenta LQDD</h2><p class="field-help">Inicia sesión o crea una cuenta para guardar tus proyectos en la nube y acceder desde otros dispositivos.</p><label>Correo electrónico<input id="cloudEmail" type="email" autocomplete="email" required></label><label>Contraseña<input id="cloudPassword" type="password" minlength="8" autocomplete="current-password" required></label><p id="cloudMessage" class="field-help" role="status"></p><div class="dialog-actions"><button type="button" class="secondary-button" id="cloudMode">Crear cuenta</button><button type="submit" class="primary-button" id="cloudSubmit">Entrar</button></div></form>';
-  document.body.append(dialog);
-  $('#cloudClose').addEventListener('click',()=>dialog.close());
-  $('#cloudMode').addEventListener('click',()=>{
-   const signup=$('#cloudSubmit').dataset.mode!=='signup';
-   $('#cloudSubmit').dataset.mode=signup?'signup':'login';
-   $('#cloudSubmit').textContent=signup?'Crear cuenta':'Entrar';
-   $('#cloudMode').textContent=signup?'Ya tengo cuenta':'Crear cuenta';
-   $('#cloudTitle').textContent=signup?'Crear cuenta LQDD':'Tu cuenta LQDD';
-   $('#cloudPassword').autocomplete=signup?'new-password':'current-password';
-   $('#cloudMessage').textContent='';
-  });
-  $('#cloudForm').addEventListener('submit',async e=>{
-   e.preventDefault();const submit=$('#cloudSubmit');
-   if(submit.dataset.mode==='logout'){await cloudClient.auth.signOut();cloudUser=null;refreshProfileIdentity();cloudStatus('Conectar cuenta','info');dialog.close();return}
-   const email=$('#cloudEmail').value.trim(),password=$('#cloudPassword').value;
-   submit.disabled=true;$('#cloudMessage').textContent='Conectando…';
-   try{
-    const signup=submit.dataset.mode==='signup';
-    const result=signup?await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:'https://lqdd-hub.github.io/lqdd-obra-ai/'}}):await cloudClient.auth.signInWithPassword({email,password});
-    if(result.error)throw result.error;
-    if(signup&&!result.data.session){$('#cloudTitle').textContent='Confirma tu correo electrónico';$('#cloudMessage').textContent='¡Ya casi tienes tu cuenta LQDD! Hemos enviado un correo de confirmación a '+email+'. Revisa tu bandeja de entrada y la carpeta de spam. Abre el mensaje y pulsa el enlace para activar tu cuenta. Después vuelve aquí y pulsa «Ya tengo cuenta» para iniciar sesión.';$('#cloudSubmit').disabled=true;$('#cloudMode').hidden=true;return}
-    cloudUser=result.data.user;refreshProfileIdentity();dialog.close();await syncCloudFromRemote();cloudStatus('Nube conectada','ok');
-   }catch(err){const message=String(err.message||'');if(/For security purposes|after \d+ seconds|rate limit/i.test(message)){$('#cloudMessage').textContent='Por seguridad, espera unos segundos antes de volver a intentarlo. No pulses el botón repetidamente. Si ya solicitaste el registro, revisa también tu correo y la carpeta de spam.';}else if(/already registered|user already exists/i.test(message)){$('#cloudMessage').textContent='Este correo ya tiene una cuenta LQDD. Pulsa «Ya tengo cuenta» e inicia sesión.';}else if(/invalid login credentials/i.test(message)){$('#cloudMessage').textContent='El correo o la contraseña no son correctos. Comprueba los datos o crea una cuenta si todavía no tienes una.';}else{$('#cloudMessage').textContent='No se pudo completar la operación. '+message;}}
-   finally{submit.disabled=false}
-  });
- }
- if(cloudUser){
-  $('#cloudTitle').textContent='Cuenta conectada';
-  $('#cloudMessage').textContent='Sesión activa: '+(cloudUser.email||'cuenta LQDD');
-  $('#cloudSubmit').textContent='Cerrar sesión';$('#cloudSubmit').dataset.mode='logout';
-  $('#cloudMode').hidden=true;
-  $('#cloudSubmit').dataset.mode='logout';
- }else{
-  $('#cloudTitle').textContent='Tu cuenta LQDD';$('#cloudMessage').textContent='';
-  $('#cloudSubmit').textContent='Entrar';$('#cloudSubmit').dataset.mode='login';$('#cloudMode').hidden=false;
-  $('#cloudSubmit').dataset.mode='login';
- }
- dialog.showModal();
+let authMode='login',authBusy=false;
+function gateMessage(message='',error=false){const node=$('#authMessage');if(node){node.textContent=message;node.dataset.kind=error?'error':'info'}}
+function updateAuthForm(mode='login'){
+ authMode=mode;
+ const recovery=mode==='recovery',reset=mode==='reset',signup=mode==='signup';
+ $('#authTitle').textContent=recovery?'Crea una nueva contraseña':reset?'Recupera tu contraseña':signup?'Crea tu cuenta':'Bienvenido';
+ $('#authIntro').textContent=recovery?'Elige una contraseña nueva para tu cuenta.':reset?'Te enviaremos un enlace a tu correo.':signup?'Regístrate para empezar a organizar tus obras.':'Inicia sesión para acceder a tus proyectos.';
+ $('#authEmailLabel').hidden=recovery;$('#authEmail').required=!recovery;
+ $('#authPasswordLabel').hidden=reset;$('#authPassword').required=!reset;$('#authPassword').minLength=signup||recovery?8:1;$('#authPassword').autocomplete=signup||recovery?'new-password':'current-password';
+ $('#authPassword').value='';
+ $('#authSubmit').textContent=recovery?'Guardar contraseña':reset?'Enviar enlace':signup?'Crear cuenta':'Iniciar sesión';
+ $('#authGoogle').hidden=recovery||reset;$('#authDivider').hidden=recovery||reset;
+ $('#authMode').hidden=recovery;$('#authMode').textContent=signup||reset?'Volver a iniciar sesión':'Crear cuenta';
+ $('#authRecover').hidden=signup||recovery||reset;
+ $('#authCancelRecovery').hidden=!recovery;
 }
-
+function setAuthBusy(busy){authBusy=busy;for(const id of ['authSubmit','authGoogle','authMode','authRecover','authCancelRecovery']){const el=$('#'+id);if(el)el.disabled=busy}}
+function showAuthGate(message='',error=false){
+ const shell=$('.app-shell'),gate=$('#authGate');if(shell){shell.hidden=true;shell.inert=true}if(gate)gate.hidden=false;
+ if(message)gateMessage(message,error);
+}
+function openCloudDialog(){if(hasAccount())return openProfileDialog();showAuthGate();$('#authEmail')?.focus?.()}
+async function ensureCloud(){if(cloudClient)return true;if(!window.supabase?.createClient){gateMessage('No se pudo conectar. Comprueba tu conexión y recarga.',true);return false}cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);return true}
+async function startGoogleLogin(){
+ if(authBusy||!(await ensureCloud()))return;
+ setAuthBusy(true);gateMessage('Abriendo Google…');
+ try{
+  // Check the public enabled-provider settings before redirecting, to avoid a dead-end
+  // OAuth error screen when the administrator has not yet enabled Google.
+  if(typeof fetch==='function'){
+   const settings=await fetch(SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:SUPABASE_KEY},cache:'no-store'});
+   if(settings.ok){const data=await settings.json();if(data.external?.google===false)throw Error('provider is not enabled')}
+  }
+  const {error}=await cloudClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:APP_URL,queryParams:{prompt:'select_account'}}});if(error)throw error}
+ catch(error){gateMessage(/provider.*(disabled|not enabled|unsupported)/i.test(String(error.message))?'El acceso con Google aún no está activado. Puedes entrar con tu correo.':'No se pudo abrir Google. Prueba otra vez o entra con tu correo.',true);setAuthBusy(false)}
+}
+async function submitAuth(event){
+ event.preventDefault();if(authBusy||!(await ensureCloud()))return;
+ const mode=authMode,email=$('#authEmail').value.trim(),password=$('#authPassword').value;
+ setAuthBusy(true);gateMessage('Conectando…');
+ try{
+  if(mode==='reset'){const {error}=await cloudClient.auth.resetPasswordForEmail(email,{redirectTo:APP_URL});if(error)throw error;updateAuthForm('login');gateMessage('Si el correo está registrado, recibirás un enlace para recuperar la contraseña.');return}
+  if(mode==='recovery'){
+   if(!recoveryMode)throw Error('Enlace de recuperación no válido');
+   const {error}=await cloudClient.auth.updateUser({password});if(error)throw error;
+   recoveryMode=false;await cloudClient.auth.signOut({scope:'local'});lockAccount('Contraseña actualizada. Inicia sesión con la nueva contraseña.');return;
+  }
+  const result=mode==='signup'?await cloudClient.auth.signUp({email,password,options:{emailRedirectTo:APP_URL}}):await cloudClient.auth.signInWithPassword({email,password});
+  if(result.error)throw result.error;
+  if(!result.data.session){updateAuthForm('login');gateMessage('Revisa tu correo y confirma la cuenta antes de iniciar sesión. Mira también en correo no deseado.');return}
+  await verifySession(result.data.session);
+ }catch(error){
+  const message=String(error.message||'');gateMessage(/invalid login credentials/i.test(message)?'El correo o la contraseña no son correctos.':/email not confirmed/i.test(message)?'Confirma tu correo antes de iniciar sesión.':/rate limit|after \d+ seconds|too many requests/i.test(message)?'Espera unos minutos antes de volver a intentarlo.':'No se pudo completar el acceso. Comprueba los datos y la conexión.',true);
+ }finally{setAuthBusy(false)}
+}
+function bindAuthForm(){
+ $('#authForm')?.addEventListener('submit',submitAuth);
+ $('#authGoogle')?.addEventListener('click',startGoogleLogin);
+ $('#authMode')?.addEventListener('click',()=>{updateAuthForm(authMode==='login'?'signup':'login');gateMessage()});
+ $('#authRecover')?.addEventListener('click',()=>{updateAuthForm('reset');gateMessage()});
+ $('#authCancelRecovery')?.addEventListener('click',async()=>{recoveryMode=false;await cloudClient.auth.signOut({scope:'local'});lockAccount()});
+}
+function lockAccount(message='',error=false){
+ if(accountReady)window.LQDDPlanCheckpoint?.();
+ window.LQDDPlanSuspend?.();window.LQDDPlanEditor?.resetViewer?.();
+ if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);activePlanViewer=null;
+ if(activeVoiceRecognition){const recognition=activeVoiceRecognition;activeVoiceRecognition=null;try{recognition.stop()}catch{}}
+ accountReady=false;cloudUser=null;authEpoch++;clearTimeout(cloudSyncTimer);cloudSyncBusy=false;
+ projects=[];projectData={};deletedProjectIds=[];knownDeletedProjects=new Set();dirtyProjects=new Set();selectedProjectId=null;
+ routeUI.clear();routeScroll.clear();editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;advancedMaterialDraft=null;pendingPlanMeasurement=null;laborDraft=null;labourEditingId=null;labourNotice='';labourNextDefaults=null;activeRoute=null;currentView='inicio';activeWorkTab='resumen';workspace.innerHTML='';workspace.hidden=true;
+ for(const d of $$('dialog[open]'))d.close();
+ closeAccountDropdown();refreshProfileIdentity();showAuthGate(message,error);
+ updateAuthForm(recoveryMode?'recovery':'login');setAuthBusy(false);window.scrollTo(0,0);
+}
+function loadAccount(user){
+ cloudUser=user;accountReady=true;
+ const arr=cacheRead(accountKey(STORAGE_PROJECTS),[]);projects=Array.isArray(arr)?arr.filter(p=>p?.id&&p.id!==LEGACY_LOCAL_ID):[];
+ const data=cacheRead(accountKey(STORAGE_DATA),{});projectData=data&&typeof data==='object'&&!Array.isArray(data)?data:{};
+ const queue=cacheRead(accountKey(STORAGE_DELETED_PROJECTS),[]),tombs=cacheRead(accountKey(STORAGE_TOMBSTONES),[]);
+ deletedProjectIds=Array.isArray(queue)?queue.filter(x=>typeof x==='string'):[];knownDeletedProjects=new Set([...deletedProjectIds,...(Array.isArray(tombs)?tombs.filter(x=>typeof x==='string'):[])]);
+ projects=projects.filter(p=>!knownDeletedProjects.has(p.id));
+ const dirty=cacheRead(accountKey(STORAGE_DIRTY),[]);dirtyProjects=new Set(Array.isArray(dirty)?dirty.filter(id=>typeof id==='string'&&projects.some(p=>p.id===id)):[]);
+}
+let verifying=null;
+async function verifySession(session){
+ if(!session?.user?.id){lockAccount();return false}
+ if(hasAccount()&&cloudUser.id===session.user.id)return true;
+ if(verifying?.id===session.user.id)return verifying.promise;
+ const epoch=authEpoch;
+ const promise=(async()=>{
+  showAuthGate('Verificando tu cuenta…');
+  const {data,error}=await cloudClient.auth.getUser();
+  if(epoch!==authEpoch||recoveryMode)return false;
+  if(error||data.user?.id!==session.user.id||data.user.is_anonymous){lockAccount('No se pudo verificar tu sesión. Inicia sesión de nuevo.',true);return false}
+  if(accountReady)lockAccount();
+  loadAccount(data.user);
+  // Before exposing the workspace, load only rows belonging to the verified account.
+  const owner=cloudUser.id,currentEpoch=authEpoch;
+  try{await syncCloudFromRemote()}catch(error){console.warn('No se pudo sincronizar al iniciar sesión',error)}
+  if(!sameAccount(owner,currentEpoch))return false;
+  try{purgeOrphanedActiveData();Promise.all([cleanupOrphanedFiles(),cleanupHistory()]).catch(console.warn)}catch(error){console.warn('Limpieza de datos pendiente',error)}
+  refreshProfileIdentity();keepAppHistory();showView('inicio',{replace:true,force:true});
+  const shell=$('.app-shell');shell.hidden=false;shell.inert=false;$('#authGate').hidden=true;gateMessage();return true;
+ })();
+ verifying={id:session.user.id,promise};try{return await promise}finally{if(verifying?.promise===promise)verifying=null}
+}
+async function signOutAccount(){
+ if(!cloudClient){lockAccount();return true}
+ const {error}=await cloudClient.auth.signOut({scope:'local'});if(error)throw error;
+ recoveryMode=false;lockAccount();return true;
+}
 const PROFILE_STORAGE_KEY='lqdd-user-profile-v1';
 function readUserProfile(){
- try{return JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}')||{}}catch{return {}}
+ try{return JSON.parse(localStorage.getItem(accountKey(PROFILE_STORAGE_KEY))||'{}')||{}}catch{return {}}
 }
 function currentProfile(){
- const local=readUserProfile(),meta=cloudUser?.user_metadata||{};
+ const local=hasAccount()?readUserProfile():{},meta=cloudUser?.user_metadata||{};
  return {fullName:meta.full_name||local.fullName||'',username:meta.username||local.username||'',company:meta.company||local.company||'',phone:meta.phone||local.phone||'',photoUrl:meta.avatar_url??local.photoUrl??''};
 }
 function refreshProfileIdentity(){
@@ -113,10 +194,11 @@ function refreshProfileIdentity(){
  window.dispatchEvent(new CustomEvent('lqdd:account-changed',{detail:{user:cloudUser}}));
 }
 function openAccountArea(){
- if(cloudUser)openProfileDialog();
+ if(hasAccount())openProfileDialog();
  else openCloudDialog();
 }
 function openProfileDialog(){
+ if(!hasAccount())return openCloudDialog();
  let dialog=$('#profileDialog');
  if(!dialog){
   dialog=document.createElement('dialog');dialog.id='profileDialog';dialog.className='dialog profile-dialog';
@@ -126,7 +208,7 @@ function openProfileDialog(){
   $('#profileCancel').addEventListener('click',()=>dialog.close());
   $('#profileLogout').addEventListener('click',async()=>{
    const button=$('#profileLogout');button.disabled=true;button.textContent='Cerrando sesión…';
-   try{const {error}=await cloudClient.auth.signOut();if(error)throw error;cloudUser=null;refreshProfileIdentity();dialog.close();closeAccountDropdown();cloudStatus('Conectar cuenta','info');}
+   try{await signOutAccount();if(dialog.open)dialog.close();}
    catch(error){$('#profileMessage').textContent='No se pudo cerrar la sesión. '+String(error.message||'');}
    finally{button.disabled=false;button.textContent='Cerrar sesión';}
   });
@@ -148,15 +230,15 @@ function openProfileDialog(){
   $('#profilePhotoRemove').addEventListener('click',()=>{const field=$('#profilePhotoUrl');field.value='';$('#profilePhotoFile').value='';field.dispatchEvent(new Event('input'));});
   $('#profileForm').addEventListener('submit',async event=>{
    event.preventDefault();
-   const save=$('#profileSave'),profile={fullName:$('#profileFullName').value.trim(),username:$('#profileUsername').value.trim(),company:$('#profileCompany').value.trim(),phone:$('#profilePhone').value.trim(),photoUrl:$('#profilePhotoUrl').value.trim()};
+   const owner=cloudUser?.id,epoch=authEpoch,save=$('#profileSave'),profile={fullName:$('#profileFullName').value.trim(),username:$('#profileUsername').value.trim(),company:$('#profileCompany').value.trim(),phone:$('#profilePhone').value.trim(),photoUrl:$('#profilePhotoUrl').value.trim()};
    if(profile.username&&!/^[a-zA-Z0-9._-]{3,40}$/.test(profile.username)){ $('#profileMessage').textContent='El nombre de usuario debe tener entre 3 y 40 caracteres y solo puede incluir letras, números, punto, guion o guion bajo.';return;}
    save.disabled=true;$('#profileMessage').textContent='Guardando perfil…';
    try{
-    localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(profile));
+    if(!sameAccount(owner,epoch))return;localStorage.setItem(accountKey(PROFILE_STORAGE_KEY),JSON.stringify(profile));
     if(cloudUser&&cloudClient){
      const {data,error}=await cloudClient.auth.updateUser({data:{full_name:profile.fullName,username:profile.username,company:profile.company,phone:profile.phone,avatar_url:profile.photoUrl}});
      if(error)throw error;
-     cloudUser=data.user||cloudUser;
+     if(!sameAccount(owner,epoch))return;cloudUser=data.user||cloudUser;
     }
     refreshProfileIdentity();$('#profileMessage').textContent=cloudUser?'Perfil guardado en tu cuenta.':'Perfil guardado en este dispositivo. Inicia sesión para sincronizarlo con tu cuenta.'; 
     setTimeout(()=>{if(dialog.open)dialog.close()},700);
@@ -171,78 +253,118 @@ function openProfileDialog(){
  dialog.showModal();
 }
 
-async function readCloudTombstones(){
- const {data,error}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',cloudUser.id);if(error)throw error;
- const ids=new Set((data||[]).map(row=>row.project_id).filter(Boolean));
- let changed=false;
+// v184 used one shared cache on the device. Only adopt legacy records whose ownership
+// can be matched against the authenticated account's server-side project IDs.
+function migrateLegacyForAccount(ownedIds){
+ const ids=new Set(ownedIds),legacy=cacheRead(STORAGE_PROJECTS,[]),oldData=cacheRead(STORAGE_DATA,{}),oldQueue=cacheRead(STORAGE_DELETED_PROJECTS,[]),oldTombs=cacheRead(STORAGE_TOMBSTONES,[]);
+ if(!Array.isArray(legacy)||!oldData||typeof oldData!=='object')return;
+ const matched=new Set([...ids].filter(id=>legacy.some(p=>p.id===id)||Object.hasOwn(oldData,id)||(Array.isArray(oldQueue)&&oldQueue.includes(id))||(Array.isArray(oldTombs)&&oldTombs.includes(id))));
+ if(Object.hasOwn(oldData,LEGACY_LOCAL_ID)){delete oldData[LEGACY_LOCAL_ID];localStorage.setItem(STORAGE_DATA,JSON.stringify(oldData))}
+ if(!matched.size)return;
+ for(const p of legacy)if(matched.has(p.id)&&!projects.some(x=>x.id===p.id)&&!knownDeletedProjects.has(p.id))projects.push(p);
+ for(const id of matched)if(oldData[id]&&!projectData[id])projectData[id]=oldData[id];
+ if(Array.isArray(oldTombs))for(const id of oldTombs)if(matched.has(id))knownDeletedProjects.add(id);
+ if(Array.isArray(oldQueue))for(const id of oldQueue)if(matched.has(id)){knownDeletedProjects.add(id);if(!deletedProjectIds.includes(id))deletedProjectIds.push(id)}
+ projects=projects.filter(p=>!knownDeletedProjects.has(p.id));
+ if(!persistDeletionQueue()||!persistTombstones()||!persistProjects(false)||!persistData(false))return;
+ // Do not remove any unmatched older work; it may belong to another account.
+ for(const id of matched)delete oldData[id];
+ localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(legacy.filter(p=>!matched.has(p.id))));
+ localStorage.setItem(STORAGE_DATA,JSON.stringify(oldData));
+ localStorage.setItem(STORAGE_DELETED_PROJECTS,JSON.stringify(Array.isArray(oldQueue)?oldQueue.filter(id=>!matched.has(id)):[]));
+ localStorage.setItem(STORAGE_TOMBSTONES,JSON.stringify(Array.isArray(oldTombs)?oldTombs.filter(id=>!matched.has(id)):[]));
+}
+async function readCloudTombstones(owner,epoch){
+ const {data,error}=await cloudClient.from('lqdd_project_tombstones').select('project_id').eq('user_id',owner);if(error)throw error;
+ if(!sameAccount(owner,epoch))return new Set();
+ const ids=new Set((data||[]).map(row=>row.project_id).filter(Boolean));let changed=false;
  for(const id of ids){
   knownDeletedProjects.add(id);
   if(projects.some(p=>p.id===id)||Object.hasOwn(projectData,id)){changed=true;projects=projects.filter(p=>p.id!==id);delete projectData[id];purgeProjectStorage(id);cleanupProjectFilesAndHistory(id).catch(console.warn)}
  }
- persistTombstones();if(changed){persistProjects();persistData();repairProjectRoute()}
+ persistTombstones();if(changed){persistProjects(false);persistData(false);repairProjectRoute()}
  return ids;
 }
 function repairProjectRoute(){
+ if(!hasAccount())return;
  if(!isProjectActive(selectedProjectId))selectedProjectId=null;
- renderProjects();
- if(currentView==='inicio')return;
+ renderProjects();if(currentView==='inicio')return;
  if(currentView==='proyectos'){renderAllProjects();return}
  if(!isProjectActive(activeRoute?.projectId)){showView('proyectos',{replace:true,force:true});return}
  renderModule();
 }
 async function syncCloudFromRemote(){
- if(!cloudUser||!cloudClient||cloudSyncBusy)return;
- cloudSyncBusy=true;
+ if(!hasAccount()||!cloudClient||cloudSyncBusy)return;
+ const owner=cloudUser.id,epoch=authEpoch;cloudSyncBusy=true;
  try{
-  await readCloudTombstones();await flushCloudDeletions();
-  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').eq('user_id',cloudUser.id).order('created_at',{ascending:false});if(error)throw error;
-  const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*').eq('user_id',cloudUser.id);if(dataError)throw dataError;
+  const tombs=await readCloudTombstones(owner,epoch);if(!sameAccount(owner,epoch))return;
+  const {data:remoteProjects,error}=await cloudClient.from('lqdd_projects').select('*').eq('user_id',owner).order('created_at',{ascending:false});if(error)throw error;
+  if(!sameAccount(owner,epoch))return;
+  const {data:remoteData,error:dataError}=await cloudClient.from('lqdd_project_data').select('*').eq('user_id',owner);if(dataError)throw dataError;
+  if(!sameAccount(owner,epoch))return;
+  migrateLegacyForAccount([...tombs,...(remoteProjects||[]).map(p=>p.id)]);
+  await flushCloudDeletions(owner,epoch);if(!sameAccount(owner,epoch))return;
   const allowed=p=>p.id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(p.id);
   const remote=(remoteProjects||[]).filter(allowed),remoteIds=new Set(remote.map(p=>p.id));
   const localOnly=projects.filter(p=>allowed(p)&&!remoteIds.has(p.id));
-  projects=[...remote.map(p=>({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
-  for(const d of remoteData||[])if(isProjectActive(d.project_id))projectData[d.project_id]={...projectData[d.project_id],measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]};
-  persistProjects();persistData();repairProjectRoute();
-  for(const p of localOnly){if(!isProjectActive(p.id))continue;const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError;
-   if(!isProjectActive(p.id))continue;const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError;}
-  await flushCloudDeletions();cloudStatus('Nube conectada','ok');
- }finally{cloudSyncBusy=false}
+  projects=[...remote.map(p=>dirtyProjects.has(p.id)&&projects.find(x=>x.id===p.id)||({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
+  for(const d of remoteData||[])if(isProjectActive(d.project_id)&&!dirtyProjects.has(d.project_id))projectData[d.project_id]={...projectData[d.project_id],measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]};
+  persistProjects(false);persistData(false);repairProjectRoute();
+  for(const p of localOnly){if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:owner,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError;
+   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:owner,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError;}
+  await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch))cloudStatus('Nube conectada','ok');
+ }finally{if(sameAccount(owner,epoch))cloudSyncBusy=false}
 }
 async function syncCloudToRemote(){
- if(!cloudUser||!cloudClient||cloudSyncBusy)return;
- cloudSyncBusy=true;
+ if(!hasAccount()||!cloudClient||cloudSyncBusy)return;
+ const owner=cloudUser.id,epoch=authEpoch;cloudSyncBusy=true;
  try{
-  await readCloudTombstones();await flushCloudDeletions();
+  await readCloudTombstones(owner,epoch);if(!sameAccount(owner,epoch))return;await flushCloudDeletions(owner,epoch);
   for(const p of [...projects]){
-   if(!isProjectActive(p.id))continue;
-   const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:cloudUser.id,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});
-   if(error)throw error;
-   if(!isProjectActive(p.id))continue;
+   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;
+   const snapshot=JSON.stringify([p,projectData[p.id]||{}]);
+   const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:owner,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});if(error)throw error;
+   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;
    const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
-   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:cloudUser.id,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(dataError)throw dataError;
+   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:owner,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(dataError)throw dataError;
+   if(sameAccount(owner,epoch)&&snapshot===JSON.stringify([projects.find(x=>x.id===p.id),projectData[p.id]||{}])){dirtyProjects.delete(p.id);persistDirty()}
   }
-  await flushCloudDeletions();cloudStatus('Nube sincronizada','ok');
- }catch(err){cloudStatus('Error de sincronización','error');console.error('LQDD cloud sync:',err)}
- finally{cloudSyncBusy=false}
+  await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch))cloudStatus('Nube sincronizada','ok');
+ }catch(err){console.error('LQDD cloud sync:',err)}
+ finally{if(sameAccount(owner,epoch))cloudSyncBusy=false}
 }
-function scheduleCloudSync(){clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){scheduleCloudSync();return}syncCloudToRemote()},900)}
+function scheduleCloudSync(){if(!hasAccount()||!cloudClient)return;const epoch=authEpoch;clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(epoch!==authEpoch||!hasAccount())return;if(cloudSyncBusy){scheduleCloudSync();return}syncCloudToRemote()},900)}
 async function initCloud(){
+ bindAuthForm();updateAuthForm('login');setAuthBusy(true);showAuthGate('Comprobando sesión…');
  try{
-  if(!window.supabase?.createClient){cloudStatus('Nube no disponible','error');return}
-  cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  if(!(await ensureCloud()))return;
+  cloudClient.auth.onAuthStateChange((event,session)=>{
+   if(event==='PASSWORD_RECOVERY'){recoveryMode=true;lockAccount('Introduce tu nueva contraseña.');return}
+   if(event==='SIGNED_OUT'){recoveryMode=false;lockAccount();return}
+   if((event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED')&&session&&!recoveryMode){
+    setTimeout(()=>verifySession(session).catch(()=>lockAccount('No se pudo verificar la sesión.',true)),0);
+   }
+  });
   const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
-  cloudUser=data.session?.user||null;
-  refreshProfileIdentity();
-  cloudClient.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;refreshProfileIdentity();if(event==='SIGNED_OUT')cloudStatus('Conectar cuenta','info')});
-  if(cloudUser)await syncCloudFromRemote();else cloudStatus('Conectar cuenta','info');
- }catch(err){cloudStatus('Nube no disponible','error');console.error('LQDD cloud init:',err)}
+  if(recoveryMode)return;
+  if(data.session)await verifySession(data.session);else{showAuthGate();gateMessage()}
+ }catch(err){lockAccount('No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.',true)}
+ finally{setAuthBusy(false)}
 }
 let projectData={};
-try { const parsed=JSON.parse(localStorage.getItem(STORAGE_PROJECTS)||'[]'); projects=Array.isArray(parsed)?parsed:[]; } catch {}
-try { const parsed=JSON.parse(localStorage.getItem(STORAGE_DATA)||'{}'); projectData=parsed&&typeof parsed==='object'?parsed:{}; } catch {}
-projects=projects.filter(p=>p&&typeof p==='object').map((p,i)=>({...p,id:p.id||('project-'+Date.now()+'-'+i)})).filter(p=>p.id!==LEGACY_LOCAL_ID&&!knownDeletedProjects.has(p.id));
-function persistProjects(){try{localStorage.setItem(STORAGE_PROJECTS,JSON.stringify(projects));if(cloudUser)scheduleCloudSync();return true}catch{return false}}
-function persistData(){try{for(const id of Object.keys(projectData))if(!isProjectActive(id))delete projectData[id];const before=localStorage.getItem(STORAGE_DATA);localStorage.setItem(STORAGE_DATA,JSON.stringify(projectData));try{trackVersions(JSON.parse(before||'{}'),projectData)}catch{}if(cloudUser)scheduleCloudSync();return true}catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
+function persistDirty(){if(!hasAccount())return;try{for(const id of dirtyProjects)if(!isProjectActive(id))dirtyProjects.delete(id);localStorage.setItem(accountKey(STORAGE_DIRTY),JSON.stringify([...dirtyProjects]))}catch{}}
+function persistProjects(track=true){if(!hasAccount())return false;try{
+ const key=accountKey(STORAGE_PROJECTS),before=cacheRead(key,[]);
+ localStorage.setItem(key,JSON.stringify(projects));
+ if(track)for(const p of projects)if(JSON.stringify(p)!==JSON.stringify(Array.isArray(before)?before.find(x=>x.id===p.id):null))dirtyProjects.add(p.id);
+ persistDirty();scheduleCloudSync();return true
+ }catch{return false}}
+function persistData(track=true){if(!hasAccount())return false;try{
+ for(const id of Object.keys(projectData))if(!isProjectActive(id))delete projectData[id];
+ const key=accountKey(STORAGE_DATA),before=cacheRead(key,{});localStorage.setItem(key,JSON.stringify(projectData));
+ if(track){for(const [id,d] of Object.entries(projectData))if(JSON.stringify(d)!==JSON.stringify(before[id]))dirtyProjects.add(id);try{trackVersions(before,projectData)}catch{}}
+ persistDirty();scheduleCloudSync();return true
+ }catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
 const equalPlanMeasurements=(a,b)=>['category','unit','name','sourcePlan','planId','elementType','length','width','height','result','area','perimeter','openingArea','sill'].every(k=>{const x=a[k]??(typeof b[k]==='number'?0:''),y=b[k]??(typeof a[k]==='number'?0:'');return typeof x==='number'&&typeof y==='number'?Math.abs(x-y)<1e-8:x===y});
 function planMeasurementFromItem(item,sourceName){
   const category=String(item.category||'estancia'),area=Number(item.area)||0,perimeter=Number(item.perimeter)||0,line=Number(item.length)||0;
@@ -295,10 +417,10 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
 window.LQDDPlanCreatorProjectId=()=>isProjectActive(selectedProjectId)?selectedProjectId:null;
 function draftKey(section){return 'lqdd-draft:'+selectedProjectId+':'+section}
 function saveDraft(key,value){
- try{const id=key.match(/^lqdd-draft:([^:]+):/)?.[1];if(value==null||!isProjectActive(id))localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}
+ try{const id=key.match(/^lqdd-draft:([^:]+):/)?.[1];if(!isProjectActive(id))return;if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,JSON.stringify(value))}
  catch{console.warn('No se pudo guardar el borrador local')}
 }
-function getDraft(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
+function getDraft(key){const id=storageProjectId(key);if(!isProjectActive(id))return null;try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
 function storeMeasurement(f){
  if(!editingMeasurementId)saveDraft(draftKey('measurement'),Object.fromEntries(new FormData(f)));
 }
@@ -329,6 +451,7 @@ function openSection(tab,id=isProjectActive(selectedProjectId)?selectedProjectId
  return showView(tab==='mano-obra'?'mano-obra':'obra',{...options,tab,projectId:id});
 }
 function chooseProject(callback){
+ if(!hasAccount()){openCloudDialog();return}
  const dialog=document.createElement('dialog');
  dialog.className='dialog save-target';
  dialog.innerHTML='<form><h2>Guardar en proyecto</h2><label>Destino<select name="target"></select></label><label>Nombre del proyecto<input maxlength="85" name="title"></label><p role="status"></p><div class="form-actions"><button type="button" class="secondary-button">Cancelar</button><button class="primary-button">Guardar</button></div></form>';
@@ -473,6 +596,7 @@ function backToPrevious(){
  showView('inicio');
 }
 function showView(view,options={}){
+ if(!hasAccount()){showAuthGate();return}
  // Enlaces antiguos a Informes: abre Control de obra dentro de la misma obra.
  const legacyReport=view==='informes'||(view==='obra'&&options.tab==='informes');
  if(legacyReport){view='obra';options={...options,tab:'control',measurementId:null,quoteOpen:false};}
@@ -545,7 +669,7 @@ function keepAppHistory(){
  activeRoute={...routeFor('inicio'),key:uid(),depth:0};
  writeRoute(activeRoute,true);
 }
-keepAppHistory();
+// Do not rewrite the URL before Supabase reads OAuth and confirmation tokens.
 window.addEventListener('popstate',event=>{
  sidebar.classList.remove('open');
  const state=event.state;
@@ -563,9 +687,11 @@ window.addEventListener('keydown',event=>{
 $('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
-$('#newProject')?.addEventListener('click',()=>dialog.showModal());
+function openProjectCreation(){if(!hasAccount()){openCloudDialog();return}dialog.showModal()}
+$('#newProject')?.addEventListener('click',openProjectCreation);
 $('#cancelProject')?.addEventListener('click',()=>dialog.close());
 function createProject(name,location){
+  if(!hasAccount()){showAuthGate();return null}
   if(!String(name||'').trim())return null;
   const p={id:uid(),name:name.trim(),location:location.trim(),createdAt:new Date().toISOString()};
   projects.unshift(p);
@@ -626,6 +752,7 @@ function moduleTabs(){
 }
 function showProjectSection(view,id){return WORK_TABS.has(view)?openSection(view,id):showView(view,{projectId:id})}
 function renderModule(){
+  if(!hasAccount()){showAuthGate();return}
   if(project())window.LQDDPlanCheckpoint?.();
   if(!project()){if(currentView!=='proyectos')showView('proyectos',{replace:true,force:true});else renderAllProjects();return}
   const focusedWorkSection=currentView==='obra'&&activeWorkTab!=='resumen';
@@ -1714,7 +1841,7 @@ function fields(s,d){
  select('provider','Tarifa de esta obra',[['','Mis precios'],...pairs(scope)])+
  '<div class="wide mc-line"><input aria-label="Nuevo proveedor" name="newSupplier" maxlength="45" placeholder="Nuevo proveedor">'+btn('providerAdd','Añadir')+'</div></div></details></div>';
 }
-const favorites=()=>{try{return JSON.parse(localStorage.getItem('lqdd-mc-favorites')||'[]')}catch{return []}};
+const favorites=()=>{try{return JSON.parse(localStorage.getItem(accountKey('lqdd-mc-favorites'))||'[]')}catch{return []}};
 const measurements=d=>pending()&&!d.measurements.some(m=>m.id===pending().id)?[...d.measurements,pending()]:d.measurements;
 const providers=d=>[...new Set([...(d.mcSuppliers||[]),...d.materials.map(m=>m.provider)].filter(Boolean))];
 function render(){
@@ -2057,7 +2184,7 @@ function mount(){
   }
   if(a==='favorite'){
    const fav=favorites(),next=fav.includes(s.Format)?fav.filter(x=>x!==s.Format):[s.Format,...fav];
-   try{localStorage.setItem('lqdd-mc-favorites',JSON.stringify(next));refresh()}catch{msg('No se pudo guardar el favorito.')}return;
+   try{localStorage.setItem(accountKey('lqdd-mc-favorites'),JSON.stringify(next));refresh()}catch{msg('No se pudo guardar el favorito.')}return;
   }
   if(a==='compare'&&bill){editing=submitted='';
    compare={name:s.title||bill.items[0].name,rate:sum(bill.items)/bill.area};preview();goto(root);msg('Elige otro formato o proveedor para comparar el coste por m².');return;
@@ -2145,7 +2272,7 @@ function quoteAmounts(q,rows){
 }
 function nextQuoteNumber(year){
  const prefix=year+'-';
- const last=Math.max(num(localStorage.getItem(prefix+'sequence')),num(localStorage.getItem('LQDD-'+prefix+'sequence')),...Object.values(projectData).map(d=>{
+ const last=Math.max(num(localStorage.getItem(accountKey(prefix+'sequence'))),num(localStorage.getItem(accountKey('LQDD-'+prefix+'sequence'))),...Object.values(projectData).map(d=>{
   const n=String(d?.budgetQuote?.number||'').replace(/^LQDD-(?=\d{4}-\d+$)/,'');
   return n.startsWith(prefix)&&/^\d{5,}$/.test(n.slice(prefix.length))?num(n.slice(prefix.length)):0
  }));
@@ -2155,7 +2282,7 @@ function issueQuote(d){
  if(d.budgetQuote)return;
  d.budgetQuote=defaultBudgetQuote();
  const n=d.budgetQuote.number;
- try{localStorage.setItem(n.slice(0,5)+'sequence',String(Number(n.slice(5))))}catch{}
+ try{localStorage.setItem(accountKey(n.slice(0,5)+'sequence'),String(Number(n.slice(5))))}catch{}
 }
 function stamp(d){
  return JSON.stringify([project()?.name,d.budgetQuote,d.budget.filter(x=>x.type!=='labor').map(x=>[x.name,x.unit,x.quantity,x.unitPrice])])
@@ -2498,20 +2625,24 @@ function purgeProjectStorage(id){
  for(const key of ['lqdd-draft:'+id+':measurement','lqdd-draft:'+id+':materials','lqdd-plan-creator-v1:'+id,'lqdd-plan-creator-draft-v1:'+id])localStorage.removeItem(key);
 }
 function purgeOrphanedActiveData(){
+ if(!hasAccount())return new Set();
  const removed=new Set([LEGACY_LOCAL_ID,...knownDeletedProjects]);
  for(const id of Object.keys(projectData))if(!isProjectActive(id)){removed.add(id);delete projectData[id]}
- for(const key of storageKeys()){const id=storageProjectId(key);if(id&&!isProjectActive(id))removed.add(id);if(!projects.length&&key.startsWith('lqdd-plan-editor-v3:'))localStorage.removeItem(key)}
+ // Plan storage is keyed by project ID; only delete IDs known to be deleted by this account.
+
  for(const id of removed)purgeProjectStorage(id);
  persistProjects();persistData();
  return removed;
 }
 async function cleanupHistory(id=null){
- if(typeof indexedDB==='undefined')return;
+ if(typeof indexedDB==='undefined'||!hasAccount())return;
+ const owner=cloudUser.id;const deleted=new Set([...knownDeletedProjects,LEGACY_LOCAL_ID]);
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open('lqdd-control-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('history');req.onerror=()=>reject(req.error);
   req.onsuccess=()=>{const db=req.result,tx=db.transaction('history','readwrite'),store=tx.objectStore('history'),r=store.openCursor();
-   r.onsuccess=()=>{const c=r.result;if(!c)return;const part=String(c.key).split('/').pop();
-    if(part!=='trash'&&(id?part===id:!isProjectActive(part)))c.delete();
+   r.onsuccess=()=>{const c=r.result;if(!c)return;const parts=String(c.key).split('/'),part=parts.pop();
+    if(parts[0]!==owner){c.continue();return}
+    if(part!=='trash'&&(id?part===id:deleted.has(part)))c.delete();
     else if(part==='trash'&&id&&Array.isArray(c.value)){const rows=c.value.filter(x=>x.p?.id!==id);if(rows.length!==c.value.length)rows.length?c.update(rows):c.delete()}
     c.continue();};
    tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)};
@@ -2522,8 +2653,9 @@ async function cleanupProjectFilesAndHistory(id){
  await Promise.all([deleteProjectFiles(id),cleanupHistory(id)]);
 }
 async function cleanupOrphanedFiles(){
- if(typeof indexedDB==='undefined')return;
- const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),r=store.openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return;if(!isProjectActive(c.value.projectId))c.delete();c.continue()};tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)}});
+ if(typeof indexedDB==='undefined'||!hasAccount())return;
+ const deleted=new Set([...knownDeletedProjects,LEGACY_LOCAL_ID]);
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction('files','readwrite'),store=tx.objectStore('files'),r=store.openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return;if(deleted.has(c.value.projectId))c.delete();c.continue()};tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error)}});
 }
 async function refreshLegacyTrashButton(){
  if(typeof indexedDB==='undefined')return;
@@ -2546,7 +2678,7 @@ async function permanentlyDeleteProject(p){
  if(!projects.length)purgeOrphanedActiveData();else{persistProjects();persistData()}
  showView('proyectos',{replace:true,force:true});
  try{await cleanupProjectFilesAndHistory(id);if(!projects.length)await Promise.all([cleanupOrphanedFiles(),cleanupHistory()])}catch(error){console.warn('Limpieza local de obra pendiente:',error);alert('La obra ya no está disponible. Queda una limpieza de archivos pendiente; se volverá a intentar al abrir la aplicación.')}
- if(cloudUser){if(cloudSyncBusy)scheduleCloudSync();else await syncCloudToRemote()}
+ if(hasAccount()){if(cloudSyncBusy)scheduleCloudSync();else await syncCloudToRemote()}
  return true;
 }
 async function projectTrash(){
@@ -3169,7 +3301,7 @@ workspace.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button)return;const action=button.dataset.action,d=dataFor();
  if(action==='legacy-trash'){projectTrash();return}
  if(action==='open-project'){openSection('resumen',button.dataset.projectId);return}
- if(action==='new-project'){dialog.showModal();return}
+ if(action==='new-project'){openProjectCreation();return}
  if(!d)return;
  if(action.startsWith('copy-')){copyWork(d,action.slice(5),button.dataset.id);return}
  if(action==='project-home'){openSection('resumen',selectedProjectId);return}
@@ -3375,20 +3507,20 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=184"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=185"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v184')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v185')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v184');
+   sessionStorage.setItem('lqdd-sw-reloaded','v185');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=184',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=185',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=184'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=185'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
-window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
+window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
 function closeAccountDropdown(){
  const menu=$('#accountDropdown'),trigger=$('#profileTopButton');
  if(menu)menu.hidden=true;
@@ -3405,21 +3537,15 @@ $('#accountDropdown')?.addEventListener('click',async event=>{
  const action=event.target.closest('[data-account-action]')?.dataset.accountAction;
  if(!action)return;
  closeAccountDropdown();
- if(action==='profile'&&cloudUser)openProfileDialog();
- else if(action==='login'&&!cloudUser)openCloudDialog();
- else if(action==='logout'&&cloudUser){
-  const {error}=await cloudClient.auth.signOut();
-  if(error){console.error('LQDD sign out:',error);return;}
-  cloudUser=null;refreshProfileIdentity();cloudStatus('Conectar cuenta','info');
- }
+ if(action==='profile'&&hasAccount())openProfileDialog();
+ else if(action==='login'&&!hasAccount())openCloudDialog();
+ else if(action==='logout'&&hasAccount()){try{await signOutAccount()}catch(error){alert('No se pudo cerrar sesión. Inténtalo otra vez.')}}
 });
 document.addEventListener('click',event=>{if(!event.target.closest('.account-menu-wrap'))closeAccountDropdown()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountDropdown()});
 $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
-try{purgeOrphanedActiveData();Promise.all([cleanupOrphanedFiles(),cleanupHistory()]).catch(console.warn)}catch(error){console.warn('Limpieza inicial pendiente:',error)}
-try{renderProjects()}catch(error){console.error('LQDD project startup:',error)}
-cloudStatus('Conectar cuenta','info');
+showAuthGate();
 initCloud();
 window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
 
