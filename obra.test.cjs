@@ -1102,3 +1102,9 @@ test('v186 · se puede conservar una copia ante un conflicto y recuperar la obra
  const localProjects=JSON.parse(a.storage.get('lqdd-projects:account:user-test'));const copy=localProjects.find(p=>p.name==='A (copia local)');
  assert.ok(copy);assert.equal(a.dataFor(copy.id).journal[0].name,'Copia pendiente');assert.equal(a.dataFor('A').journal[0].name,'Versión más reciente de nube');
 });
+test('v186 · una obra nueva se crea en nube una sola vez, incluidos datos y planos',async()=>{
+ const a=app(true),rows={lqdd_projects:[],lqdd_project_data:[],lqdd_project_tombstones:[]};
+ const writes=[];a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},insert(row){writes.push([table,row]);rows[table].push(row);return Promise.resolve({error:null})},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();const p=a.createProject('Nueva obra','Málaga');a.dataFor(p.id).journal=[{name:'Trabajo'}];a.persistData();
+ await a.syncCloudToRemote();assert.equal(writes.length,2);assert.equal(rows.lqdd_project_data[0].workspace_data.journal[0].name,'Trabajo');await a.syncCloudToRemote();assert.equal(writes.length,2);
+});
