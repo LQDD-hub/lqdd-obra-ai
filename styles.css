@@ -1440,3 +1440,13 @@ dialog.ops{margin:auto}
 .quote-component-title{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
 .quote-component-amount{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 .quote-component-rate{margin:0;padding:0 12px 10px;color:#526477;font-size:12px;overflow-wrap:anywhere}
+
+.labour-measurement-status.labour-link-warning{color:#ffd590}
+.quote-material-detail{padding:0 12px 10px;color:#526477;font-size:12px;line-height:1.55}
+.quote-material-detail summary{cursor:pointer;font-weight:650;color:#32516a;padding:3px 0}
+.quote-material-detail ul{padding-left:18px;margin:6px 0 0}
+.quote-material-detail li{overflow-wrap:anywhere}
+.quote-link-review{border-top:1px solid #e8c980;background:#fff3d8;padding:10px 12px;color:#654914;font-size:12px}
+.quote-link-review p{margin:0 0 6px;line-height:1.4}
+.quote-link-review button{font-size:12px;min-height:36px;width:100%}
+.labour-review-option{color:#a26314}
