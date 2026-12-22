@@ -378,12 +378,20 @@ function copyWork(source,kind,key){
   renderProjects();alert('Copia guardada en «'+p.name+'». Se conserva el original.');
  });
 }
+const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['mano-obra','Mano de obra'],['presupuestos','Presupuesto'],['control','Control de obra'],['informes','Informe del proyecto']];
 function contextBar(){
- return '<div class="work-context no-print"><label>Trabajar en<select id="workContext">'+[localWork,...projects].map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>' +'</div>';
+ const section=currentView==='mano-obra'?'mano-obra':activeWorkTab;
+ const sections=PROJECT_SECTIONS.filter(([id])=>id!=='resumen'||selectedProjectId!==LOCAL);
+ return '<div class="work-context no-print"><label>Obra activa<select id="workContext">'+[localWork,...projects].map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
 }
 workspace.addEventListener('change',e=>{
  if(e.target.id==='workContext')openSection(currentView==='mano-obra'?'mano-obra':activeWorkTab,e.target.value);
+ if(e.target.id==='workSection'&&PROJECT_SECTIONS.some(([id])=>id===e.target.value))openSection(e.target.value,selectedProjectId);
 });
+function openBudgetReview(){
+ if(currentView==='obra'&&activeWorkTab==='presupuestos'&&!activeRoute?.quoteOpen){renderModule();return}
+ openSection('presupuestos',selectedProjectId,{quoteOpen:false});
+}
 
 function dataFor(id=selectedProjectId){if(!id)return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
 function project(){return selectedProjectId===LOCAL?localWork:projects.find(p=>p.id===selectedProjectId)||null}
@@ -718,7 +726,7 @@ function saveLabourForm(d,draft,send){
  labourNextDefaults={category:job.category,unit:job.unit,unitPrice:job.unitPrice};
  labourNotice=(send?'Enviado a presupuesto · '+fmt(job.quantity*job.unitPrice)+' €':'Cálculo guardado · '+fmt(job.quantity*job.unitPrice)+' €');
  laborDraft=null;labourEditingId=null;
- renderModule();return true;
+ if(send){renderModule();openBudgetReview()}else renderModule();return true;
 }
 function labourResultHtml(draft){
  return draft?'<section class="labour-result-card"><div class="panel-heading"><div><p class="eyebrow">RESULTADO PROVISIONAL</p><h3>'+esc(draft.name)+'</h3><p>'+fmt(draft.quantity)+' '+esc(draft.unit)+' × '+fmt(draft.unitPrice)+' €/'+esc(draft.unit)+'</p></div><strong class="budget-total">'+fmt(draft.quantity*draft.unitPrice)+' €</strong></div><p class="field-help">Importe a cobrar: '+fmt(draft.quantity*draft.unitPrice)+' € · Coste de personal contratado: '+fmt(labourCostAmount(draft))+' €</p><p class="field-help">'+(draft.measurementName?'Medición vinculada: '+esc(draft.measurementName):'Cantidad introducida por voz o manualmente')+'</p><div class="form-actions"><button type="button" class="primary-button" data-action="save-labour-draft">Guardar cálculo</button><button type="button" class="small-button" data-action="clear-labour-draft">Borrar cálculo</button></div></section>':'';
@@ -726,7 +734,7 @@ function labourResultHtml(draft){
 function renderLabourArea(){
  const d=dataFor(),measurements=d.measurements||[],saved=(d.budget||[]).filter(x=>x.type==='labor'),editing=saved.find(x=>x.id===labourEditingId)||null;
  const entry=laborDraft||editing||labourNextDefaults||{},categoryValue=entry.category||'alicatado',unitValue=entry.unit||'m²',defaultRate=LABOUR_RATES[categoryValue]||20;
- const rows=saved.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><br><small>'+esc(x.categoryLabel||'Trabajo de mano de obra')+'</small></td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.unitPrice)+' €/'+esc(x.unit)+'</td><td><strong>'+fmt(x.quantity*x.unitPrice)+' €</strong></td><td>'+(x.sentToBudget?'<span class="labour-sent">En presupuesto</span>':'<button class="table-action" data-action="send-labour-budget" data-id="'+x.id+'">Pasar a presupuesto</button>')+' <button class="table-action" data-action="copy-labour" data-id="'+x.id+'">Guardar en proyecto</button> <button class="table-action" data-action="edit-labour"  data-id="'+x.id+'">Editar</button> <button class="table-action danger-text" data-action="delete-labour" data-id="'+x.id+'">Borrar</button></td></tr>').join('');
+ const rows=saved.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><br><small>'+esc(x.categoryLabel||'Trabajo de mano de obra')+'</small></td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.unitPrice)+' €/'+esc(x.unit)+'</td><td><strong>'+fmt(x.quantity*x.unitPrice)+' €</strong></td><td>'+(x.sentToBudget?'<button type="button" class="table-action" data-action="workspace-tab" data-tab="presupuestos">Ver presupuesto</button>':'<button class="table-action" data-action="send-labour-budget" data-id="'+x.id+'">Pasar a presupuesto</button>')+' <button class="table-action" data-action="copy-labour" data-id="'+x.id+'">Guardar en proyecto</button> <button class="table-action" data-action="edit-labour"  data-id="'+x.id+'">Editar</button> <button class="table-action danger-text" data-action="delete-labour" data-id="'+x.id+'">Borrar</button></td></tr>').join('');
  const draft=labourResultHtml(laborDraft);
  return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+measurements.map(m=>'<option value="'+esc(m.id)+'" '+(entry.measurementId===m.id?'selected':'')+'>'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('')+'</select></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><label>Coste de personal contratado por unidad (€)<input name="costUnitPrice" type="number" min="0" max="10000000000" step="0.01" value="'+esc(entry.costUnitPrice??0)+'" inputmode="decimal"><small>Si haces tú el trabajo y no pagas a otro trabajador, deja 0. Este coste es privado y no aparece en el presupuesto al cliente.</small></label><details><summary>Calcular coste de personal por rendimiento</summary><div class="form-grid"><label>Coste diario del equipo (€)<input name="crew" type="number" step="any" min="0"></label><label>Unidades por jornada<input name="yield" type="number" min="0.001" step="any"></label></div><button type="button" class="small-button" data-action="apply-yield">Aplicar coste de personal</button></details><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = cantidad × coste de personal contratado por unidad. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Trabajo</th><th>Cantidad</th><th>Tarifa</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
 }
@@ -1865,7 +1873,7 @@ function mount(){
    for(const x of items)d.budget.push({id:uid(),source:'materials-calculation',sourceId:k,calculationGroupId:k,name:(x.calculationName?x.calculationName+' · ':'')+x.name,unit:x.materialUnit||'ud',quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
    d.budgetQuoteReady=false;
   }))return;
-  records();msg('Partidas guardadas en el presupuesto.');goto(root);
+  records();msg('Partidas guardadas en el presupuesto.');openBudgetReview();
  }
  function printShop(){
   const pending=d.materials.some(x=>materialNeedsReview(d,x));if(pending&&!confirm('Hay materiales pendientes de revisar. ¿Imprimir las cantidades anteriores?'))return;
@@ -2284,7 +2292,7 @@ function renderControl(d){
  <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal y otros gastos antes de cerrar. La previsión no se borra.'}</small>
  </div>
  <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
- <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="report">Informe / PDF</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
+ <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-action="workspace-tab" data-tab="informes">Ver informe de obra</button><button data-ops="report">Informe de costes / PDF</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
  <label>Objetivo del equipo (m²)<input id="opsGoal" type="number" step=".01" min="0" value="${esc(d.targetArea||'')}" placeholder="Metros de un mismo trabajo"></label>
  <p>${fmt(done)} m² realizados · ${fmt(rate)} m²/día ${rate&&d.targetArea?' · '+Math.ceil(remaining/rate)+' días de trabajo restantes':''}. Para estimar el plazo, reparte los metros del equipo entre los trabajadores sin repetirlos.</p>
  <form id="opsEntry"><h3>Añadir al diario</h3><div class="ops-fields">
@@ -2633,8 +2641,8 @@ function updateLiveTotal(formId){
 }
 
 function renderReports(){
- const d=dataFor(),p=project(),budgetLines=d.budget.filter(b=>b.type!=='labor'),total=budgetLines.reduce((s,b)=>s+b.quantity*b.unitPrice,0);
- return '<section class="module-panel report-sheet" id="printReport"><div class="panel-heading report-heading"><div><p class="eyebrow">LQDD OBRA AI</p><h3>Informe del proyecto</h3><p>'+esc(p.name)+' · '+esc(p.location||'Ubicación no indicada')+'</p></div><button type="button" class="small-button" data-action="workspace-home">← Cerrar informe</button></div><div class="report-kpis"><div><small>Mediciones</small><strong>'+d.measurements.length+'</strong></div><div><small>Materiales</small><strong>'+d.materials.length+'</strong></div><div><small>Partidas</small><strong>'+d.budget.length+'</strong></div><div><small>Presupuesto</small><strong>'+fmt(total)+' €</strong></div></div><h4>Mediciones</h4>'+(d.measurements.length?'<ul>'+d.measurements.map(m=>'<li>'+esc(m.name)+': '+fmt(m.result)+' '+esc(m.unit)+'</li>').join('')+'</ul>':'<p>Sin mediciones registradas.</p>')+'<h4>Materiales</h4>'+(d.materials.length?'<ul>'+d.materials.map(m=>'<li>'+esc(m.name)+': '+fmt(m.calculated)+' '+esc(m.materialUnit)+'</li>').join('')+'</ul>':'<p>Sin cálculos de materiales.</p>')+'<h4>Presupuesto</h4>'+(budgetLines.length?'<ul>'+budgetLines.map(b=>'<li>'+esc(b.name)+': '+fmt(b.quantity*b.unitPrice)+' €</li>').join('')+'</ul>':'<p>Sin partidas de presupuesto.</p>')+'<p class="formula-note">Este informe refleja los datos introducidos por el usuario. Revisa las mediciones, rendimientos y precios antes de utilizarlo como documento contractual o de ejecución.</p><div class="form-actions no-print"><button class="primary-button" data-action="print-report">Imprimir / Guardar PDF</button><button class="small-button" data-action="export-project">Exportar datos CSV</button><button type="button" class="small-button" data-action="workspace-home">← Volver a los apartados</button></div></section>';
+ const d=dataFor(),p=project(),budgetLines=d.budget.filter(b=>b.type!=='labor'),total=cents(budgetLines.reduce((s,b)=>s+cents(num(b.quantity)*num(b.unitPrice)),0));
+ return '<section class="module-panel report-sheet" id="printReport"><div class="panel-heading report-heading"><div><p class="eyebrow">LQDD OBRA AI</p><h3>Informe del proyecto</h3><p>'+esc(p.name)+' · '+esc(p.location||'Ubicación no indicada')+'</p></div><button type="button" class="small-button" data-action="workspace-home">← Cerrar informe</button></div><div class="report-kpis"><div><small>Mediciones</small><strong>'+d.measurements.length+'</strong></div><div><small>Materiales</small><strong>'+d.materials.length+'</strong></div><div><small>Partidas</small><strong>'+budgetLines.length+'</strong></div><div><small>Partidas sin IVA</small><strong>'+fmt(total)+' €</strong></div></div><h4>Mediciones</h4>'+(d.measurements.length?'<ul>'+d.measurements.map(m=>'<li>'+esc(m.name)+': '+fmt(m.result)+' '+esc(m.unit)+'</li>').join('')+'</ul>':'<p>Sin mediciones registradas.</p>')+'<h4>Materiales</h4>'+(d.materials.length?'<ul>'+d.materials.map(m=>'<li>'+esc(m.name)+': '+fmt(m.calculated)+' '+esc(m.materialUnit)+'</li>').join('')+'</ul>':'<p>Sin cálculos de materiales.</p>')+'<h4>Presupuesto</h4>'+(budgetLines.length?'<ul>'+budgetLines.map(b=>'<li>'+esc(b.name)+': '+fmt(b.quantity*b.unitPrice)+' €</li>').join('')+'</ul>':'<p>Sin partidas de presupuesto.</p>')+'<p class="formula-note">Resumen actualizado de la obra. Los datos se editan en cada apartado y se reflejan aquí automáticamente. El control de costes, los gastos y los beneficios se consultan en Control de obra.</p><div class="form-actions no-print"><button type="button" class="small-button" data-action="workspace-tab" data-tab="mediciones">Ver mediciones</button><button type="button" class="small-button" data-action="workspace-tab" data-tab="materiales">Ver materiales</button><button type="button" class="small-button" data-action="workspace-tab" data-tab="presupuestos">Ver presupuesto</button><button type="button" class="small-button" data-action="workspace-tab" data-tab="control">Ver control de obra</button></div><div class="form-actions no-print"><button class="primary-button" data-action="print-report">Imprimir / Guardar PDF</button><button class="small-button" data-action="export-project">Exportar datos CSV</button><button type="button" class="small-button" data-action="workspace-home">← Volver a los apartados</button></div></section>';
 }
 function renderAssistant(){
  const d=dataFor();
@@ -3031,8 +3039,8 @@ workspace.addEventListener('click',async event=>{
   const previous=d.budget;d.budget=previous.map(x=>({...x}));const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');
   if(!item){d.budget=previous;return}
   if(item.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===item.measurementId))){d.budget=previous;return alert('Actualiza primero la medición desde el plano de origen.')}
-  if(d.budget.some(x=>x.source==='labour'&&x.sourceId===item.id)){d.budget=previous;return alert('Este trabajo ya está en el presupuesto.')}
-  labourBudgetLink(d,item,true);if(persistData()){labourNotice='Enviado a presupuesto · '+fmt(item.quantity*item.unitPrice)+' €';renderModule()}else d.budget=previous;return;
+  if(d.budget.some(x=>x.source==='labour'&&x.sourceId===item.id)){d.budget=previous;openBudgetReview();return}
+  labourBudgetLink(d,item,true);if(persistData()){labourNotice='Enviado a presupuesto · '+fmt(item.quantity*item.unitPrice)+' €';openBudgetReview()}else d.budget=previous;return;
  }
  if(action==='delete-labour'){
   const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(!confirm('¿Borrar este cálculo de mano de obra?'))return;d.budget=d.budget.filter(x=>x.id!==item.id&&x.sourceId!==item.id);if(labourEditingId===item.id){labourEditingId=null;laborDraft=null}persistData();renderModule();return;
@@ -3173,13 +3181,13 @@ workspace.addEventListener('click',async event=>{
   const groupId=button.dataset.id,items=d.materials.filter(m=>m.calculationMode==='advanced-system'&&(m.calculationGroupId||('legacy-'+m.measurementId+'-'+(m.system||m.calculationName||'materials')) )===groupId);
   if(!items.length){alert('No se han encontrado los materiales de este cálculo.');return}
   if(items.some(x=>materialNeedsReview(d,x)))return alert('Actualiza las mediciones y materiales pendientes antes de presupuestar.');
-  if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){alert('Este cálculo ya está incorporado al presupuesto de esta obra.');return}
+  if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){openBudgetReview();return}
   const groupName=items[0].calculationName||'Cálculo de materiales';
   items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,name:groupName+' · '+m.name,unit:m.materialUnit||'ud',quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
-  if(persistData()){alert('Cálculo añadido al presupuesto de «'+(project()?.name||'esta obra')+'». Ya puedes abrirlo en Presupuestos.');openSection('presupuestos',selectedProjectId)}
+  if(persistData())openBudgetReview();else d.budget=d.budget.filter(line=>!(line.source==='materials-calculation'&&line.sourceId===groupId));
   return;
  }
- if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(d.budget.some(x=>x.materialId===m.id)){alert('Este material ya está incorporado al presupuesto.');return}d.budget.push({id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice});persistData();renderModule();return}
+ if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
  if(action==='remove-logo'){delete d.budgetQuote.logo;persistData();renderModule();return}
  if(action==='extra-cost'){
   const name=prompt('Concepto','Transporte')?.trim();if(!name)return;
@@ -3197,8 +3205,8 @@ workspace.addEventListener('click',async event=>{
  if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert(planReviewLabel(m));
-  if(d.budget.some(x=>x.measurementId===m.id&&x.type!=='labor'&&!x.materialId)){alert('Esta medición ya está importada al presupuesto.');return}
-  d.budget.push({id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0});persistData();renderModule();return;
+  if(d.budget.some(x=>x.measurementId===m.id&&x.type!=='labor'&&!x.materialId)){openBudgetReview();return}
+  const line={id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return;
  }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
  if(action==='print-report'){window.print();return}
@@ -3216,17 +3224,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=176"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=177"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v176')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v177')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v176');
+   sessionStorage.setItem('lqdd-sw-reloaded','v177');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=176',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=177',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=176'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=177'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

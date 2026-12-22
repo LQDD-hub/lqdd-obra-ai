@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v176 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=176'));assert.ok(sw.includes(path+'?v=176'));}
- assert.ok(sw.includes('lqdd-obra-ai-v176'));assert.ok(script.includes("register('./sw.js?v=176'"));
+test('v177 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=177'));assert.ok(sw.includes(path+'?v=177'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v177'));assert.ok(script.includes("register('./sw.js?v=177'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -693,8 +693,8 @@ test('Vista 3D: color de estancias y pavimento configurable, profundidad indepen
  const r={points:[{x:0,y:0},{x:4,y:0},{x:4,y:4},{x:0,y:4}]};
  const label=a.roomLabelPlacement(r,1,.4,[{x:2,y:2,width:1.5,depth:2,angle:0}],{});assert.equal(label.overlaps,0);
 });
-test('Mano de obra · calcular y enviar juntos, sin redirigir y sin duplicar coste ni partida al editar',async()=>{
- const a=app();a.target('Obra laboral');
+test('Mano de obra · calcular y enviar abre presupuesto de la misma obra; atrás y edición sin duplicados',async()=>{
+ const a=app(true);a.target('Obra laboral');
  const d=a.dataFor('Obra laboral'),form=a.element('#labourForm');
  const fields={name:{value:'Alicatado baño'},category:{value:'alicatado'},unit:{value:'m²'},quantity:{value:'25'},unitPrice:{value:'22.50'},costUnitPrice:{value:'12'},measurementId:{value:''}};
  form.elements={namedItem:k=>fields[k]};form.reportValidity=()=>true;a.openSection('mano-obra','Obra laboral');
@@ -704,19 +704,20 @@ test('Mano de obra · calcular y enviar juntos, sin redirigir y sin duplicar cos
  await click('calculate-labour');assert.equal(d.budget.length,0);assert.match(a.element('#labourResultSlot').innerHTML,/562,5/);assert.equal(fields.quantity.value,'25');
  // Latest inputs, not the previously calculated provisional result.
  fields.unitPrice.value='24';await click('send-labour-direct');
- assert.equal(a.routeState().currentView,'mano-obra');assert.equal(d.budget.length,2);
+ assert.equal(a.routeState().currentView,'obra');assert.equal(a.routeState().activeWorkTab,'presupuestos');assert.equal(a.routeState().selectedProjectId,'Obra laboral');assert.equal(d.budget.length,2);
  const job=d.budget.find(x=>x.type==='labor'),line=d.budget.find(x=>x.source==='labour');assert.equal(line.sourceId,job.id);assert.equal(line.quantity,25);assert.equal(line.unitPrice,24);assert.equal(job.sentToBudget,true);assert.equal(a.costPlan(d).planned.labour,300);
- assert.match(a.renderLabourArea(),/Enviado a presupuesto · 600 €/);
+ assert.match(a.renderBudget(),/600 €/);
+ a.backToPrevious();assert.equal(a.routeState().currentView,'mano-obra');assert.equal(a.routeState().selectedProjectId,'Obra laboral');
  assert.match(a.renderLabourArea(),/name="quantity"[^>]*value=""/);
- assert.match(a.renderLabourArea(),/name="unitPrice"[^>]*value="24"/);
  assert.equal(a.dataFor().budget.length,2);
  // Editing the saved job and sending again modifies the existing line.
  await click('edit-labour',job.id);fields.quantity.value='30';await click('send-labour-direct');
  assert.equal(d.budget.length,2);assert.equal(d.budget.find(x=>x.source==='labour').id,line.id);assert.equal(d.budget.find(x=>x.source==='labour').quantity,30);assert.equal(a.costPlan(d).planned.labour,360);
+ a.backToPrevious();assert.equal(a.routeState().currentView,'mano-obra');
  // A second independent job can have a different quantity, even without calculating first.
  fields.name.value='Solería';fields.category.value='solado';fields.quantity.value='12';fields.unitPrice.value='20';fields.costUnitPrice.value='0';await click('send-labour-direct');
  assert.equal(d.budget.length,4);assert.equal(a.costPlan(d).planned.labour,360);
- assert.equal(a.routeState().currentView,'mano-obra');
+ assert.equal(a.routeState().currentView,'obra');assert.equal(a.routeState().activeWorkTab,'presupuestos');
 });
 test('Mano de obra · rechaza entrada inválida, conserva vínculo y admite tarifa cero expresamente introducida',()=>{
  const a=app(),d=a.dataFor(),fields={name:'Rodapié',category:'rodapie',unit:'ml',quantity:'',unitPrice:'7',measurementId:''};
@@ -791,4 +792,22 @@ test('Cierre · al reabrir se conservan gastos definitivos introducidos manualme
  const a=app(),d=a.dataFor();const before=a.costs(d);d.costClosure={basis:before.basis,amounts:{materials:0,labour:0,other:55}};
  let c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),['other']);assert.equal(s.defaults.other,55);
  d.journal=[{kind:'Transporte',units:1,rate:60}];c=a.costs(d);s=a.closeCostSelection(d,c);assert.equal(s.defaults.other,60);
+});
+
+test('Navegación por apartados: Ir a conserva la obra y Atrás conserva la procedencia; medición al presupuesto sin duplicar',async()=>{
+ const a=app(true);a.target('A');a.target('B');a.element('#labourForm').elements={namedItem:()=>({value:''})};a.openSection('mano-obra','A');
+ const root=a.element('#projectWorkspace');
+ const change=root.events.change.find(fn=>fn.toString().includes('workSection'));
+ assert.match(root.innerHTML,/id="workSection"/);
+ change({target:{id:'workSection',value:'mediciones'}});
+ assert.equal(a.routeState().activeWorkTab,'mediciones');assert.equal(a.routeState().selectedProjectId,'A');
+ const d=a.dataFor('A');d.measurements.push({id:'m-nav',name:'Pared',unit:'m²',result:12});
+ const click=async(action,id)=>root.events.click.find(fn=>fn.toString().includes('send-labour-direct'))({target:{closest:()=>({dataset:{action,id}})}});
+ await click('import-measurement','m-nav');assert.equal(a.routeState().activeWorkTab,'presupuestos');assert.equal(a.routeState().selectedProjectId,'A');
+ assert.equal(d.budget.length,1);assert.equal(d.budget[0].quantity,12);assert.equal(a.dataFor('B').budget.length,0);
+ a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'mediciones');
+ await click('import-measurement','m-nav');assert.equal(d.budget.length,1);assert.equal(a.routeState().activeWorkTab,'presupuestos');
+ change({target:{id:'workSection',value:'control'}});assert.equal(a.routeState().activeWorkTab,'control');assert.match(root.innerHTML,/Ver informe de obra/);
+ change({target:{id:'workSection',value:'informes'}});assert.equal(a.routeState().activeWorkTab,'informes');assert.match(root.innerHTML,/Ver control de obra/);
+ a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'control');a.backToPrevious();assert.equal(a.routeState().activeWorkTab,'presupuestos');
 });
