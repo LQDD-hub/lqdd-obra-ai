@@ -1431,3 +1431,12 @@ dialog.ops{margin:auto}
 .labour-saved-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
 .labour-saved-actions button{min-height:42px}
 .labour-send-pending{width:100%;margin-top:12px;min-height:44px}
+
+/* Partidas del presupuesto: materiales y ejecución comparten cabecera y subtotal. */
+.quote-measure-reference{margin:0;padding:0 12px 10px;color:#526477;font-size:12px}
+.quote-component-title{padding:10px 12px 4px;border-top:1px solid #dce5ec;color:#183650;font-size:14px;overflow-wrap:anywhere;line-height:1.4}
+.quote-table .quote-group-heading td,.quote-table .quote-group-total td{background:#e8f0f6!important;color:#16344d}
+.quote-table .quote-group-heading{break-after:avoid}
+.quote-component-title{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
+.quote-component-amount{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.quote-component-rate{margin:0;padding:0 12px 10px;color:#526477;font-size:12px;overflow-wrap:anywhere}
