@@ -1,5 +1,5 @@
-const CACHE='lqdd-obra-ai-v171';
-const FILES=['./','./index.html','./styles.css?v=171','./src/modules/measurements/parser.js?v=141','./app.js?v=171','./src/modules/plans/plan-editor.js?v=171','./src/modules/plans/voice-drawing.js?v=3','./src/modules/plans/plan-import.js?v=171','./src/modules/plans/plan-designer.js?v=171','./src/modules/plans/plan-creator.js?v=171','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/launch-192.png','./assets/launch-512.png','./assets/obra-192.png','./assets/obra-512.png'];
+const CACHE='lqdd-obra-ai-v172';
+const FILES=['./','./index.html','./styles.css?v=172','./src/modules/measurements/parser.js?v=141','./app.js?v=172','./src/modules/plans/plan-editor.js?v=172','./src/modules/plans/voice-drawing.js?v=3','./src/modules/plans/plan-import.js?v=172','./src/modules/plans/plan-designer.js?v=172','./src/modules/plans/plan-creator.js?v=172','./data/material-yields-es.js','./manifest.webmanifest','./assets/lqdd-mark.svg','./assets/app-icon.svg','./assets/lqdd-obra-ai.svg','./assets/favicon.svg','./assets/launch-192.png','./assets/launch-512.png','./assets/obra-192.png','./assets/obra-512.png'];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });

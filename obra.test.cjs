@@ -79,8 +79,8 @@ test('Mano de obra y presupuesto con recargo, descuento e IVA',()=>{
 test('Geometría de puertas y ventanas',()=>{
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  const o={id:1,t:.5,width:1,height:2,wallId:'w'};
- const ctx={current:{openings:[o]}};
- vm.runInNewContext(script.slice(script.indexOf('function fits('),script.indexOf('function selectElement')),ctx);
+ const ctx={current:{walls:[],openings:[o]}};
+ vm.runInNewContext(script.slice(script.indexOf('function collinearOverlap('),script.indexOf('function groupGeometryValid('))+script.slice(script.indexOf('function fits('),script.indexOf('function selectElement')),ctx);
  assert.ok(ctx.wallFits({id:'w'},4));assert.ok(!ctx.wallFits({id:'w'},.8));
  assert.ok(!ctx.fits({...o,id:2,t:.6},4));assert.ok(ctx.fits({...o,id:2,t:.8},4))
 });
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v171 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=171'));assert.ok(sw.includes(path+'?v=171'));}
- assert.ok(sw.includes('lqdd-obra-ai-v171'));assert.ok(script.includes("register('./sw.js?v=171'"));
+test('v172 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=172'));assert.ok(sw.includes(path+'?v=172'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v172'));assert.ok(script.includes("register('./sw.js?v=172'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{

@@ -1310,3 +1310,14 @@ dialog.ops{margin:auto}
  .ops-cost-table tfoot tr{border-bottom:0}
  .ops-cost-table tfoot td:before{font-weight:500}
 }
+
+/* v172: one editing workspace and direct door handing. */
+#planViewer #lqddAdvanced,#planViewer #lqddScale,#planViewer #lqddScaleForm,#planViewer #lqddCalibrationCancel{display:none!important}
+#planViewer .lqdd-cad-layout>.lqdd-editor .pc-copybar{display:flex;flex-direction:column;align-items:stretch}
+#planViewer .lqdd-cad-layout>.lqdd-editor .pc-copybar [hidden]{display:none!important}
+#planCreatorMount .pc-door-presets,#planCreatorMount .plan-door-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+#planCreatorMount .pc-door-presets[hidden]{display:none!important}
+#planCreatorMount .pc-door-presets button,#planCreatorMount .plan-door-buttons button{padding:3px;font-size:11px;line-height:1.12;min-height:36px;white-space:normal;overflow-wrap:normal}
+#planCreatorMount [data-pc-door-preset][aria-pressed="true"]{border:2px solid #ffab57;background:#50351d;color:#ffe0b4}
+#planCreatorMount .pc-calibration-banner{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;background:#3d301b;color:#ffe0a2;font-size:11px;min-height:32px}
+#planCreatorMount .pc-calibration-banner button{font-size:11px;min-height:32px;padding:4px 6px}

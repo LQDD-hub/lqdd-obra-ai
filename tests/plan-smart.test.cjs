@@ -130,3 +130,47 @@ test('Editar un muro del conjunto continúa uniendo sus esquinas y tabique en T,
  const old={walls:a.templateSegments('l',{x:0,y:0},{x:4,y:3}).map((z,i)=>({...z,id:'old'+i,height:2.5,thickness:.15})),openings:[],elements:[]};a.setup(old);assert.equal(a.pickPiece({x:1,y:0}).kind,'wall');
  a.select('wall','old0');a.groupOldContour();assert.ok(old.walls.every(w=>w.groupId===old.walls[0].groupId));assert.equal(a.state().selected.kind,'group');assert.equal(a.enclosures(old.walls).length,1);
 });
+function sharedAPI(){
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={physicalPlan,modelGeometry,enclosures,wallMeasurements,openingCollision,doorGeometry,openingProjection,groupTranslation,groupGeometryValid,roomsWithoutAccess,removeWalls,rescaleImportedPlan,calibrated,templateSegments,
+ setup:p=>{current=p;scale=50;snapEnabled=true;snapStep=.1}};})();`),context);
+ return context.api;
+}
+const rect=(a,id,x1,y1,x2,y2)=>a.templateSegments('rect',{x:x1,y:y1},{x:x2,y:y2}).map((w,i)=>({...w,id:id+i,groupId:id,height:2.5,thickness:.15}));
+test('Dos plantillas comparten una sola pared: conservan las figuras, dos estancias y no duplican mediciones',()=>{
+ const a=sharedAPI(),left=rect(a,'a',0,0,4,3),right=rect(a,'b',4,0,8,3),p={id:'p',walls:[...left,...right],openings:[],elements:[]};a.setup(p);
+ assert.equal(a.groupGeometryValid(right,left),true);
+ assert.equal(p.walls.length,8);assert.equal(a.physicalPlan(p).walls.length,7);
+ const rooms=a.enclosures(p.walls);assert.equal(rooms.length,2);near(rooms.reduce((s,r)=>s+r.area,0),24);
+ near(a.wallMeasurements(p).reduce((s,w)=>s+w.length,0),25);
+ const moved=right.map(w=>({...w,x1:w.x1+.8,x2:w.x2+.8}));assert.equal(a.physicalPlan({...p,walls:[...left,...moved]}).walls.length,8);
+});
+test('Muro parcialmente compartido y unido por un tramo puente: longitud sin duplicados y prioridad del muro anterior',()=>{
+ const a=sharedAPI(),w=[wall('existing',0,0,4,0),wall('later',6,0,9,0),wall('bridge',7,0,2,0)];
+ const p={id:'p',walls:w,openings:[],elements:[]};const physical=a.physicalPlan(p);
+ assert.equal(physical.walls.length,1);assert.equal(physical.walls[0].id,'existing');near(physical.walls[0].x1,0);near(physical.walls[0].x2,9);
+ near(a.wallMeasurements(p)[0].length,9);
+ const left=rect(a,'l',0,0,4,4),right=rect(a,'r',4,1,7,3);const rooms=a.enclosures([...left,...right]);assert.equal(rooms.length,2);near(rooms.reduce((s,r)=>s+r.area,0),22);
+});
+test('Puerta en pared compartida: único hueco físico, cuatro giros, medición única y acceso para ambas estancias',()=>{
+ const a=sharedAPI(),left=rect(a,'a',0,0,4,3),right=rect(a,'b',4,0,8,3),o={id:'door',type:'door',wallId:'b3',t:.4,width:1,height:2.1,sill:0,right:false,outside:false},p={id:'p',walls:[...left,...right],openings:[o],elements:[]};a.setup(p);
+ const physical=a.physicalPlan(p),projected=physical.openings[0];assert.equal(projected.wallId,'a1');near(projected.t,.6);assert.equal(projected.right,true);assert.equal(projected.outside,true);
+ const model=a.modelGeometry(p);assert.equal(model.panels.length,1);assert.equal(model.panels[0].kind,'door');
+ near(a.wallMeasurements(p).reduce((s,w)=>s+w.openingArea,0),2.1);
+ assert.equal(a.roomsWithoutAccess(a.enclosures(p.walls),p).length,0);
+ assert.equal(a.openingCollision({...o,id:'duplicate',wallId:'a1',t:.6},p.walls,p.openings),true);
+ for(const right of [false,true])for(const outside of [false,true]){
+  const g=a.doorGeometry(0,0,1,0,.5,{right,outside,swingAngle:90});near(g.hinge.x,right?.5:-.5);near(g.leaf.y,outside?-1:1);
+ }
+ a.removeWalls(new Set(right.map(w=>w.id)));assert.equal(p.openings.length,1);assert.equal(p.openings[0].wallId,'a1');near(p.openings[0].t,.6);
+});
+test('El encaje prioriza el lado común completo y conserva el conjunto rígido',()=>{
+ const a=sharedAPI(),left=rect(a,'a',0,0,4,3),right=rect(a,'b',5,0,9,3);a.setup({walls:[...left,...right],openings:[],elements:[]});
+ const d=a.groupTranslation(right,-1.15,.02,left,.28);near(d.x,-1);near(d.y,0);
+});
+test('Calibración en el editor único escala el plano y el fondo juntos, no modifica alturas y marca confirmación',()=>{
+ const a=sharedAPI(),p={id:'p',walls:[wall('w',0,0,4,0)],openings:[{wallId:'w',width:.8,height:2.1,t:.5}],elements:[{x:1,y:2,width:1,depth:2,height:.8}],background:{width:12,height:8,scaleConfirmed:false},sourceRoomLabels:[{x:1,y:2,text:'Cocina'}],scanReview:{gaps:[{x1:0,x2:1,y1:1,y2:1,width:1}]}};
+ assert.equal(a.calibrated(p),false);assert.equal(a.rescaleImportedPlan(p,1.25),true);near(p.walls[0].x2,5);near(p.background.width,15);near(p.openings[0].width,1);near(p.openings[0].height,2.1);near(p.elements[0].depth,2.5);near(p.sourceRoomLabels[0].x,1.25);near(p.scanReview.gaps[0].width,1.25);assert.equal(a.calibrated(p),true);
+ const importer=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');const entry=importer.slice(importer.indexOf('async function sendToCreator'),importer.indexOf('function panel()'));
+ assert.match(entry,/LQDDImportDrawing\(\{base,width,height,ratio,scaleConfirmed/);assert.doesNotMatch(entry,/askScale\(true\)/);assert.match(source,/const reopen=!!prev/);
+});
