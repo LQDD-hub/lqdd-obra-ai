@@ -361,14 +361,14 @@ function copyWork(source,kind,key){
    if(dest.budget.some(x=>x.type!=='labor')&&!confirm('¿Añadir las partidas nuevas al presupuesto existente conservando sus condiciones?'))return false;
    if(!dest.budget.some(x=>x.type!=='labor')&&source.budgetQuote)dest.budgetQuote={...source.budgetQuote,number:nextQuoteNumber(new Date().getFullYear())};
    for(const row of source.budget.filter(x=>x.type!=='labor')){
-    measurement(row.measurementId);
+    measurement(budgetMeasurementId(source,row));
     if(row.calculationGroupId)materials(row.calculationGroupId);
     if(row.materialId)materials('single-'+row.materialId);
     if(row.source==='labour'){
      const job=source.budget.find(x=>x.id===row.sourceId);
      if(job){measurement(job.measurementId);add('budget',job);dest.budget.find(x=>x.id===job.id).sentToBudget=true}
     }
-    if(dest.budget.some(x=>x.type!=='labor'&&((row.calculationGroupId&&x.calculationGroupId===row.calculationGroupId&&!added.has(x.id))||(row.measurementId&&x.measurementId===row.measurementId)||(row.source==='labour'&&x.sourceId===row.sourceId))))continue;
+    if(dest.budget.some(x=>x.type!=='labor'&&((row.calculationGroupId&&x.calculationGroupId===row.calculationGroupId&&!added.has(x.id))||(isMeasurementBudgetLine(row)&&row.measurementId&&isMeasurementBudgetLine(x)&&x.measurementId===row.measurementId)||(row.source==='labour'&&x.sourceId===row.sourceId))))continue;
     add('budget',row);
    }
   }
@@ -1916,10 +1916,10 @@ function mount(){
   if(!change(()=>{
    if(include){
     const job={id:uid(),type:'labor',name:'Mano de obra · '+source.name,unit:'m²',quantity:source.result,unitPrice:source.proposedRate,category:labourCategory(source.name),measurementName:source.name,measurementId:source.id,sentToBudget:true};
-    d.budget.push(job,{id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice});
+    d.budget.push(job,{id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice,measurementId:source.id});
    }
    d.budget=d.budget.filter(x=>!(x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId));
-   for(const x of items)d.budget.push({id:uid(),source:'materials-calculation',sourceId:k,calculationGroupId:k,name:(x.calculationName?x.calculationName+' · ':'')+x.name,unit:x.materialUnit||'ud',quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
+   for(const x of items)d.budget.push({id:uid(),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+x.name,unit:x.materialUnit||'ud',quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
    d.budgetQuoteReady=false;
   }))return;
   records();msg('Partidas guardadas en el presupuesto.');openBudgetReview();
@@ -2556,57 +2556,92 @@ function defaultBudgetQuote(){
  const meta=cloudUser?.user_metadata||{};
  return {number:nextQuoteNumber(today.getFullYear()),date,validity:'15',businessName:currentProfile().company||currentProfile().fullName||currentProfile().username||'',businessTaxId:'',businessAddress:'',businessPhone:meta.phone||'',businessEmail:cloudUser?.email||'',clientName:'',clientTaxId:'',clientAddress:'',clientPhone:'',clientEmail:'',workAddress:project()?.location||'',vatRate:'21',discountRate:'0',paymentTerms:'A convenir',notes:'',};
 }
+// Partidas compartidas: sólo se agrupan por identidad de medición, nunca por parecido de nombres.
+function isMeasurementBudgetLine(b){return b.type!=='labor'&&!b.materialId&&!b.calculationGroupId&&!b.sourceId&&!b.source}
+function budgetMeasurementId(d,b,materials=materialGroups(d)){
+ const exists=id=>!!id&&(d.measurements||[]).some(m=>m.id===id);
+ if(b.source==='labour'){
+  const job=(d.budget||[]).find(x=>x.type==='labor'&&x.id===b.sourceId);
+  if(job)return exists(job.measurementId)?job.measurementId:null;
+ }
+ if(exists(b.measurementId))return b.measurementId;
+ if(b.materialId){const m=(d.materials||[]).find(x=>x.id===b.materialId);return exists(m?.measurementId)?m.measurementId:null}
+ const k=b.calculationGroupId||(b.source==='materials-calculation'?b.sourceId:null);
+ const linked=k?materials.get(k):null;
+ // A legacy calculation can be recovered only when all its saved products share one valid measurement.
+ if(linked?.length&&exists(linked[0].measurementId)&&linked.every(m=>m.measurementId===linked[0].measurementId))return linked[0].measurementId;
+ return null;
+}
+function budgetPartGroups(d,entries){
+ const groups=new Map(),materials=materialGroups(d),measurements=new Map((d.measurements||[]).map(m=>[m.id,m]));
+ entries.filter(b=>b.type!=='labor').forEach((b,index)=>{
+  const id=budgetMeasurementId(d,b,materials),measurement=measurements.get(id);
+  const calculation=b.calculationGroupId||(b.source==='materials-calculation'?b.sourceId:null);
+  const key=measurement?'measurement:'+id:calculation?'calculation:'+calculation:'line:'+index;
+  if(!groups.has(key))groups.set(key,{key,measurement,title:measurement?.name||(calculation?String(b.name||'Cálculo de materiales').split(' · ')[0]:b.name)||'Partida',items:[],total:0});
+  groups.get(key).items.push(b);
+ });
+ for(const g of groups.values()){
+  g.items.sort((a,b)=>Number(a.source==='labour')-Number(b.source==='labour'));
+  g.total=cents(g.items.reduce((n,b)=>n+budgetAmount(b),0));
+ }
+ return [...groups.values()];
+}
+function budgetComponentName(b){
+ const name=String(b.name||'Partida');
+ if(b.source==='labour')return /^Mano de obra(?:\s|$)/i.test(name)?name:'Mano de obra · '+name;
+ if(b.materialId)return /^Suministro de /i.test(name)?name:'Suministro de '+name;
+ return name;
+}
+function quotePartComponents(group){
+ const components=[],calculations=new Map();
+ for(const b of group.items){
+  const key=b.calculationGroupId||(b.source==='materials-calculation'?b.sourceId:null);
+  // The zero-price measurement is a reference, not an additional supply or job.
+  if(group.measurement&&group.items.length>1&&isMeasurementBudgetLine(b)&&!num(b.unitPrice))continue;
+  if(!key){components.push({...b,name:budgetComponentName(b)});continue}
+  const segments=String(b.name||'Partida').split(' · '),title=segments.shift();
+  if(!calculations.has(key)){
+   const item={name:group.measurement?'Materiales · '+title:title,unit:'partida',quantity:1,unitPrice:0,materials:[]};calculations.set(key,item);components.push(item);
+  }
+  const item=calculations.get(key),description=segments.filter(x=>x!==title).join(' · ');
+  if(description&&!item.materials.includes(description))item.materials.push(description);
+  item.unitPrice=cents(item.unitPrice+budgetAmount(b));
+ }
+ for(const item of calculations.values())if(item.materials.length)item.name+=' — Suministro de materiales: '+item.materials.join('; ')+'.';
+ return components.length?components:group.items;
+}
 function renderProfessionalBudgetQuote(d,entries){
  const q=d.budgetQuote||(d.budgetQuote=defaultBudgetQuote());
  if(/^LQDD-\d{4}-\d+$/.test(q.number||''))q.number=q.number.slice(5);
  if(q.businessName==='LQDD OBRA AI')q.businessName=currentProfile().company||currentProfile().fullName||currentProfile().username||'';
  const amounts=quoteAmounts(q,entries),{subtotal,discountRate,discount,base,vatRate,vat,total}=amounts;
  entries=amounts.entries;
- const cash=cents;
  const field=(key,label,type='text',placeholder='')=>'<label class="quote-field"><span>'+label+'</span><input type="'+type+'" data-quote-field="'+key+'" value="'+esc(q[key]||'')+'" placeholder="'+esc(placeholder)+'"></label>';
  const price=(v,digits=2)=>num(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:digits});
- const quoteGroups=new Map(),lines=[];
- entries.forEach((b,index)=>{
-  if(!b.calculationGroupId&&b.source!=='materials-calculation'){lines.push(b);return}
-  const key=b.calculationGroupId||b.sourceId||b.id||'material-'+index;
-  const segments=String(b.name||'Partida').split(' · '),title=segments.shift();
-  if(!quoteGroups.has(key)){
-   const group={name:title,unit:'partida',quantity:1,unitPrice:0,materials:[]};
-   quoteGroups.set(key,group);lines.push(group);
-  }
-  const group=quoteGroups.get(key),description=segments.filter(x=>x!==title).join(' · ');
-  if(description&&!group.materials.includes(description))group.materials.push(description);
-  group.unitPrice=cents(group.unitPrice+cents(num(b.quantity)*num(b.unitPrice)));
- });
- for(const group of quoteGroups.values())if(group.materials.length)group.name+=' — Suministro de materiales: '+group.materials.join('; ')+'.';
- const parts=lines.map((b,i)=>({
-  no:i+1,name:esc(String(b.name||'Partida').replace(/^([^·]+) · \1(?: · | - )/i,'$1 · ')),unit:esc(b.unit||'ud'),quantity:fmt(b.quantity,6),
-  rate:price(b.unitPrice,6)+' €',amount:price(cash(num(b.quantity)*num(b.unitPrice)))+' €'
- }));
- const items=parts.map(b=>`<tr><td class="quote-line-number">${b.no}</td><td><strong>${b.name}</strong></td><td>${b.unit}</td><td class="num">${b.quantity}</td><td class="num">${b.rate}</td><td class="num"><strong>${b.amount}</strong></td></tr>`).join('');
- const cards=parts.length?`<label class="quote-view-toggle no-print"><input type="checkbox"> Vista móvil</label><div class="quote-cards">${parts.map(b=>`<section class="quote-item"><small>Partida ${b.no}</small><h4>${b.name}</h4><dl><div><dt>Cantidad</dt><dd>${b.quantity} ${b.unit==='saco'&&b.quantity!=='1'?'sacos':b.unit}</dd></div><div><dt>Precio unitario</dt><dd>${b.rate}</dd></div><div><dt>Importe</dt><dd>${b.amount}</dd></div></dl></section>`).join('')}</div>`:'';
+ const groups=budgetPartGroups(d,entries);
+ const parts=groups.map((g,i)=>({no:i+1,name:esc(g.title),linked:!!g.measurement,measurement:g.measurement?fmt(g.measurement.result,6)+' '+esc(g.measurement.unit||''):'',amount:price(g.total)+' €',components:quotePartComponents(g).map(b=>({
+  name:esc(String(b.name||'Partida').replace(/^([^·]+) · \1(?: · | - )/i,'$1 · ')),unit:esc(b.unit||'ud'),quantity:fmt(b.quantity,6),rate:price(b.unitPrice,6)+' €',amount:price(budgetAmount(b))+' €'
+ }))}));
+ const detailRow=(b,no='')=>`<tr><td class="quote-line-number">${no}</td><td><strong>${b.name}</strong></td><td>${b.unit}</td><td class="num">${b.quantity}</td><td class="num">${b.rate}</td><td class="num"><strong>${b.amount}</strong></td></tr>`;
+ const items=parts.map(g=>!g.linked&&g.components.length===1?detailRow(g.components[0],g.no):
+  `<tr class="quote-group-heading"><td>${g.no}</td><td colspan="5"><strong>${g.name}</strong>${g.measurement?' · '+g.measurement:''}</td></tr>${g.components.map(b=>detailRow(b)).join('')}<tr class="quote-group-total"><td></td><td colspan="4"><strong>Total partida</strong></td><td class="num"><strong>${g.amount}</strong></td></tr>`).join('');
+ const componentDetails=b=>`<dl><div><dt>Cantidad</dt><dd>${b.quantity} ${b.unit==='saco'&&b.quantity!=='1'?'sacos':b.unit}</dd></div><div><dt>Precio unitario</dt><dd>${b.rate}</dd></div><div><dt>Importe</dt><dd>${b.amount}</dd></div></dl>`;
+ const cards=parts.length?`<label class="quote-view-toggle no-print"><input type="checkbox"> Vista móvil</label><div class="quote-cards">${parts.map(g=>!g.linked&&g.components.length===1?`<section class="quote-item"><small>Partida ${g.no}</small><h4>${g.components[0].name}</h4>${componentDetails(g.components[0])}</section>`:`<section class="quote-item quote-item-grouped"><small>Partida ${g.no}</small><h4>${g.name}</h4>${g.measurement?`<p class="quote-measure-reference">Medición: ${g.measurement}</p>`:''}${g.components.map(b=>`<div class="quote-component"><div class="quote-component-title"><strong>${b.name}</strong><strong class="quote-component-amount">${b.amount}</strong></div><p class="quote-component-rate">${b.quantity} ${b.unit} × ${b.rate}</p></div>`).join('')}<dl><div><dt>Total partida</dt><dd>${g.amount}</dd></div></dl></section>`).join('')}</div>`:'';
 
  const notes=String(q.notes||'').trim();
  return quoteActions(d)+'<section class="quote-builder no-print"><div class="quote-builder-heading"><div><p class="eyebrow">DOCUMENTO PROFESIONAL</p><h3>Preparar presupuesto</h3><p>Completa los datos del profesional y del cliente. Los importes se calculan automáticamente con las partidas guardadas.</p></div><div class="quote-builder-actions"><button type="button" class="primary-button" data-action="print-budget-quote">Imprimir / Guardar PDF</button><button type="button" class="secondary-button" data-action="close-budget-quote">Volver a partidas</button></div></div><div class="quote-editor-grid"><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos del profesional o empresa</summary><section>'+field('businessName','Nombre / empresa','text','Nombre comercial')+'<label class="quote-field">Logotipo (PNG o JPG, hasta 200 KB)<input type="file" id="businessLogo" accept="image/png,image/jpeg"></label><button class="small-button" type="button" data-action="remove-logo">Quitar logotipo</button>'+field('businessTaxId','NIF / CIF','text','NIF o CIF')+field('businessAddress','Dirección','text','Dirección fiscal')+field('businessPhone','Teléfono','tel','Teléfono de contacto')+field('businessEmail','Correo electrónico','email','correo@ejemplo.com')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos del cliente</summary><section>'+field('clientName','Cliente / empresa','text','Nombre del cliente')+field('clientTaxId','NIF / CIF','text','NIF o CIF del cliente')+field('clientAddress','Dirección del cliente','text','Dirección')+field('clientPhone','Teléfono','tel','Teléfono')+field('clientEmail','Correo electrónico','email','correo@ejemplo.com')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos de la obra y del presupuesto</summary><section>'+field('number','Número de presupuesto')+field('date','Fecha','date')+field('validity','Validez (días)','number')+field('workAddress','Dirección de la obra','text','Dirección de ejecución')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Condiciones económicas</summary><section>'+field('uplift','Recargo sobre partidas (%) · interno','number','0')+''+field('discountRate','Descuento (%)','number')+field('vatRate','IVA (%)','number')+field('paymentTerms','Forma y condiciones de pago','text','A convenir')+'<label class="quote-field"><span>Observaciones</span><textarea data-quote-field="notes" rows="3" placeholder="Plazos, alcance, exclusiones u otras condiciones">'+esc(q.notes||'')+'</textarea></label></section></details></div><p class="quote-save-hint">Datos guardados automáticamente en esta obra al salir de cada campo. Pulsa un apartado para editarlo.</p></section><article class="quote-sheet" id="budgetQuoteSheet"><header class="quote-paper-header"><div>'+(/^data:image\/(png|jpeg);base64,/.test(q.logo||'')?'<img style="max-width:145px;max-height:70px" alt="Logotipo" src="'+esc(q.logo)+'">':'<p class="quote-paper-brand">'+esc(q.businessName||'')+'</p>')+'<p class="quote-paper-subtitle">PRESUPUESTO DE EJECUCIÓN DE OBRA</p></div><div class="quote-paper-number"><span>PRESUPUESTO</span><strong>'+esc(q.number||'—')+'</strong><small>Fecha: '+esc(/^\d{4}-\d{2}-\d{2}$/.test(q.date||'')?q.date.split('-').reverse().join('/'):q.date||'—')+'</small><small>Validez: '+esc(q.validity||'0')+' días</small></div></header><div class="quote-parties"><section><h4>PROFESIONAL / EMPRESA</h4><strong>'+esc(q.businessName||'—')+'</strong><p>'+esc(q.businessTaxId||'')+'</p><p>'+esc(q.businessAddress||'')+'</p><p>'+esc(q.businessPhone||'')+'</p><p>'+esc(q.businessEmail||'')+'</p></section><section><h4>CLIENTE</h4><strong>'+esc(q.clientName||'Cliente no indicado')+'</strong><p>'+esc(q.clientTaxId||'')+'</p><p>'+esc(q.clientAddress||'')+'</p><p>'+esc(q.clientPhone||'')+'</p><p>'+esc(q.clientEmail||'')+'</p></section></div><section class="quote-work-info"><span>OBRA / PROYECTO</span><strong>'+esc(project()?.name||'Obra sin nombre')+'</strong><p>'+esc(q.workAddress||project()?.location||'Dirección no indicada')+'</p></section><h3 class="quote-table-title">DESGLOSE DE TRABAJOS Y SUMINISTROS</h3>'+cards+'<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>N.º</th><th>Descripción de la partida</th><th>Ud.</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead><tbody>'+(items||'<tr><td colspan="6" class="quote-empty">No hay partidas incorporadas a este presupuesto.</td></tr>')+'</tbody></table></div><div class="quote-totals"><div><span>Subtotal</span><strong>'+price(subtotal)+' €</strong></div>'+(discount>0?'<div><span>Descuento ('+fmt(discountRate)+' %)</span><strong>− '+price(discount)+' €</strong></div>':'')+'<div><span>Base imponible</span><strong>'+price(base)+' €</strong></div><div><span>IVA ('+fmt(vatRate)+' %)</span><strong>'+price(vat)+' €</strong></div><div class="quote-grand-total-line"><span>TOTAL DEL PRESUPUESTO</span><strong>'+price(total)+' €</strong></div></div><section class="quote-conditions"><h4>CONDICIONES Y OBSERVACIONES</h4><p><strong>Forma de pago:</strong> '+esc(q.paymentTerms||'A convenir')+'</p>'+(notes?'<p>'+esc(notes).replace(/\n/g,'<br>')+'</p>':'<p>Los trabajos descritos se ejecutarán conforme a las partidas y cantidades indicadas en este documento. Cualquier trabajo no incluido requerirá valoración y aceptación previa.</p>')+'</section><footer class="quote-signatures"><div><span>Firma del profesional / empresa</span></div><div><span>Aceptación del cliente</span><small>Fecha y firma</small>'+signature(d)+'</div></footer><p class="quote-paper-footer">'+esc(q.businessName||'')+' · '+esc(q.businessPhone||'')+' · '+esc(q.businessEmail||'')+'</p></article>';
 }
 function renderBudget(){
  const d=dataFor(),entries=(d.budget||[]).filter(b=>b.type!=='labor');
- const groups=new Map();
- entries.forEach((b,index)=>{
-  const key=b.calculationGroupId||b.sourceId||b.id||'line-'+index;
-  if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push(b);
- });
- const cards=[...groups.entries()].map(([key,items],index)=>{
-  const total=cents(items.reduce((sum,b)=>sum+cents(num(b.quantity)*num(b.unitPrice)),0));
-  const first=items[0],isCalculation=!!(first.calculationGroupId||first.source==='materials-calculation');
-  const title=isCalculation?(String(first.name||'Cálculo de materiales').split(' · ')[0]||'Cálculo de materiales'):first.name||'Partida';
-  const detail=items.map(b=>'<tr><td><strong>'+esc(b.name)+'</strong></td><td>'+esc(b.unit||'ud')+'</td><td>'+fmt(b.quantity)+'</td><td>'+fmt(b.unitPrice,6)+' €</td><td><strong>'+fmt(Math.round((num(b.quantity)*num(b.unitPrice)+Number.EPSILON)*100)/100)+' €</strong></td><td><button class="table-action" data-action="edit-budget" data-id="'+b.id+'">Modificar</button> <button class="table-action danger-text" data-action="delete-budget" data-id="'+b.id+'" data-source-id="'+(b.sourceId||'')+'">Borrar</button></td></tr>').join('');
-  return '<details class="budget-document-card"><summary><span><strong>'+esc(title)+'</strong><small> · '+esc(project()?.name||'Obra')+' · '+items.length+' concepto(s)</small></span><strong class="budget-document-total">'+fmt(total)+' €</strong></summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+detail+'</tbody></table></div></details>';
+ const groups=budgetPartGroups(d,entries);
+ const cards=groups.map(({title,items,total,measurement})=>{
+  const detail=items.map(b=>'<tr><td><strong>'+esc(budgetComponentName(b))+'</strong></td><td>'+esc(b.unit||'ud')+'</td><td>'+fmt(b.quantity,6)+'</td><td>'+fmt(b.unitPrice,6)+' €</td><td><strong>'+fmt(budgetAmount(b))+' €</strong></td><td><button class="table-action" data-action="edit-budget" data-id="'+esc(b.id)+'">Modificar</button> '+(!measurement&&b.source==='labour'&&d.budget.some(j=>j.type==='labor'&&j.id===b.sourceId)?'<button class="table-action" data-action="link-budget-labour" data-id="'+esc(b.sourceId)+'">Vincular medición</button> ':'')+'<button class="table-action danger-text" data-action="delete-budget" data-id="'+esc(b.id)+'" data-source-id="'+esc(b.sourceId||'')+'">Borrar</button></td></tr>').join('');
+  return '<details class="budget-document-card"><summary><span><strong>'+esc(title)+'</strong><small>'+(measurement?fmt(measurement.result,6)+' '+esc(measurement.unit||'')+' · ':'')+items.length+' concepto(s)'+(!measurement&&items.some(b=>b.source==='labour')?' · Sin medición vinculada':'')+'</small></span><strong class="budget-document-total">'+fmt(total)+' €</strong></summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+detail+'</tbody></table></div></details>';
  }).join('');
  const total=cents(entries.reduce((sum,b)=>sum+cents(num(b.quantity)*num(b.unitPrice)),0));
  const quote=d.budgetQuoteReady?renderProfessionalBudgetQuote(d,entries):'';
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Presupuestos de esta obra</h3><p>Cada cálculo y trabajo se conserva por separado. Abre cada apartado para consultar sus productos, mediciones, cantidades y precios.</p></div></div><div class="budget-project-heading"><span>Proyecto / obra</span><strong>'+esc(project()?.name||'Obra sin nombre')+'</strong></div>'+(budgetNeedsReview(d,entries)?reviewNotice('Hay partidas pendientes de revisión. Los importes mostrados son los últimos presupuestados; actualiza las mediciones y los cálculos afectados antes de entregar el presupuesto.'):'')+(cards||'<p class="empty-projects">Todavía no hay trabajos en el presupuesto. Guarda un cálculo y pásalo aquí cuando quieras.</p>')+'<div class="budget-total-actions"><button class="small-button" data-action="copy-budget">Guardar en proyecto</button><button class="small-button" data-action="extra-cost">Añadir partida o transporte</button><button type="button" class="primary-button" data-action="sum-budget-total">Sumar presupuesto total y preparar documento</button><div class="budget-grand-total"'+(d.budgetQuoteReady?'':' hidden')+'><span>Importe de partidas antes de recargo, descuento e IVA</span><strong>'+fmt(total)+' €</strong><p>Incluye '+groups.size+' apartado(s) y '+entries.length+' concepto(s) incorporado(s).</p></div></div>'+(quote||'<p class="formula-note">Al sumar el presupuesto se generará un documento profesional listo para imprimir o guardar como PDF.</p>')+'</section>';
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Presupuestos de esta obra</h3><p>Materiales y mano de obra vinculados a la misma medición aparecen en una sola partida.</p></div></div><div class="budget-project-heading"><span>Proyecto / obra</span><strong>'+esc(project()?.name||'Obra sin nombre')+'</strong></div>'+(budgetNeedsReview(d,entries)?reviewNotice('Hay partidas pendientes de revisión. Los importes mostrados son los últimos presupuestados; actualiza las mediciones y los cálculos afectados antes de entregar el presupuesto.'):'')+(cards||'<p class="empty-projects">Todavía no hay trabajos en el presupuesto. Guarda un cálculo y pásalo aquí cuando quieras.</p>')+'<div class="budget-total-actions"><button class="small-button" data-action="copy-budget">Guardar en proyecto</button><button class="small-button" data-action="extra-cost">Añadir partida o transporte</button><button type="button" class="primary-button" data-action="sum-budget-total">Sumar presupuesto total y preparar documento</button><div class="budget-grand-total"'+(d.budgetQuoteReady?'':' hidden')+'><span>Importe de partidas antes de recargo, descuento e IVA</span><strong>'+fmt(total)+' €</strong><p>Incluye '+groups.length+' apartado(s) y '+entries.length+' concepto(s) incorporado(s).</p></div></div>'+(quote||'<p class="formula-note">Al sumar el presupuesto se generará un documento profesional listo para imprimir o guardar como PDF.</p>')+'</section>';
 }
 function parseQuickEntry(value){
  const text=String(value||'').toLowerCase().replace(/(\d+)\s*euros?\s+con\s+(\d{1,2})/g,(_,a,b)=>a+'.'+b);
@@ -3079,6 +3114,7 @@ workspace.addEventListener('click',async event=>{
   saveLabourForm(d,draft,action!=='save-labour-draft');return;
  }
  if(action==='clear-labour-draft'){laborDraft=null;labourEditingId=null;labourNotice='';renderModule();return}
+ if(action==='link-budget-labour'){const item=d.budget.find(x=>x.type==='labor'&&x.id===button.dataset.id);if(!item)return;openSection('mano-obra',selectedProjectId);labourEditingId=item.id;laborDraft=null;labourNotice='';renderModule();return}
  if(action==='edit-labour'){const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;labourEditingId=item.id;laborDraft=null;labourNotice='';renderModule();return}
  if(action==='go-labour-budget'){openBudgetReview();return}
  if(action==='send-labour-budget'||action==='send-labour-pending'){
@@ -3221,6 +3257,7 @@ workspace.addEventListener('click',async event=>{
   const price=prompt('Precio unitario (€)',String(item.unitPrice??0));if(price===null)return;
   const q=num(quantity),p=num(price);if(!quantity.trim()||!Number.isFinite(Number(quantity.replace(',','.')))||!price.trim()||!Number.isFinite(Number(price.replace(',','.')))||!name.trim()||q<0||p<0){alert('Revisa el concepto, la cantidad y el precio.');return}
   Object.assign(item,{name:name.trim(),quantity:q,unitPrice:p,updatedAt:new Date().toISOString()});
+  if(item.source==='labour'){const job=d.budget.find(x=>x.type==='labor'&&x.id===item.sourceId);if(job)Object.assign(job,{name:item.name,quantity:q,unitPrice:p,updatedAt:item.updatedAt});}
   if(item.materialId){const material=d.materials.find(x=>x.id===item.materialId);if(material){material.unitPrice=p;material.quantity=q;material.calculated=q*(1+Number(material.waste||0)/100)}}
   if(persistData())renderModule();return;
  }
@@ -3231,11 +3268,11 @@ workspace.addEventListener('click',async event=>{
   if(items.some(x=>materialNeedsReview(d,x)))return alert('Actualiza las mediciones y materiales pendientes antes de presupuestar.');
   if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){openBudgetReview();return}
   const groupName=items[0].calculationName||'Cálculo de materiales';
-  items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,name:groupName+' · '+m.name,unit:m.materialUnit||'ud',quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
+  items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,measurementId:m.measurementId||null,name:groupName+' · '+m.name,unit:m.materialUnit||'ud',quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
   if(persistData())openBudgetReview();else d.budget=d.budget.filter(line=>!(line.source==='materials-calculation'&&line.sourceId===groupId));
   return;
  }
- if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),materialId:m.id,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
+ if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),materialId:m.id,measurementId:m.measurementId||null,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
  if(action==='remove-logo'){delete d.budgetQuote.logo;persistData();renderModule();return}
  if(action==='extra-cost'){
   const name=prompt('Concepto','Transporte')?.trim();if(!name)return;
@@ -3247,13 +3284,13 @@ workspace.addEventListener('click',async event=>{
  if(action==='close-budget-quote'){d.budgetQuoteReady=false;persistData();closeRouteDetail({quoteOpen:false});return}
  if(action==='print-budget-quote'){
   if(!d.budget.some(x=>x.type!=='labor'))return alert('Añade partidas antes de imprimir.');
-  if(d.budget.some(x=>x.type!=='labor'&&!num(x.unitPrice))&&!confirm('Hay partidas a 0 €. ¿Imprimir igualmente?'))return;
+  if(budgetPartGroups(d,d.budget).some(g=>quotePartComponents(g).some(x=>!num(x.unitPrice)))&&!confirm('Hay partidas a 0 €. ¿Imprimir igualmente?'))return;
   if(budgetNeedsReview(d)&&!confirm('Hay partidas pendientes de revisión. ¿Imprimir los importes anteriores?'))return;
  document.body.classList.add('printing-quote');window.onafterprint=()=>document.body.classList.remove('printing-quote');window.print();return}
  if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert(planReviewLabel(m));
-  if(d.budget.some(x=>x.measurementId===m.id&&x.type!=='labor'&&!x.materialId)){openBudgetReview();return}
+  if(d.budget.some(x=>x.type!=='labor'&&budgetMeasurementId(d,x)===m.id)){openBudgetReview();return}
   const line={id:uid(),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return;
  }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
@@ -3268,17 +3305,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=181"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=182"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v181')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v182')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v181');
+   sessionStorage.setItem('lqdd-sw-reloaded','v182');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=181',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=182',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=181'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=182'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
