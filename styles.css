@@ -1322,7 +1322,7 @@ dialog.ops{margin:auto}
 #planCreatorMount .pc-calibration-banner{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;background:#3d301b;color:#ffe0a2;font-size:11px;min-height:32px}
 #planCreatorMount .pc-calibration-banner button{font-size:11px;min-height:32px;padding:4px 6px}
 
-/* Mano de obra: calcular y presupuestar sin salir de la calculadora. */
+/* Mano de obra: calcular o enviar y abrir presupuesto. */
 #labourForm .labour-primary-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;align-items:stretch}
 #labourForm .labour-primary-actions button{width:100%;min-width:0;min-height:48px;white-space:normal;line-height:1.2;padding:10px 8px}
 #labourForm .labour-send-button{background:#087565;color:#fff;border:1px solid #299b88;font-weight:800}
@@ -1345,3 +1345,8 @@ dialog.ops{margin:auto}
 .ops-close-dialog .ops-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 .ops-close-dialog .ops-actions button:first-child{background:#304458;color:#fff}
 .ops-close-dialog .ops-actions .ops-confirm-close{background:#c9e6d9;color:#06463b}
+
+/* Navegación entre apartados de una misma obra. */
+.work-context{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:8px}
+.work-context select{width:100%;min-width:0;color:#14263d}
+@media(max-width:600px){body:has(.app-back-button:not([hidden])) .topbar{position:sticky;top:0;z-index:4}.work-context{padding:10px;gap:6px}.work-context select{font-size:14px;padding:8px 5px}}
