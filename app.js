@@ -2132,6 +2132,18 @@ function costPlan(d){
  const unsentJobs=jobs.filter(x=>!includedJobs.has(x.id)).length;
  return {planned,value,manual,unsentMaterials,unsentJobs,hasQuote:entries.length>0};
 }
+function costBasis(planned,journal,value){
+ return JSON.stringify([COST_CATEGORIES.map(k=>planned[k]),COST_CATEGORIES.map(k=>journal[k]),value.required,value.covered,value.purchase]);
+}
+function closedCostAmounts(raw,journal){
+ const amounts={};
+ for(const k of COST_CATEGORIES){
+  const v=raw?.[k];if(v===undefined||v===null||String(v).trim()==='')return null;
+  const n=Number(String(v).trim().replace(',','.'));if(!Number.isFinite(n)||n<0||n>1e10||cents(n)<journal[k])return null;
+  amounts[k]=cents(n);
+ }
+ return amounts;
+}
 function costs(d){
  const rows=(d.journal||[]).filter(r=>!r.removed),journal={materials:0,labour:0,other:0};
  let paid=0;
@@ -2143,19 +2155,47 @@ function costs(d){
    journal[category]=cents(journal[category]+amount);
   }
  }
- const plan=costPlan(d),complete=d.costsComplete===true;
- // Lo previsto y lo anotado se solapan: usar el mayor por categoría evita sumarlos dos veces.
- // Al cerrar costes voluntariamente solo cuenta el diario, que debe estar completo.
- const forecast=Object.fromEntries(COST_CATEGORIES.map(k=>[k,complete?journal[k]:Math.max(plan.planned[k],journal[k])]));
+ const plan=costPlan(d),basis=costBasis(plan.planned,journal,plan.value),closure=d.costClosure;
+ const reviewed=closedCostAmounts(closure?.amounts,journal);
+ // A previous one-click closure or a changed cost basis is not a valid final result.
+ const complete=d.costsComplete===true&&closure?.basis===basis&&!!reviewed;
+ const needsCloseReview=d.costsComplete===true&&!complete;
+ // Preserve forecasts and journal independently. Final verified amounts replace (not add to) estimates.
+ const forecast=Object.fromEntries(COST_CATEGORIES.map(k=>[k,complete?reviewed[k]:Math.max(plan.planned[k],journal[k])]));
  const sum=obj=>cents(COST_CATEGORIES.reduce((n,k)=>n+obj[k],0));
  const spent=sum(journal),costTotal=sum(forecast),expected=sum(plan.planned);
  const q=quoteAmounts(d.budgetQuote||{vatRate:21},d.budget||[]);
- return {...plan,complete,rows,spent,q,labour:journal.labour,paid,journal,forecast,expected,costTotal,margin:cents(q.base-costTotal)}
+ return {...plan,complete,needsCloseReview,basis,rows,spent,q,labour:journal.labour,paid,journal,forecast,expected,costTotal,margin:cents(q.base-costTotal)}
+}
+function closeCostsDialog(d){
+ const current=costs(d),dialog=document.createElement('dialog');
+ dialog.className='dialog save-target ops ops-close-dialog';
+ dialog.innerHTML=`<form><h3>Revisar costes definitivos</h3><p>Comprueba el coste real completo de cada categoría, sin IVA. Hemos mantenido la previsión para que no desaparezcan gastos que aún no están en el diario. Puedes corregir estos importes.</p>
+ ${COST_CATEGORIES.map(k=>`<label class="ops-final-cost"><strong>${COST_LABELS[k]}</strong><small>Previsto: ${fmt(current.planned[k])} € · Anotado: ${fmt(current.journal[k])} €</small><span>Coste definitivo (€)</span><input name="${k}" type="number" step=".01" min="${current.journal[k]}" max="10000000000" value="${current.forecast[k].toFixed(2)}" required inputmode="decimal"></label>`).join('')}
+ <label class="ops-final-confirm"><input name="confirmCosts" type="checkbox" required> Confirmo que los tres importes incluyen el material consumido (también el almacén), personal y demás gastos, sin duplicados.</label>
+ <div class="ops-close-preview" aria-live="polite"></div><div class="ops-actions"><button type="button" data-cancel-close>Cancelar</button><button type="submit">Guardar cierre</button></div></form>`;
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+ const form=dialog.querySelector('form'),preview=dialog.querySelector('.ops-close-preview');
+ const read=()=>closedCostAmounts(Object.fromEntries(COST_CATEGORIES.map(k=>[k,form.elements.namedItem(k).value])),current.journal);
+ function refresh(){
+  const m=read();if(!m){preview.textContent='Introduce importes válidos, no inferiores al diario. Si el diario contiene un error, corrígelo antes.';return}
+  const total=cents(COST_CATEGORIES.reduce((n,k)=>n+m[k],0));preview.innerHTML='<strong>Coste definitivo: '+fmt(total)+' €</strong>'+(current.hasQuote?'<strong>Resultado: '+fmt(cents(current.q.base-total))+' €</strong>':'');
+ }
+ form.addEventListener('input',refresh);refresh();
+ dialog.querySelector('[data-cancel-close]').onclick=()=>dialog.close();
+ form.onsubmit=e=>{
+  e.preventDefault();const latest=costs(d),amounts=read();
+  if(d!==dataFor()||latest.basis!==current.basis){alert('Los costes han cambiado. Abre de nuevo el cierre para revisar los datos actualizados.');dialog.close();return}
+  if(!amounts||!form.elements.confirmCosts.checked)return;
+  const old=d.costsComplete,oldClosure=d.costClosure;d.costsComplete=true;d.costClosure={amounts,basis:latest.basis,confirmedAt:new Date().toISOString()};
+  if(!persistData()){if(old===undefined)delete d.costsComplete;else d.costsComplete=old;if(oldClosure===undefined)delete d.costClosure;else d.costClosure=oldClosure;return}
+  dialog.close();renderModule();
+ };
 }
 function renderControl(d){
- const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,manual,unsentMaterials,unsentJobs,hasQuote,value}=costs(d),state=validStatus(d);
+ const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,needsCloseReview,manual,unsentMaterials,unsentJobs,hasQuote,value}=costs(d),state=validStatus(d);
  const metric=(label,v,variant='')=>`<div${variant?' class="'+variant+'"':''}><small>${label}</small><strong>${v===null?'—':fmt(v)+' €'}</strong></div>`;
- const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row">${COST_LABELS[k]}</th><td>${fmt(planned[k])} €</td><td>${fmt(journal[k])} €</td><td><strong>${fmt(forecast[k])} €</strong></td></tr>`).join('');
+ const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row">${COST_LABELS[k]}</th><td data-label="Previsto">${fmt(planned[k])} €</td><td data-label="Anotado">${fmt(journal[k])} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(forecast[k])} €</strong></td></tr>`).join('');
  const classifications=manual.filter(x=>x.id).map(x=>`<label class="ops-cost-class"><span>${esc(x.name||'Partida')} · ${fmt(budgetAmount(x))} €</span><select data-ops-cost-category="${esc(x.id)}">${[...COST_CATEGORIES,'sale'].map(k=>`<option value="${k}" ${classifyBudgetCost(x)===k?'selected':''}>${k==='sale'?'Solo venta · coste ya incluido':COST_LABELS[k]}</option>`).join('')}</select></label>`).join('');
  const work=rows.filter(r=>r.kind==='Jornada'),days=new Set(work.map(r=>r.date)).size;
  const done=work.reduce((s,r)=>s+num(r.area),0),rate=days?done/days:0;
@@ -2167,20 +2207,21 @@ function renderControl(d){
  }
  return `<section class="ops"><p class="eyebrow">${esc(project().name)} · ${state}</p><h3>Resultado de obra</h3>
  <div class="ops-grid ops-result">
- ${metric('Venta presupuestada sin IVA',hasQuote?q.base:null)}${metric(complete?'Coste total definitivo anotado':'Coste total previsto',costTotal)}
+ ${metric('Venta presupuestada sin IVA',hasQuote?q.base:null)}${metric(complete?'Coste total definitivo':'Coste total previsto',costTotal)}
  ${metric(complete?'Resultado con costes cerrados':'Beneficio previsto',hasQuote?margin:null,margin<0&&hasQuote?'ops-loss':'ops-profit')}${metric('Gastos anotados',spent)}
  </div>
  ${!hasQuote?'<p>Incorpora tus partidas al presupuesto para calcular el beneficio.</p>':''}
  <div class="ops-cost-breakdown">
  <h4>Desglose de costes · sin IVA</h4>
- <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">Computado</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td>${fmt(expected)} €</td><td>${fmt(spent)} €</td><td><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
- <p>${complete?'Costes cerrados: el resultado utiliza exclusivamente los gastos del diario.':'La previsión utiliza el importe mayor entre el cálculo y lo anotado en cada categoría, sin sumar la misma compra o jornada dos veces. Aún pueden faltar gastos.'} El beneficio se calcula sobre la venta presupuestada, no sobre los cobros.</p>
+ <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">${complete?'Definitivo':'Computado'}</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td data-label="Previsto">${fmt(expected)} €</td><td data-label="Anotado">${fmt(spent)} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
+ <p>${complete?'Costes cerrados: se utilizan los importes definitivos que has revisado y confirmado. El diario se conserva aparte para no contar los gastos dos veces.':'La previsión utiliza el importe mayor entre el cálculo y lo anotado en cada categoría, sin sumar la misma compra o jornada dos veces. Aún pueden faltar gastos.'} El beneficio se calcula sobre la venta presupuestada, no sobre los cobros.</p>
+ ${needsCloseReview?'<p class="ops-cost-alert">El cierre anterior no tiene importes definitivos revisados o los costes han cambiado. Se muestra la previsión hasta que confirmes el nuevo cierre.</p>':''}
  ${value.required>0?`<p>Materiales guardados: ${fmt(value.required)} € de material necesario, incluidos ${fmt(value.covered)} € de stock utilizado. Pendiente de comprar: ${fmt(value.purchase)} €. Se usa el valor necesario, no solo el pendiente de compra.</p>`:''}
  ${!complete&&(unsentMaterials||unsentJobs)?`<p class="ops-cost-alert">${unsentMaterials} referencia(s) de material y ${unsentJobs} trabajo(s) guardado(s) aún no facturados en el presupuesto: sus costes sí están previstos.</p>`:''}
  ${budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'<p class="ops-cost-alert">Hay mediciones o cálculos pendientes de revisión. Comprueba los importes antes de dar por definitivo el resultado.</p>':''}
  ${classifications?`<details class="ops-cost-categories"><summary>Clasificar partidas sin vincular</summary><p>Asigna los costes manuales a su categoría. Si una partida solo representa venta y su coste ya está incluido en otro cálculo o en el diario, selecciona «Solo venta».</p>${classifications}</details>`:''}
  <button data-ops="toggle-costs">${complete?'Volver a la previsión de costes':'Cerrar costes de la obra'}</button>
- <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Cierra los costes solo cuando hayas anotado todos los materiales consumidos (también los del almacén), personal y demás gastos.'}</small>
+ <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal y otros gastos antes de cerrar. La previsión no se borra.'}</small>
  </div>
  <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
  <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="report">Informe / PDF</button><button data-ops="history">Historial y recuperación</button><button data-ops="trashProjects">Papelera de obras</button></div>
@@ -2256,9 +2297,8 @@ workspace.addEventListener('click',async e=>{
  if(op==='trashProjects')return projectTrash();
  if(op==='history')return historyDialog(d);
  if(op==='toggle-costs'){
-  const old=d.costsComplete;
-  if(old!==true&&!confirm('¿Has registrado todos los materiales consumidos, jornadas del personal, transportes y demás gastos? El resultado se calculará solo con los gastos anotados, incluidos los materiales del almacén. Puedes volver a la previsión en cualquier momento.'))return;
-  d.costsComplete=old!==true;if(!persistData()){if(old===undefined)delete d.costsComplete;else d.costsComplete=old}
+  if(!costs(d).complete)return closeCostsDialog(d);
+  const old=d.costsComplete;d.costsComplete=false;if(!persistData())d.costsComplete=old;
   renderModule();return;
  }
  if(op==='sign')return signQuote(d);
@@ -3112,17 +3152,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=170"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=171"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v170')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v171')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v170');
+   sessionStorage.setItem('lqdd-sw-reloaded','v171');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=170',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=171',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=170'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=171'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

@@ -1273,3 +1273,40 @@ dialog.ops{margin:auto}
 #lqddImportScope{grid-column:1/-1;color:#c5eadd;font-size:.86rem;align-items:center;gap:8px}
 #lqddImportScope[hidden]{display:none!important}
 #lqddImportScope input{width:auto;min-width:18px}
+
+/* Vista 3D independiente: el lienzo y sus controles caben en el mismo panel. */
+#planCreatorMount .pc-quick-menu{grid-template-columns:repeat(8,minmax(0,1fr))}
+#planCreatorMount .pc-editor-drawer[data-panel="model"]{inset:0;max-height:none;border-radius:12px}
+#planCreatorMount .pc-editor-drawer[data-panel="model"] .pc-drawer-body{flex:1;display:flex;flex-direction:column;padding:8px;overflow:auto}
+#planCreatorMount .pc-editor-drawer[data-panel="model"] [data-pc-panel="model"]{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
+#planCreatorMount [data-pc-panel="model"] .pc-model-panel{flex:1;min-height:0;margin:0;padding:0;border:0;background:transparent;display:flex;flex-direction:column;gap:5px}
+#planCreatorMount [data-pc-panel="model"] .pc-model-panel summary{display:none}
+#planCreatorMount [data-pc-panel="model"] #pcModelCanvas{flex:1 1 0;width:100%;height:auto;min-height:220px;max-height:none;margin:0;touch-action:none;cursor:grab;background:#e7eef0}
+#planCreatorMount [data-pc-panel="model"] #pcModelCanvas:active{cursor:grabbing}
+#planCreatorMount [data-pc-panel="model"] .pc-model-controls{flex:none}
+#planCreatorMount [data-pc-panel="model"] .pc-model-summary{margin:0;text-align:center;color:#bfced9;font-size:12px;line-height:1.2}
+#planCreatorMount [data-pc-panel="model"] .pc-model-help{margin:0;font-size:11px;line-height:1.25}
+#planCreatorMount .pc-editor-drawer[data-panel="model"] #pcDrawerStatus{display:none}
+.pc-design-warning{margin:0;padding:9px 10px;border:1px solid #9a7941;border-radius:8px;background:#3a3122;color:#f1ddac;font-size:12px;line-height:1.4}
+@media(min-width:721px){#planCreatorMount:not(.pc-expanded) [data-pc-panel="model"] #pcModelCanvas{min-height:380px}}
+@media(max-width:600px){#planCreatorMount .pc-quick-menu{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Control de obra: el concepto ocupa una fila completa; tres importes sin desplazamiento lateral. */
+.ops-close-dialog .ops-final-cost{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #d5e0e9}
+.ops-close-dialog .ops-final-cost input{width:100%;box-sizing:border-box}
+.ops-close-dialog .ops-final-confirm{display:flex;align-items:flex-start;gap:10px;margin:12px 0}
+.ops-close-dialog .ops-final-confirm input{width:20px;min-width:20px;height:20px;margin-top:3px}
+.ops-close-preview{padding:10px;background:#e8f1f7;border-radius:8px;display:grid;gap:4px}
+.ops-close-dialog{max-height:90dvh;overflow-y:auto}
+@media(max-width:680px){
+ .ops-cost-scroll{overflow:visible}
+ .ops-cost-table,.ops-cost-table tbody,.ops-cost-table tfoot{display:block;width:100%}
+ .ops-cost-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .ops-cost-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:10px 7px;border-bottom:1px solid #dce6ee}
+ .ops-cost-table th:first-child{grid-column:1/-1;min-width:0;padding:0 0 3px;text-align:left;overflow-wrap:normal;word-break:normal;font-size:.88rem}
+ .ops-cost-table th,.ops-cost-table td{border:0;white-space:normal;min-width:0;text-align:left;padding:0;font-size:clamp(.65rem,2.7vw,.84rem);overflow-wrap:normal;word-break:normal}
+ .ops-cost-table td:before{content:attr(data-label);display:block;font-size:.67rem;font-weight:500;color:#536b7d;margin-bottom:3px}
+ .ops-cost-table td:last-child{color:#0d654f}
+ .ops-cost-table tfoot tr{border-bottom:0}
+ .ops-cost-table tfoot td:before{font-weight:500}
+}

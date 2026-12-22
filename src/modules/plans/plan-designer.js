@@ -22,7 +22,7 @@ function recognize(plan,rooms){const ranked=[...rooms].sort((a,b)=>b.area-a.area
  const b=bounds(r.points),narrow=Math.min(b.right-b.left,b.bottom-b.top)<1.55;
  const type=saved&&kinds[saved]?saved:evidence|| (narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
  return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved?'Confirmado':evidence?(typedName?'Nombre de estancia':pdfType?'Texto del PDF / anotación':'Mobiliario existente'):'Sugerencia por forma y superficie',confirmed:!!(saved||evidence),index:i};
- });let counter=0;for(const r of proposals)if(r.type==='bedroom'&&!planName(plan,r)&&!roomLabelAt(r,plan.sourceRoomLabels))r.name='Dormitorio '+(++counter);return proposals}
+ });const bedrooms=proposals.filter(r=>r.type==='bedroom'),used=new Set(bedrooms.map(r=>/^dormitorio\s+(\d+)$/i.exec(r.name)?.[1]).filter(Boolean).map(Number));let counter=1;for(const r of bedrooms){if(!/^dormitorio$/i.test(r.name))continue;while(used.has(counter))counter++;r.name='Dormitorio '+counter;used.add(counter++)}return proposals}
 const planName=(plan,r)=>plan.roomNames?.[r.key];
 const recipes={
  living:{comfort:['sofa','table','armchair','chair','chair'],space:['sofa','table'],storage:['sofa','wardrobe','table','chair']},

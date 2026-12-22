@@ -26,7 +26,7 @@ function app(withHistory=false){
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{renderProjects[\s\S]+$/, `
  selectedProjectId=LOCAL;
- globalThis.api={costPlan,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={costPlan,closedCostAmounts,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn}
@@ -565,9 +565,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v170 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=170'));assert.ok(sw.includes(path+'?v=170'));}
- assert.ok(sw.includes('lqdd-obra-ai-v170'));assert.ok(script.includes("register('./sw.js?v=170'"));
+test('v171 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=171'));assert.ok(sw.includes(path+'?v=171'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v171'));assert.ok(script.includes("register('./sw.js?v=171'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -638,8 +638,13 @@ test('Control · material necesario incluso con stock, precio de compra, persona
  assert.match(a.renderControl(d),/Beneficio previsto/);assert.match(a.renderControl(d),/Materiales/);assert.match(a.renderControl(d),/Personal \/ mano de obra/);
  // Actual supera la previsión de materiales; no se suman los dos importes.
  d.journal[0].rate=600;c=a.costs(d);assert.equal(c.forecast.materials,600);assert.equal(c.costTotal,990);assert.equal(c.margin,1.1);
- // El cierre explícito usa únicamente los gastos anotados, sin alterar la venta ni el presupuesto.
- d.costsComplete=true;c=a.costs(d);assert.equal(c.costTotal,750);assert.equal(c.margin,241.1);assert.match(a.renderControl(d),/Resultado con costes cerrados/);
+ // Un cierre antiguo no revisado nunca elimina costes. Los definitivos se confirman por categoría.
+ d.costsComplete=true;c=a.costs(d);assert.equal(c.costTotal,990);assert.equal(c.complete,false);assert.equal(c.needsCloseReview,true);
+ d.costClosure={basis:c.basis,amounts:{materials:600,labour:120,other:30}};
+ c=a.costs(d);assert.equal(c.costTotal,750);assert.equal(c.margin,241.1);assert.match(a.renderControl(d),/Resultado con costes cerrados/);
+ assert.equal(a.closedCostAmounts({materials:599,labour:120,other:30},c.journal),null);
+ assert.equal(a.closedCostAmounts({materials:600,labour:'',other:30},c.journal),null);
+ d.journal.push({kind:'Jornada',units:1,rate:20});c=a.costs(d);assert.equal(c.complete,false);assert.equal(c.needsCloseReview,true);assert.equal(c.costTotal,990);
  assert.equal(d.budget.length,5);assert.equal(d.budget[0].unitPrice,15);
 });
 test('Control · todos los materiales guardados y partidas de origen borrado, sin contar dos veces labor ni suministro',()=>{
@@ -661,3 +666,30 @@ test('Control · ejemplo captura: los jornales se restan junto al material, y la
  d.budget=[];assert.equal(a.costs(d).hasQuote,false);assert.match(a.renderControl(d),/Incorpora tus partidas al presupuesto/);
 });
 
+test('Control · captura de Juan: cerrar no omite los 977,24 € de material ni los 500 € de otros gastos',()=>{
+ const a=app(),d=a.dataFor();
+ d.materials=[{id:'m',name:'Material',materialUnit:'ud',calculated:1,unitPrice:977.24}];
+ d.budget=[{type:'labor',id:'j',quantity:1,unitPrice:484.83},{id:'cost',name:'Otros',quantity:1,unitPrice:500},{id:'sale',quantity:1,unitPrice:1228.98,costCategory:'sale'}];
+ d.budgetQuote={vatRate:21};d.journal=[{kind:'Jornada',units:8,rate:21}];
+ let c=a.costs(d);assert.equal(c.costTotal,1962.07);assert.equal(c.q.base,1728.98);assert.equal(c.margin,-233.09);
+ d.costsComplete=true;c=a.costs(d);assert.equal(c.margin,-233.09);assert.equal(c.complete,false);
+ d.costClosure={basis:c.basis,amounts:{materials:977.24,labour:484.83,other:500}};
+ c=a.costs(d);assert.equal(c.complete,true);assert.equal(c.margin,-233.09);
+ const html=a.renderControl(d);assert.match(html,/data-label="Definitivo"/);assert.match(html,/data-label="Previsto"/);assert.match(html,/data-label="Anotado"/);
+ d.journal.push({kind:'Cobro',units:1,rate:100});assert.equal(a.costs(d).complete,true);
+ d.materials[0].unitPrice=1100;assert.equal(a.costs(d).complete,false);assert.equal(a.costs(d).margin,-355.85);
+});
+test('Vista 3D: color de estancias y pavimento configurable, profundidad independiente del orden de caras',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),D=require('./src/modules/plans/plan-designer.js');
+ const context={window:{addEventListener(){},LQDDPlanDesigner:D},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={modelFloorColor,paintDepthFaces,elementParts,newElement,roomsWithoutAccess,enclosures,roomLabelPlacement};})();'),context);
+ const a=context.api;assert.equal(a.modelFloorColor({key:'r'},{designColors:true,roomUses:{r:'bedroom'}}),D.kinds.bedroom[1]);assert.equal(a.modelFloorColor({key:'r'},{designColors:true,roomUses:{r:'bedroom'},roomFinishes:{r:'wood'}}),'#b98b58');
+ const W=12,H=12,rgba=new Uint8ClampedArray(W*H*4).fill(255),c={getImageData(){return{data:rgba}},putImageData(){}};
+ const quad=(depth,color)=>({color,points:[{x:1,y:1,depth},{x:11,y:1,depth},{x:11,y:11,depth},{x:1,y:11,depth}]});
+ for(const faces of [[quad(2,'#ff0000'),quad(1,'#00ff00')],[quad(1,'#00ff00'),quad(2,'#ff0000')]]){
+  rgba.fill(255);a.paintDepthFaces(c,faces,0,0,1,1,W,H);assert.deepEqual([...rgba.slice((5*W+5)*4,(5*W+5)*4+4)],[255,0,0,255])
+ }
+ const o=a.newElement('sofa',{x:2,y:2});assert.ok(a.elementParts(o).length>7);assert.ok(a.elementParts(o).every(p=>p.z1<=o.height));
+ const r={points:[{x:0,y:0},{x:4,y:0},{x:4,y:4},{x:0,y:4}]};
+ const label=a.roomLabelPlacement(r,1,.4,[{x:2,y:2,width:1.5,depth:2,angle:0}],{});assert.equal(label.overlaps,0);
+});
