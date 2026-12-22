@@ -22,13 +22,14 @@ const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
 const STORAGE_TOMBSTONES='lqdd-project-tombstones-local-v1';
 const STORAGE_DIRTY='lqdd-project-dirty-v1';
+const STORAGE_CLOUD_BASE='lqdd-project-cloud-base-v1';
 const LEGACY_LOCAL_ID='local-borradores';
 let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null, labourNotice='', labourNextDefaults=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 const APP_URL='https://lqdd-hub.github.io/lqdd-obra-ai/';
-let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,accountReady=false,authEpoch=0,recoveryMode=false;
-let deletedProjectIds=[],knownDeletedProjects=new Set(),dirtyProjects=new Set();
+let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false,accountReady=false,authEpoch=0,recoveryMode=false,cloudReadReady=false;
+let deletedProjectIds=[],knownDeletedProjects=new Set(),dirtyProjects=new Set(),cloudBases={},conflictProjectId=null;
 function hasAccount(){return !!cloudUser?.id&&accountReady&&!recoveryMode}
 function accountKey(key,id=cloudUser?.id){return key+':account:'+id}
 function cacheRead(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
@@ -51,7 +52,8 @@ async function flushCloudDeletions(owner=cloudUser?.id,epoch=authEpoch){
 }
 function cloudStatus(message,kind='info'){
  const el=$('#cloudStatus');
- if(el)el.remove();
+ if(el){el.hidden=kind!=='error';el.textContent=kind==='error'?message:'';}
+ const button=$('#cloudConflictCopy');if(button)button.hidden=kind!=='error'||!conflictProjectId;
 }
 let authMode='login',authBusy=false;
 function gateMessage(message='',error=false){const node=$('#authMessage');if(node){node.textContent=message;node.dataset.kind=error?'error':'info'}}
@@ -120,20 +122,21 @@ function lockAccount(message='',error=false){
  window.LQDDPlanSuspend?.();window.LQDDPlanEditor?.resetViewer?.();
  if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);activePlanViewer=null;
  if(activeVoiceRecognition){const recognition=activeVoiceRecognition;activeVoiceRecognition=null;try{recognition.stop()}catch{}}
- accountReady=false;cloudUser=null;authEpoch++;clearTimeout(cloudSyncTimer);cloudSyncBusy=false;
- projects=[];projectData={};deletedProjectIds=[];knownDeletedProjects=new Set();dirtyProjects=new Set();selectedProjectId=null;
+ accountReady=false;cloudUser=null;authEpoch++;clearTimeout(cloudSyncTimer);cloudSyncBusy=false;cloudReadReady=false;
+ projects=[];projectData={};deletedProjectIds=[];knownDeletedProjects=new Set();dirtyProjects=new Set();cloudBases={};conflictProjectId=null;cloudStatus('');selectedProjectId=null;
  routeUI.clear();routeScroll.clear();editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;advancedMaterialDraft=null;pendingPlanMeasurement=null;laborDraft=null;labourEditingId=null;labourNotice='';labourNextDefaults=null;activeRoute=null;currentView='inicio';activeWorkTab='resumen';workspace.innerHTML='';workspace.hidden=true;
  for(const d of $$('dialog[open]'))d.close();
  closeAccountDropdown();refreshProfileIdentity();showAuthGate(message,error);
  updateAuthForm(recoveryMode?'recovery':'login');setAuthBusy(false);window.scrollTo(0,0);
 }
 function loadAccount(user){
- cloudUser=user;accountReady=true;
+ cloudUser=user;accountReady=true;cloudReadReady=false;
  const arr=cacheRead(accountKey(STORAGE_PROJECTS),[]);projects=Array.isArray(arr)?arr.filter(p=>p?.id&&p.id!==LEGACY_LOCAL_ID):[];
  const data=cacheRead(accountKey(STORAGE_DATA),{});projectData=data&&typeof data==='object'&&!Array.isArray(data)?data:{};
  const queue=cacheRead(accountKey(STORAGE_DELETED_PROJECTS),[]),tombs=cacheRead(accountKey(STORAGE_TOMBSTONES),[]);
  deletedProjectIds=Array.isArray(queue)?queue.filter(x=>typeof x==='string'):[];knownDeletedProjects=new Set([...deletedProjectIds,...(Array.isArray(tombs)?tombs.filter(x=>typeof x==='string'):[])]);
  projects=projects.filter(p=>!knownDeletedProjects.has(p.id));
+ cloudBases=cacheRead(accountKey(STORAGE_CLOUD_BASE),{})||{};
  const dirty=cacheRead(accountKey(STORAGE_DIRTY),[]);dirtyProjects=new Set(Array.isArray(dirty)?dirty.filter(id=>typeof id==='string'&&projects.some(p=>p.id===id)):[]);
 }
 let verifying=null;
@@ -161,6 +164,7 @@ async function verifySession(session){
 }
 async function signOutAccount(){
  if(!cloudClient){lockAccount();return true}
+ if(hasAccount()&&!cloudSyncBusy&&(dirtyProjects.size||deletedProjectIds.length))await syncCloudToRemote();
  const {error}=await cloudClient.auth.signOut({scope:'local'});if(error)throw error;
  recoveryMode=false;lockAccount();return true;
 }
@@ -293,6 +297,28 @@ function repairProjectRoute(){
  if(!isProjectActive(activeRoute?.projectId)){showView('proyectos',{replace:true,force:true});return}
  renderModule();
 }
+const planStorageKey=id=>'lqdd-plan-creator-v1:'+id;
+function savedCloudPlans(id){
+ const raw=localStorage.getItem(planStorageKey(id));
+ if(raw===null)return [];
+ const plans=JSON.parse(raw);
+ if(!Array.isArray(plans))throw Error('No se pudieron leer los planos locales');
+ return plans;
+}
+function workspacePayload(id){
+ const d=projectData[id]||{};
+ const {measurements=[],materials=[],budget=[],openings=[],...workspace_data}=d;
+ return {measurements,materials,budget,openings,workspace_data,saved_plans:savedCloudPlans(id)};
+}
+function persistCloudBases(){
+ if(!hasAccount())return;
+ for(const id of Object.keys(cloudBases))if(!isProjectActive(id))delete cloudBases[id];
+ localStorage.setItem(accountKey(STORAGE_CLOUD_BASE),JSON.stringify(cloudBases));
+}
+window.LQDDPlanSavedInProject=id=>{
+ if(!isProjectActive(id))return;
+ dirtyProjects.add(id);persistDirty();scheduleCloudSync();
+};
 async function syncCloudFromRemote(){
  if(!hasAccount()||!cloudClient||cloudSyncBusy)return;
  const owner=cloudUser.id,epoch=authEpoch;cloudSyncBusy=true;
@@ -308,31 +334,86 @@ async function syncCloudFromRemote(){
   const remote=(remoteProjects||[]).filter(allowed),remoteIds=new Set(remote.map(p=>p.id));
   const localOnly=projects.filter(p=>allowed(p)&&!remoteIds.has(p.id));
   projects=[...remote.map(p=>dirtyProjects.has(p.id)&&projects.find(x=>x.id===p.id)||({id:p.id,name:p.name,location:p.location||'',createdAt:p.created_at})),...localOnly];
-  for(const d of remoteData||[])if(isProjectActive(d.project_id)&&!dirtyProjects.has(d.project_id))projectData[d.project_id]={...projectData[d.project_id],measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[]};
-  persistProjects(false);persistData(false);repairProjectRoute();
-  for(const p of localOnly){if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;const {error:insertError}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:owner,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString()});if(insertError)throw insertError;
-   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};const {error:saveError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:owner,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(saveError)throw saveError;}
-  await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch))cloudStatus('Nube conectada','ok');
- }finally{if(sameAccount(owner,epoch))cloudSyncBusy=false}
+  const dataIds=new Set();
+  for(const row of remoteData||[]){
+   const id=row.project_id;if(!isProjectActive(id))continue;
+   dataIds.add(id);
+   if(dirtyProjects.has(id)){
+    // Never replace an unconfirmed local edit or move its conflict baseline.
+    if(!cloudBases[id]&&row.updated_at)cloudBases[id]=row.updated_at;
+    continue;
+   }
+   const local=workspacePayload(id);
+   const legacyExtra=row.workspace_data==null,legacyPlans=row.saved_plans==null;
+   const extra=legacyExtra?local.workspace_data:row.workspace_data;
+   projectData[id]={...extra,measurements:row.measurements||[],materials:row.materials||[],budget:row.budget||[],openings:row.openings||[]};
+   if(!legacyPlans){
+    if(!Array.isArray(row.saved_plans))throw Error('Planos de nube no válidos');
+    localStorage.setItem(planStorageKey(id),JSON.stringify(row.saved_plans));
+   }
+   if((legacyExtra&&Object.keys(local.workspace_data).length)||(legacyPlans&&local.saved_plans.length))dirtyProjects.add(id);
+   if(row.updated_at)cloudBases[id]=row.updated_at;
+  }
+  for(const p of projects)if(!dataIds.has(p.id)){dirtyProjects.add(p.id);delete cloudBases[p.id]}
+  if(!persistProjects(false)||!persistData(false))throw Error('No se pudo guardar la copia local');
+  persistCloudBases();repairProjectRoute();
+  await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch)){cloudReadReady=true;if(!conflictProjectId)cloudStatus('Nube conectada','ok')}
+ }catch(err){if(sameAccount(owner,epoch)){cloudReadReady=false;cloudStatus('No se pudo recuperar la nube. Tus cambios locales se conservan; revisa la conexión.','error')}throw err}
+ finally{if(sameAccount(owner,epoch)){cloudSyncBusy=false;if(cloudReadReady&&(dirtyProjects.size||deletedProjectIds.length))scheduleCloudSync()}}
 }
 async function syncCloudToRemote(){
  if(!hasAccount()||!cloudClient||cloudSyncBusy)return;
+ if(!cloudReadReady){try{await syncCloudFromRemote()}catch{}return;}
  const owner=cloudUser.id,epoch=authEpoch;cloudSyncBusy=true;
  try{
   await readCloudTombstones(owner,epoch);if(!sameAccount(owner,epoch))return;await flushCloudDeletions(owner,epoch);
   for(const p of [...projects]){
-   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;
-   const snapshot=JSON.stringify([p,projectData[p.id]||{}]);
-   const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:owner,name:p.name,location:p.location||'',created_at:p.createdAt||new Date().toISOString(),updated_at:new Date().toISOString()});if(error)throw error;
-   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id))continue;
-   const d=projectData[p.id]||{measurements:[],materials:[],budget:[]};
-   const {error:dataError}=await cloudClient.from('lqdd_project_data').upsert({project_id:p.id,user_id:owner,measurements:d.measurements||[],materials:d.materials||[],budget:d.budget||[],updated_at:new Date().toISOString()});if(dataError)throw dataError;
-   if(sameAccount(owner,epoch)&&snapshot===JSON.stringify([projects.find(x=>x.id===p.id),projectData[p.id]||{}])){dirtyProjects.delete(p.id);persistDirty()}
+   if(!sameAccount(owner,epoch))return;if(!isProjectActive(p.id)||!dirtyProjects.has(p.id))continue;
+   const payload=workspacePayload(p.id),snapshot=JSON.stringify([p,payload]),stamp=new Date().toISOString();
+   const row={...payload,project_id:p.id,user_id:owner,updated_at:stamp};
+   const base=cloudBases[p.id];
+   // A compare-and-set protects the saved workspace from a stale device.
+   if(base){
+    const {data,error}=await cloudClient.from('lqdd_project_data').update(row).eq('project_id',p.id).eq('user_id',owner).eq('updated_at',base).select('updated_at');
+    if(error)throw error;
+    if(!data?.length){conflictProjectId=p.id;throw Error('LQDD_CONFLICT')}
+   }else{
+    const {error}=await cloudClient.from('lqdd_projects').upsert({id:p.id,user_id:owner,name:p.name,location:p.location||'',created_at:p.createdAt||stamp,updated_at:stamp},{ignoreDuplicates:true});if(error)throw error;
+    if(!sameAccount(owner,epoch)||!isProjectActive(p.id))return;
+    const {error:dataError}=await cloudClient.from('lqdd_project_data').insert(row);if(dataError)throw dataError;
+   }
+   if(!sameAccount(owner,epoch)||!isProjectActive(p.id))return;
+   cloudBases[p.id]=stamp;persistCloudBases();
+   if(base){
+    const {error}=await cloudClient.from('lqdd_projects').update({name:p.name,location:p.location||'',updated_at:stamp}).eq('id',p.id).eq('user_id',owner);if(error)throw error;
+   }
+   if(sameAccount(owner,epoch)&&snapshot===JSON.stringify([projects.find(x=>x.id===p.id),workspacePayload(p.id)])){dirtyProjects.delete(p.id);persistDirty()}
   }
   await flushCloudDeletions(owner,epoch);if(sameAccount(owner,epoch))cloudStatus('Nube sincronizada','ok');
- }catch(err){console.error('LQDD cloud sync:',err)}
+ }catch(err){if(sameAccount(owner,epoch))cloudStatus(err.message==='LQDD_CONFLICT'?'Esta obra cambió en otro dispositivo. Se conserva tu copia local; no se ha sobrescrito la versión de nube.':'No se pudo guardar en la nube. Tus cambios locales siguen pendientes.','error');console.error('LQDD cloud sync:',err)}
  finally{if(sameAccount(owner,epoch))cloudSyncBusy=false}
 }
+async function preserveConflictCopy(){
+ const id=conflictProjectId;
+ if(!isProjectActive(id)||cloudSyncBusy)return false;
+ const p=projects.find(x=>x.id===id);
+ if(!confirm('Se creará una obra nueva con tus mediciones, presupuesto, datos y planos editables guardados. La obra original recuperará la versión de nube. Los documentos originales seguirán en la obra original. ¿Continuar?'))return false;
+ const owner=cloudUser.id,epoch=authEpoch,copy={...p,id:uid(),name:p.name+' (copia local)',createdAt:new Date().toISOString()};
+ try{
+  const plans=savedCloudPlans(id);projectData[copy.id]=structuredClone(projectData[id]||{});
+  localStorage.setItem(planStorageKey(copy.id),JSON.stringify(plans));projects.unshift(copy);
+  if(!persistProjects()||!persistData())throw Error('No se pudo guardar la copia');
+ }catch(err){
+  projects=projects.filter(x=>x.id!==copy.id);delete projectData[copy.id];dirtyProjects.delete(copy.id);
+  try{localStorage.removeItem(planStorageKey(copy.id));persistProjects(false);persistData(false)}catch{}
+  cloudStatus('No se pudo crear la copia local. Se conserva tu obra sin cambios.','error');return false;
+ }
+ dirtyProjects.delete(id);persistDirty();conflictProjectId=null;
+ try{await syncCloudFromRemote()}catch{}
+ if(!sameAccount(owner,epoch))return false;
+ renderProjects();if(currentView==='proyectos')renderAllProjects();return true;
+}
+$('#cloudConflictCopy')?.addEventListener('click',()=>preserveConflictCopy());
 function scheduleCloudSync(){if(!hasAccount()||!cloudClient)return;const epoch=authEpoch;clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(epoch!==authEpoch||!hasAccount())return;if(cloudSyncBusy){scheduleCloudSync();return}syncCloudToRemote()},900)}
 async function initCloud(){
  bindAuthForm();updateAuthForm('login');setAuthBusy(true);showAuthGate('Comprobando sesión…');
@@ -357,13 +438,13 @@ function persistProjects(track=true){if(!hasAccount())return false;try{
  const key=accountKey(STORAGE_PROJECTS),before=cacheRead(key,[]);
  localStorage.setItem(key,JSON.stringify(projects));
  if(track)for(const p of projects)if(JSON.stringify(p)!==JSON.stringify(Array.isArray(before)?before.find(x=>x.id===p.id):null))dirtyProjects.add(p.id);
- persistDirty();scheduleCloudSync();return true
+ persistDirty();if(track)scheduleCloudSync();return true
  }catch{return false}}
 function persistData(track=true){if(!hasAccount())return false;try{
  for(const id of Object.keys(projectData))if(!isProjectActive(id))delete projectData[id];
  const key=accountKey(STORAGE_DATA),before=cacheRead(key,{});localStorage.setItem(key,JSON.stringify(projectData));
  if(track){for(const [id,d] of Object.entries(projectData))if(JSON.stringify(d)!==JSON.stringify(before[id]))dirtyProjects.add(id);try{trackVersions(before,projectData)}catch{}}
- persistDirty();scheduleCloudSync();return true
+ persistDirty();if(track)scheduleCloudSync();return true
  }catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
 const equalPlanMeasurements=(a,b)=>['category','unit','name','sourcePlan','planId','elementType','length','width','height','result','area','perimeter','openingArea','sill'].every(k=>{const x=a[k]??(typeof b[k]==='number'?0:''),y=b[k]??(typeof a[k]==='number'?0:'');return typeof x==='number'&&typeof y==='number'?Math.abs(x-y)<1e-8:x===y});
 function planMeasurementFromItem(item,sourceName){
@@ -2706,7 +2787,7 @@ async function projectTrash(){
     projects.unshift(p);projectData[p.id]=structuredClone(row.data);
     for(const f of row.files)await saveFile(p.id,f.blob);
     if(key!==versionKey('trash'))throw Error('Cambio de sesión');
-    if(row.plans)localStorage.setItem('lqdd-plan-creator-v1:'+p.id,row.plans);
+    if(row.plans){localStorage.setItem('lqdd-plan-creator-v1:'+p.id,row.plans);window.LQDDPlanSavedInProject(p.id)}
     if(!persistData()||!persistProjects())throw Error('Sin espacio')
    }catch(err){
     projects=projects.filter(x=>x.id!==p.id);delete projectData[p.id];persistData();persistProjects();
@@ -3515,7 +3596,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=185',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=186',{updateViaCache:'none'});
   await registration.update();
   if(registration.active?.scriptURL.endsWith('sw.js?v=185'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
