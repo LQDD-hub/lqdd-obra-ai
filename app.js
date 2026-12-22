@@ -21,7 +21,7 @@ const MODULES = {
 const STORAGE_PROJECTS='lqdd-projects';
 const STORAGE_DATA='lqdd-project-data-v1';
 const STORAGE_DELETED_PROJECTS='lqdd-deleted-projects-v1';
-let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null;
+let projects=[], selectedProjectId=null, currentView='inicio', installPrompt=null, editingMeasurementId=null, viewingMeasurementId=null, scopedProjectView=false, measurementReviewReady=false, advancedMaterialDraft=null, pendingPlanMeasurement=null, activeWorkTab='resumen', laborDraft=null, labourEditingId=null, labourNotice='', labourNextDefaults=null;
 const SUPABASE_URL='https://ddcwvzluxvznuxkgrsfi.supabase.co';
 const SUPABASE_KEY='sb_publishable_gFNWxdWybRq3tjXmqBW3iA_IYcFpegJ';
 let cloudClient=null,cloudUser=null,cloudSyncTimer=null,cloudSyncBusy=false;
@@ -461,7 +461,7 @@ function showView(view,options={}){
  const changedContext=!prior||prior.view!==view||prior.workTab!==target.workTab||prior.projectId!==target.projectId;
  if(changedContext){
   editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;
-  advancedMaterialDraft=null;laborDraft=null;labourEditingId=null;
+  advancedMaterialDraft=null;laborDraft=null;labourEditingId=null;labourNotice='';labourNextDefaults=null;
   if(!options.keepPending)pendingPlanMeasurement=savedUI?.pending||null;
  }
  currentView=view;activeWorkTab=target.workTab||'resumen';
@@ -696,13 +696,53 @@ const LABOUR_CATEGORIES=[
 ];
 const LABOUR_RATES={fontanero:25,electricista:30,alicatado:25,solado:25,rodapie:7,tabique:22,bloque:20,enfoscado:12,yeso:10,pladur:20,pintura:5,demolicion:12,rozas:8,hormigon:18,impermeabilizacion:10,otro:20};
 function labourUnitPrice(item){return Number(item.unitPrice)||0}
+function readLabourForm(form,d,editingId=null){
+ if(!form||!d||!form.reportValidity())return null;
+ const field=name=>String(form.elements.namedItem(name)?.value??'').trim();
+ const quantity=Number(field('quantity').replace(',','.')),unitPrice=Number(field('unitPrice').replace(',','.')),unit=field('unit');
+ if(!field('quantity')||!field('unitPrice')||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<0||!['m²','ml','m³','ud','h','jornada'].includes(unit)){alert('Indica una cantidad válida y el precio por unidad.');return null}
+ const category=LABOUR_CATEGORIES.find(x=>x[0]===field('category')),measurement=d.measurements?.find(m=>m.id===field('measurementId'));
+ if(measurement&&needsPlanReview(measurement)){alert('Actualiza primero la medición desde el plano de origen.');return null}
+ if(measurement&&(measurement.unit!==unit||Math.abs(measurement.result-quantity)>.001)&&!confirm('La cantidad o unidad no coincide con la medición seleccionada. ¿Quieres continuar con los valores que has introducido?'))return null;
+ return {name:field('name')||category?.[1]||'Trabajo de mano de obra',category:category?.[0]||'otro',categoryLabel:category?.[1]||'Otro trabajo',unit,quantity,unitPrice,measurementId:measurement?.id||null,measurementName:measurement?.name||'',editingId};
+}
+function labourBudgetLink(d,job,send){
+ // The job is the cost record; the linked quote line is its single sale entry.
+ let line=d.budget.find(x=>x.type!=='labor'&&x.source==='labour'&&x.sourceId===job.id);
+ if(!line&&send){line={id:uid(),source:'labour',sourceId:job.id};d.budget.push(line)}
+ if(line)Object.assign(line,{name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice,measurementId:job.measurementId||null});
+ job.sentToBudget=!!line;
+ return line;
+}
+function storeLabourJob(d,draft,send=false){
+ const {editingId,...values}=draft;
+ let job=editingId?d.budget.find(x=>x.type==='labor'&&x.id===editingId):null;
+ if(editingId&&!job)return null;
+ if(!job){job={id:uid(),type:'labor',createdAt:new Date().toISOString(),sentToBudget:false};d.budget.push(job)}
+ Object.assign(job,values,{updatedAt:new Date().toISOString()});
+ labourBudgetLink(d,job,send);
+ return job;
+}
+function saveLabourForm(d,draft,send){
+ if(!d||!draft)return false;
+ const previous=d.budget;d.budget=previous.map(x=>({...x}));
+ const job=storeLabourJob(d,draft,send);
+ if(!job){d.budget=previous;alert('El trabajo que intentas editar ya no existe.');return false}
+ if(!persistData()){d.budget=previous;return false}
+ labourNextDefaults={category:job.category,unit:job.unit,unitPrice:job.unitPrice};
+ labourNotice=(send?'Enviado a presupuesto · '+fmt(job.quantity*job.unitPrice)+' €':'Cálculo guardado · '+fmt(job.quantity*job.unitPrice)+' €');
+ laborDraft=null;labourEditingId=null;
+ renderModule();return true;
+}
+function labourResultHtml(draft){
+ return draft?'<section class="labour-result-card"><div class="panel-heading"><div><p class="eyebrow">RESULTADO PROVISIONAL</p><h3>'+esc(draft.name)+'</h3><p>'+fmt(draft.quantity)+' '+esc(draft.unit)+' × '+fmt(draft.unitPrice)+' €/'+esc(draft.unit)+'</p></div><strong class="budget-total">'+fmt(draft.quantity*draft.unitPrice)+' €</strong></div><p class="field-help">'+(draft.measurementName?'Medición vinculada: '+esc(draft.measurementName):'Cantidad introducida por voz o manualmente')+'</p><div class="form-actions"><button type="button" class="primary-button" data-action="save-labour-draft">Guardar cálculo</button><button type="button" class="small-button" data-action="clear-labour-draft">Borrar cálculo</button></div></section>':'';
+}
 function renderLabourArea(){
  const d=dataFor(),measurements=d.measurements||[],saved=(d.budget||[]).filter(x=>x.type==='labor'),editing=saved.find(x=>x.id===labourEditingId)||null;
- const categoryValue=editing?.category||'alicatado',unitValue=editing?.unit||'m²',defaultRate=LABOUR_RATES[categoryValue]||20;
- const measurementOptions=measurements.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('');
+ const entry=laborDraft||editing||labourNextDefaults||{},categoryValue=entry.category||'alicatado',unitValue=entry.unit||'m²',defaultRate=LABOUR_RATES[categoryValue]||20;
  const rows=saved.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><br><small>'+esc(x.categoryLabel||'Trabajo de mano de obra')+'</small></td><td>'+fmt(x.quantity)+' '+esc(x.unit)+'</td><td>'+fmt(x.unitPrice)+' €/'+esc(x.unit)+'</td><td><strong>'+fmt(x.quantity*x.unitPrice)+' €</strong></td><td>'+(x.sentToBudget?'<span class="labour-sent">En presupuesto</span>':'<button class="table-action" data-action="send-labour-budget" data-id="'+x.id+'">Pasar a presupuesto</button>')+' <button class="table-action" data-action="copy-labour" data-id="'+x.id+'">Guardar en proyecto</button> <button class="table-action" data-action="edit-labour"  data-id="'+x.id+'">Editar</button> <button class="table-action danger-text" data-action="delete-labour" data-id="'+x.id+'">Borrar</button></td></tr>').join('');
- const draft=laborDraft?'<section class="labour-result-card"><div class="panel-heading"><div><p class="eyebrow">RESULTADO PROVISIONAL</p><h3>'+esc(laborDraft.name)+'</h3><p>'+fmt(laborDraft.quantity)+' '+esc(laborDraft.unit)+' × '+fmt(laborDraft.unitPrice)+' €/'+esc(laborDraft.unit)+'</p></div><strong class="budget-total">'+fmt(laborDraft.quantity*laborDraft.unitPrice)+' €</strong></div><p class="field-help">'+(laborDraft.measurementName?'Medición vinculada: '+esc(laborDraft.measurementName):'Cantidad introducida por voz o manualmente')+'</p><div class="form-actions"><button type="button" class="primary-button" data-action="save-labour-draft">Guardar cálculo</button><button type="button" class="small-button danger-button" data-action="save-labour-budget">Guardar y presupuestar</button><button type="button" class="small-button" data-action="clear-labour-draft" >Borrar cálculo</button></div></section>':'';
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(editing?.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+measurements.map(m=>'<option value="'+esc(m.id)+'" '+(editing?.measurementId===m.id?'selected':'')+'>'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('')+'</select></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?esc(editing.quantity):'')+'" placeholder="45" required></label><label>Precio de mano de obra por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(editing?esc(editing.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><details><summary>Calcular tarifa por rendimiento</summary><div class="form-grid"><label>Coste diario del equipo (€)<input name="crew" type="number" step="any" min="0"></label><label>Unidades por jornada<input name="yield" type="number" min="0.001" step="any"></label></div><button type="button" class="small-button" data-action="apply-yield">Aplicar tarifa</button></details><div class="live-total" id="labourLiveTotal">Importe de mano de obra: 0,00 €</div><button type="button" class="primary-button" data-action="calculate-labour">'+(editing?'Actualizar cálculo':'Calcular precio')+'</button><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Precio de mano de obra = cantidad × tarifa por unidad. La tarifa es editable y debe revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section>'+draft+'<section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Trabajo</th><th>Cantidad</th><th>Tarifa</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
+ const draft=labourResultHtml(laborDraft);
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+measurements.map(m=>'<option value="'+esc(m.id)+'" '+(entry.measurementId===m.id?'selected':'')+'>'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+'</option>').join('')+'</select></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio de mano de obra por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><details><summary>Calcular tarifa por rendimiento</summary><div class="form-grid"><label>Coste diario del equipo (€)<input name="crew" type="number" step="any" min="0"></label><label>Unidades por jornada<input name="yield" type="number" min="0.001" step="any"></label></div><button type="button" class="small-button" data-action="apply-yield">Aplicar tarifa</button></details><div class="live-total" id="labourLiveTotal">Importe de mano de obra: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Precio de mano de obra = cantidad × tarifa por unidad. La tarifa es editable y debe revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="table-scroll"><table class="data-table"><thead><tr><th>Trabajo</th><th>Cantidad</th><th>Tarifa</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
 }
 function labourCategory(raw){
  const text=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -734,9 +774,10 @@ function applyLabourSpeech(){
  if(name.length>2)form.elements.namedItem('name').value=name.charAt(0).toUpperCase()+name.slice(1);
  const selected=measurementsForSelectedProject().find(m=>raw.toLowerCase().includes(m.name.toLowerCase()));
  if(selected){form.elements.namedItem('measurementId').value=selected.id;form.elements.namedItem('quantity').value=selected.result;form.elements.namedItem('unit').value=selected.unit}
- updateLabourTotal();
+ clearLabourPreview();updateLabourTotal();
 }
 function measurementsForSelectedProject(){return dataFor()?.measurements||[]}
+function clearLabourPreview(){laborDraft=null;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');if(slot)slot.innerHTML='';if(notice){notice.hidden=true;notice.textContent=''}}
 function updateLabourTotal(){const f=$('#labourForm');if(!f)return;const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),o=$('#labourLiveTotal');if(o)o.textContent='Importe de mano de obra: '+fmt(q*p)+' €'}
 function renderPlans(){
  return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los documentos se guardan en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
@@ -2897,8 +2938,8 @@ workspace.addEventListener('click',async event=>{
  else{const image=$('.plan-viewer-image');if(image){const current=Number(image.dataset.zoom||1),next=action==='zoom-in'?Math.min(5,current+.25):action==='zoom-out'?Math.max(.5,current-.25):1;image.dataset.zoom=String(next);image.style.width=(next*100)+'%';image.style.maxWidth='none'}}
 });
 document.addEventListener('fullscreenchange',()=>{const button=$('[data-viewer="fullscreen"]');if(button)button.textContent=document.fullscreenElement?'Salir':'Pantalla completa';if(activePlanViewer?.pdf&&activePlanViewer.scale===1)requestAnimationFrame(renderPlanViewerPage)});
-workspace.addEventListener('input',event=>{const pf=event.target.closest('#planReviewForm');if(pf&&['length','width','height','quantity','unit'].includes(event.target.name)){const unit=pf.elements.namedItem('unit').value,l=num(pf.elements.namedItem('length').value),w=num(pf.elements.namedItem('width').value),h=num(pf.elements.namedItem('height').value),q=num(pf.elements.namedItem('quantity').value)||1,valid=l>0&&((unit==='ml'||unit==='ud')||(unit==='m²'&&w>0)||(unit==='m³'&&w>0&&h>0));const out=$('#planReviewTotal');if(out)out.textContent=valid?'Resultado revisado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Completa las dimensiones necesarias.'}const mf=event.target.closest('#measurementForm');if(mf)storeMeasurement(mf);if(mf&&event.target.name!=='voiceText'){updateMeasurementTotal();if(measurementReviewReady)renderMeasurementReview();}const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id);const lf=event.target.closest('#labourForm');if(lf&&['quantity','unitPrice'].includes(event.target.name))updateLabourTotal()});
-workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';event.target.form.elements.namedItem('unit').value=unit;updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m){event.target.form.elements.namedItem('quantity').value=m.result;event.target.form.elements.namedItem('unit').value=m.unit;updateLabourTotal()}}
+workspace.addEventListener('input',event=>{const pf=event.target.closest('#planReviewForm');if(pf&&['length','width','height','quantity','unit'].includes(event.target.name)){const unit=pf.elements.namedItem('unit').value,l=num(pf.elements.namedItem('length').value),w=num(pf.elements.namedItem('width').value),h=num(pf.elements.namedItem('height').value),q=num(pf.elements.namedItem('quantity').value)||1,valid=l>0&&((unit==='ml'||unit==='ud')||(unit==='m²'&&w>0)||(unit==='m³'&&w>0&&h>0));const out=$('#planReviewTotal');if(out)out.textContent=valid?'Resultado revisado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Completa las dimensiones necesarias.'}const mf=event.target.closest('#measurementForm');if(mf)storeMeasurement(mf);if(mf&&event.target.name!=='voiceText'){updateMeasurementTotal();if(measurementReviewReady)renderMeasurementReview();}const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id);const lf=event.target.closest('#labourForm');if(lf){clearLabourPreview();updateLabourTotal()}});
+workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';event.target.form.elements.namedItem('unit').value=unit;updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m){event.target.form.elements.namedItem('quantity').value=m.result;event.target.form.elements.namedItem('unit').value=m.unit;updateLabourTotal()}}
  if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
   const files=[...event.target.files];for(const file of files){
@@ -2942,33 +2983,29 @@ workspace.addEventListener('click',async event=>{
  if(action==='workspace-home'){backToPrevious();return}
  if(action==='workspace-tab'){openSection(button.dataset.tab||'resumen',selectedProjectId);return}
  if(action==='voice-labour'){startVoiceEntry('labourForm');return}
- if(action==='parse-labour'){applyLabourSpeech();laborDraft=null;return}
+ if(action==='parse-labour'){clearLabourPreview();applyLabourSpeech();return}
  if(action==='apply-yield'){
   const f=$('#labourForm'),cost=num(f.elements.crew.value),rate=num(f.elements.namedItem('yield').value);
   if(!(cost>0&&rate>0))return alert('Indica el coste del equipo y su producción diaria.');
-  f.elements.unitPrice.value=(cost/rate).toFixed(2);updateLabourTotal();return
+  f.elements.unitPrice.value=(cost/rate).toFixed(2);clearLabourPreview();updateLabourTotal();return
  }
- if(action==='calculate-labour'){
-  const f=$('#labourForm');if(!f)return;const q=num(f.elements.namedItem('quantity').value),price=num(f.elements.namedItem('unitPrice').value),category=LABOUR_CATEGORIES.find(x=>x[0]===f.elements.namedItem('category').value),unit=f.elements.namedItem('unit').value,name=String(f.elements.namedItem('name').value||'').trim()||category?.[1]||'Trabajo de mano de obra';
-  if(!f.reportValidity()||q<=0||price<0||!unit){alert('Indica una cantidad válida y el precio por unidad.');return}
-  const measurementId=f.elements.namedItem('measurementId').value,measurement=dataFor()?.measurements.find(m=>m.id===measurementId);if(measurement&&(measurement.unit!==unit||Math.abs(measurement.result-q)>0.001)){if(!confirm('La cantidad o unidad no coincide con la medición seleccionada. ¿Quieres continuar con los valores que has introducido?'))return}
-  laborDraft={name,category:category?.[0]||'otro',categoryLabel:category?.[1]||'Otro trabajo',unit,quantity:q,unitPrice:price,measurementId:measurement?.id||null,measurementName:measurement?.name||'',editingId:labourEditingId};renderModule();return;
- }
- if(action==='save-labour-draft'||action==='save-labour-budget'){
-  if(!laborDraft)return;const d=dataFor(),draft={...laborDraft};if(draft.editingId){const item=d.budget.find(x=>x.id===draft.editingId&&x.type==='labor');if(!item){alert('El trabajo que intentas editar ya no existe.');laborDraft=null;labourEditingId=null;renderModule();return}Object.assign(item,{name:draft.name,category:draft.category,categoryLabel:draft.categoryLabel,unit:draft.unit,quantity:draft.quantity,unitPrice:draft.unitPrice,measurementId:draft.measurementId,measurementName:draft.measurementName,updatedAt:new Date().toISOString()});const budgetLine=d.budget.find(x=>x.sourceId===item.id);if(budgetLine)Object.assign(budgetLine,{name:item.name,unit:item.unit,quantity:item.quantity,unitPrice:item.unitPrice})}else d.budget.push({id:uid(),type:'labor',...draft,createdAt:new Date().toISOString(),sentToBudget:false});
-  const job=draft.editingId?d.budget.find(x=>x.id===draft.editingId):d.budget.at(-1);
-  if(action==='save-labour-budget'&&!job.sentToBudget){
-   job.sentToBudget=true;
-   d.budget.push({id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice});
-   
+ if(action==='calculate-labour'||action==='send-labour-direct'||action==='save-labour-draft'){
+  const f=$('#labourForm'),draft=readLabourForm(f,d,labourEditingId);if(!draft)return;
+  if(action==='calculate-labour'){
+   laborDraft=draft;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');
+   if(slot)slot.innerHTML=labourResultHtml(draft);if(notice){notice.hidden=true;notice.textContent=''}
+   updateLabourTotal();return;
   }
-  if(persistData()){laborDraft=null;labourEditingId=null;if(action==='save-labour-budget')openSection('presupuestos',selectedProjectId);else renderModule()}return;
+  saveLabourForm(d,draft,action!=='save-labour-draft');return;
  }
- if(action==='clear-labour-draft'){laborDraft=null;labourEditingId=null;renderModule();return}
- if(action==='edit-labour'){const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;labourEditingId=item.id;laborDraft=null;renderModule();return}
+ if(action==='clear-labour-draft'){laborDraft=null;labourEditingId=null;labourNotice='';renderModule();return}
+ if(action==='edit-labour'){const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;labourEditingId=item.id;laborDraft=null;labourNotice='';renderModule();return}
  if(action==='send-labour-budget'){
-  const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(item.sentToBudget){alert('Este trabajo ya está en el presupuesto.');return}
-  d.budget.push({id:uid(),source:'labour',sourceId:item.id,name:item.name,unit:item.unit,quantity:item.quantity,unitPrice:item.unitPrice});item.sentToBudget=true;if(persistData())renderModule();return;
+  const previous=d.budget;d.budget=previous.map(x=>({...x}));const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');
+  if(!item){d.budget=previous;return}
+  if(item.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===item.measurementId))){d.budget=previous;return alert('Actualiza primero la medición desde el plano de origen.')}
+  if(d.budget.some(x=>x.source==='labour'&&x.sourceId===item.id)){d.budget=previous;return alert('Este trabajo ya está en el presupuesto.')}
+  labourBudgetLink(d,item,true);if(persistData()){labourNotice='Enviado a presupuesto · '+fmt(item.quantity*item.unitPrice)+' €';renderModule()}else d.budget=previous;return;
  }
  if(action==='delete-labour'){
   const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(!confirm('¿Borrar este cálculo de mano de obra?'))return;d.budget=d.budget.filter(x=>x.id!==item.id&&x.sourceId!==item.id);if(labourEditingId===item.id){labourEditingId=null;laborDraft=null}persistData();renderModule();return;
@@ -3152,17 +3189,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=172"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=173"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v172')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v173')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v172');
+   sessionStorage.setItem('lqdd-sw-reloaded','v173');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=172',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=173',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=172'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=173'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

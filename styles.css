@@ -1321,3 +1321,11 @@ dialog.ops{margin:auto}
 #planCreatorMount [data-pc-door-preset][aria-pressed="true"]{border:2px solid #ffab57;background:#50351d;color:#ffe0b4}
 #planCreatorMount .pc-calibration-banner{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px;background:#3d301b;color:#ffe0a2;font-size:11px;min-height:32px}
 #planCreatorMount .pc-calibration-banner button{font-size:11px;min-height:32px;padding:4px 6px}
+
+/* Mano de obra: calcular y presupuestar sin salir de la calculadora. */
+#labourForm .labour-primary-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;align-items:stretch}
+#labourForm .labour-primary-actions button{width:100%;min-width:0;min-height:48px;white-space:normal;line-height:1.2;padding:10px 8px}
+#labourForm .labour-send-button{background:#087565;color:#fff;border:1px solid #299b88;font-weight:800}
+#labourForm .labour-send-button:hover{background:#09695c}
+#labourForm .labour-notice{margin:0;padding:10px 12px;border:1px solid #2e8c79;border-radius:10px;color:#a6f2d8;background:#16332f;font-size:14px;font-weight:700}
+#labourForm .labour-notice[hidden]{display:none}
