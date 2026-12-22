@@ -19,7 +19,7 @@ function remember(){history.push(snapshot());if(history.length>80)history.shift(
 function restore(v){try{const d=JSON.parse(v);rooms=d.rooms||[];objects=d.objects||[];scale=d.scale||null;paint();list()}catch{}}
 function undo(){if(!history.length)return;future.push(snapshot());restore(history.pop());save(false);msg('Cambio deshecho.')}
 function redo(){if(!future.length)return;history.push(snapshot());restore(future.pop());save(false);msg('Cambio recuperado.')}
-function save(notify=true){try{localStorage.setItem(key(),JSON.stringify({rooms,objects,scale,pdfScale:Number(base?.dataset?.pdfScale)||undefined,updatedAt:new Date().toISOString()}));if(notify)msg('Copia editable guardada en este dispositivo.')}catch{msg('No se pudo guardar en este dispositivo.',true)}}
+function save(notify=true){try{const id=window.LQDDPlanCreatorProjectId?.();if(!id||!stage||JSON.parse(stage.dataset.fileKey)[0]!==id)return false;localStorage.setItem(key(),JSON.stringify({rooms,objects,scale,pdfScale:Number(base?.dataset?.pdfScale)||undefined,updatedAt:new Date().toISOString()}));if(notify)msg('Copia editable guardada en este dispositivo.')}catch{msg('No se pudo guardar en este dispositivo.',true)}}
 function load(){try{const d=JSON.parse(localStorage.getItem(key())||'{}');rooms=Array.isArray(d.rooms)?d.rooms:[];objects=Array.isArray(d.objects)?d.objects:[];scale=Number(d.scale)>0?Number(d.scale):null}catch{rooms=[];objects=[];scale=null}candidates=[];openingCandidates=[];history=[];future=[]}
 function baseElement(){return stage?.querySelector('canvas.plan-pdf-canvas, img.plan-viewer-image')||null}
 function fit(){if(!base||!layer)return;const r=base.getBoundingClientRect(),s=stage.getBoundingClientRect();layer.style.left=(r.left-s.left+stage.scrollLeft)+'px';layer.style.top=(r.top-s.top+stage.scrollTop)+'px';layer.width=base instanceof HTMLCanvasElement?base.width:(base.naturalWidth||r.width);layer.height=base instanceof HTMLCanvasElement?base.height:(base.naturalHeight||r.height);layer.style.width=r.width+'px';layer.style.height=r.height+'px';paint()}
@@ -433,13 +433,6 @@ function mount(){
  const nextKey=key(),newDocument=base!==mountedBase||nextKey!==loadedKey;
  if(newDocument){
   if(loadedKey!==nextKey){resetViewer();focusMeasure='';doorSliderActive=false;touchPointers.clear();touchPinching=false}
-  const prior='lqdd-plan-editor-v3:'+source+'|'+pageKey;
-  try{
-   if(!localStorage.getItem(nextKey)&&localStorage.getItem(prior)){
-    const use=confirm('Se encontró un trazado anterior con el mismo nombre y página. ¿Corresponde a este archivo?');
-    localStorage.setItem(nextKey,use?localStorage.getItem(prior):'{}')
-   }
-  }catch{}
   if(loadedKey!==nextKey)load();loadedKey=nextKey;mountedBase=base}
  layer=stage.querySelector('#lqddPlanOverlay');
  if(!layer){layer=document.createElement('canvas');layer.id='lqddPlanOverlay';stage.append(layer);layer.style.touchAction='pan-x pan-y pinch-zoom';layer.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){if(touchPointers.size===0)touchStartDraftLength=draft.length;touchPointers.add(e.pointerId);if(touchPointers.size>1){touchPinching=true;drag=null;if(draft.length>touchStartDraftLength)draft.splice(touchStartDraftLength);paint();return}if(mode!=='idle')down(e);return}down(e)});layer.addEventListener('pointermove',e=>{if(e.pointerType==='touch'){if(mode!=='idle'&&!touchPinching&&touchPointers.size===1&&drag)move(e);return}move(e)});layer.addEventListener('pointerup',e=>{if(e.pointerType==='touch'){if(!touchPinching&&mode!=='idle'&&touchPointers.size===1)up(e);touchPointers.delete(e.pointerId);if(!touchPointers.size)touchPinching=false;return}up(e)});layer.addEventListener('pointercancel',e=>{up(e);if(e.pointerType==='touch'){touchPointers.delete(e.pointerId);if(!touchPointers.size)touchPinching=false}})}
