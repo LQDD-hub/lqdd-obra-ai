@@ -1,15 +1,16 @@
 // Ejecutar con node --test obra.test.cjs desde la raíz.
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
-function app(withHistory=false,seed={}){
- const storage=new Map(Object.entries(seed));
+function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
+ const accountKeys=['lqdd-projects','lqdd-project-data-v1','lqdd-deleted-projects-v1','lqdd-project-tombstones-local-v1'];
+ const storage=new Map(Object.entries(seed).map(([k,v])=>[!rawLegacy&&accountKeys.includes(k)?k+':account:user-test':k,v]));
  const nodes=new Map();
  function element(id){
   if(!nodes.has(id)) nodes.set(id,{
-   id,style:{},dataset:{},events:{},value:'',classList:{add(){},remove(){},toggle(){}},
+   id,style:{},dataset:{},events:{},value:'',classList:{add(){},remove(){},toggle(){},contains(){return false}},
    addEventListener(type,listener){(this.events[type]??=[]).push(listener)},
    querySelector:element,querySelectorAll:()=>[],closest(){return null},
-   setAttribute(){},removeAttribute(){},scrollIntoView(){},append(){},insertAdjacentHTML(){},remove(){},
+   setAttribute(){},removeAttribute(){},scrollIntoView(){},append(){},insertAdjacentHTML(){},remove(){},close(){this.open=false},showModal(){this.open=true},focus(){},
   });
   return nodes.get(id)
  }
@@ -25,9 +26,11 @@ function app(withHistory=false,seed={}){
   context.window.history={get state(){return structuredClone(entries[cursor])},pushState(v){entries.splice(cursor+1);entries.push(structuredClone(v));cursor++},replaceState(v){if(cursor<0){entries.push(structuredClone(v));cursor=0}else entries[cursor]=structuredClone(v)},back(){move(-1)},forward(){move(1)}};
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\ntry\{purgeOrphanedActiveData[\s\S]+$/, `
- if(!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
- globalThis.api={syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudUser={id:"user-test"};cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\nshowAuthGate\(\);\ninitCloud[\s\S]+$/, `
+ if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
+ if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
+ keepAppHistory();
+ globalThis.api={persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -566,9 +569,9 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  a.setConfirm(()=>true);assert.equal(a.importPlan(change,'Plano').count,2);assert.equal(d.measurements.length,2);assert.equal(d.measurements[0].id,door.id);assert.equal(d.measurements[0].length,.9);assert.equal(d.measurements[0].name,'Puerta terraza');assert.equal(d.budget[0].unitPrice,120);assert.equal(d.budget[1].quantity,12.5);assert.equal(d.budget[2].quantity,80);assert.equal(d.budget[3].quantity,80);assert.equal(d.materials[0].stale,true);
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
-test('v184 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=184'));assert.ok(sw.includes(path+'?v=184'));}
- assert.ok(sw.includes('lqdd-obra-ai-v184'));assert.ok(script.includes("register('./sw.js?v=184'"));
+test('v185 · assets, caché y registro de service worker coordinados',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=185'));assert.ok(sw.includes(path+'?v=185'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v185'));assert.ok(script.includes("register('./sw.js?v=185'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -960,8 +963,8 @@ test('v183 · el envío exige confirmar un trabajo de tipo diferente y no conser
 test('v184 · sin proyecto no hay herramientas ni restos de borradores antiguos',()=>{
  const legacy='local-borradores',orphan='obra-borrada',draft='lqdd-draft:'+legacy+':measurement',creator='lqdd-plan-creator-v1:'+legacy,annotation='lqdd-plan-editor-v4:'+JSON.stringify([orphan,1,'plano.pdf',100])+'|Página 1 de 1';
  const a=app(true,{'lqdd-projects':'[]','lqdd-project-data-v1':JSON.stringify({[legacy]:{costClosing:{amount:690.46},budget:[{name:'Gasto viejo'}]},[orphan]:{measurements:[{}]}}),[draft]:'{}',[creator]:'[]',[annotation]:'{}','lqdd-plan-editor-v3:viejo':'{}','lqdd-user-profile-v1':'{"fullName":"Juan"}'});
- a.purgeOrphanedActiveData();assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});
- for(const key of [draft,creator,annotation,'lqdd-plan-editor-v3:viejo'])assert.equal(a.storage.has(key),false);
+ a.purgeOrphanedActiveData();assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1:account:user-test')),{});
+ for(const key of [draft,creator,annotation])assert.equal(a.storage.has(key),false);
  assert.equal(a.storage.get('lqdd-user-profile-v1'),'{"fullName":"Juan"}');
  assert.equal(a.dataFor(legacy),null);assert.equal(a.dataFor(orphan),null);
  for(const tab of ['resumen','planos','mediciones','materiales','presupuestos','control','mano-obra']){
@@ -983,8 +986,8 @@ test('v184 · eliminar definitivamente una obra mantiene las demás y bloquea ru
  for(const key of keys)assert.equal(a.storage.has(key),false);
  assert.equal(a.storage.get('lqdd-plan-creator-v1:B'),'[]');assert.equal(a.dataFor('B').measurements.length,1);assert.equal(a.dataFor('B').budget.length,1);
  a.history.back();assert.equal(a.routeState().currentView,'proyectos');
- assert.ok(JSON.parse(a.storage.get('lqdd-project-tombstones-local-v1')).includes('A'));
- a.openSection('control','B');assert.equal(await a.permanentlyDeleteProject({id:'B'}),true);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});assert.equal(a.storage.has('lqdd-plan-creator-v1:B'),false);
+ assert.ok(JSON.parse(a.storage.get('lqdd-project-tombstones-local-v1:account:user-test')).includes('A'));
+ a.openSection('control','B');assert.equal(await a.permanentlyDeleteProject({id:'B'}),true);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1:account:user-test')),{});assert.equal(a.storage.has('lqdd-plan-creator-v1:B'),false);
  const p=a.createProject('Obra limpia','');a.openSection('control',p.id);assert.equal(a.costs(a.dataFor()).costTotal,0);
  assert.equal(a.dataFor().budget.length,0);
 });
@@ -1000,6 +1003,66 @@ test('v184 · una obra eliminada en la nube o localmente no resucita al sincroni
  } }});
  await a.syncCloudFromRemote();assert.equal(a.dataFor('A'),null);assert.equal(a.dataFor('local-borradores'),null);assert.equal(a.dataFor('B').budget[0].name,'vigente');
  await a.permanentlyDeleteProject({id:'B'});assert.ok(removed.some(([table,key,value])=>table==='lqdd_project_data'&&key==='project_id'&&value==='B'));
- await a.syncCloudFromRemote();assert.equal(a.dataFor('B'),null);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1')),{});
+ await a.syncCloudFromRemote();assert.equal(a.dataFor('B'),null);assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-data-v1:account:user-test')),{});
  assert.ok(!sent.some(([table,row])=>table!=='lqdd_project_tombstones'&&(row.id==='A'||row.id==='B'||row.project_id==='A'||row.project_id==='B')));
+});
+
+test('v185 · sin sesión no se puede crear ninguna obra ni abrir herramientas',()=>{
+ const a=app(true,{'lqdd-projects':JSON.stringify([{id:'A',name:'Privada'}]),'lqdd-project-data-v1':JSON.stringify({A:{budget:[{name:'privado'}]}})},false);
+ assert.equal(a.hasAccount(),false);assert.equal(a.createProject('Intrusa',''),null);assert.equal(a.dataFor('A'),null);
+ for(const tab of ['resumen','planos','mediciones','materiales','presupuestos','control','mano-obra'])a.openSection(tab,'A');
+ assert.equal(a.element('.app-shell').hidden,true);assert.equal(a.element('#authGate').hidden,false);
+ assert.equal(a.importPlan([{name:'M',area:10}],'A').ok,false);
+ assert.equal(a.storage.has('lqdd-projects:account:user-test'),true);
+});
+test('v185 · cerrar sesión y cambiar de cuenta no mezcla presupuestos ni borradores',()=>{
+ const a=app(true),p=a.createProject('Obra privada de A','Málaga');
+ a.openSection('control',p.id);a.dataFor().budget.push({name:'Privado',quantity:1,unitPrice:200});a.persistData();
+ a.saveDraft('lqdd-draft:'+p.id+':measurement',{name:'Borrador A'});
+ a.lockAccount();assert.equal(a.hasAccount(),false);assert.equal(a.dataFor(p.id),null);
+ assert.equal(a.storage.has('lqdd-draft:'+p.id+':measurement'),true);
+ assert.equal(a.element('#projectWorkspace').innerHTML,'');assert.equal(a.createProject('sin permiso',''),null);
+ a.loadAccount({id:'B',email:'b@example.test'});assert.equal(a.dataFor(p.id),null);
+ const b=a.createProject('Obra privada de B','');assert.ok(b);
+ a.purgeOrphanedActiveData();assert.equal(a.storage.has('lqdd-draft:'+p.id+':measurement'),true);
+ a.lockAccount();a.loadAccount({id:'user-test',email:'a@example.test'});
+ assert.equal(a.dataFor(p.id).budget[0].name,'Privado');assert.equal(a.dataFor(b.id),null);
+});
+test('v185 · datos antiguos se vinculan únicamente cuando el servidor confirma la obra de esa cuenta',()=>{
+ const a=app(true,{'lqdd-projects':JSON.stringify([{id:'A',name:'Coincidente'},{id:'B',name:'No identificada'}]),'lqdd-project-data-v1':JSON.stringify({A:{journal:[{name:'Coste A'}]},B:{budget:[{name:'Coste B'}]}})},true,true);
+ a.migrateLegacyForAccount(['A']);
+ assert.equal(a.dataFor('A').journal[0].name,'Coste A');assert.equal(a.dataFor('B'),null);
+ const left=JSON.parse(a.storage.get('lqdd-projects'));assert.equal(left.length,1);assert.equal(left[0].id,'B');
+ assert.equal(JSON.parse(a.storage.get('lqdd-project-data-v1')).B.budget[0].name,'Coste B');
+});
+test('v185 · Google usa OAuth y no finge una sesión de usuario si el proveedor no está activado',async()=>{
+ const a=app(true,{},false);let options;
+ a.setCloud({auth:{signInWithOAuth:async v=>{options=v;return {error:{message:'Unsupported provider: provider is not enabled'}}}}});
+ await a.startGoogleLogin();assert.equal(options.provider,'google');assert.equal(options.options.redirectTo,'https://lqdd-hub.github.io/lqdd-obra-ai/');assert.equal(options.options.queryParams.prompt,'select_account');
+ assert.equal(a.hasAccount(),false);assert.match(a.element('#authMessage').textContent,/Google aún no está activado/);
+ assert.equal(a.element('#authGoogle').disabled,false);
+});
+test('v185 · se valida el usuario con el servidor y no se abre una sesión anónima o inválida',async()=>{
+ const a=app(true,{},false);a.setCloud({auth:{getUser:async()=>({data:{user:{id:'A',is_anonymous:true}},error:null})}});
+ assert.equal(await a.verifySession({user:{id:'A'}}),false);assert.equal(a.hasAccount(),false);assert.equal(a.element('.app-shell').hidden,true);
+ a.setCloud({auth:{getUser:async()=>({data:{user:{id:'B'}},error:null})}});
+ assert.equal(await a.verifySession({user:{id:'A'}}),false);assert.equal(a.hasAccount(),false);
+});
+test('v185 · espera la verificación real antes de habilitar una cuenta de Google',async()=>{
+ const a=app(true,{},false);let finish;
+ const client={auth:{getUser:()=>new Promise(resolve=>{finish=resolve})},from(){return {select(){return this},eq(){return this},order(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)}}}};
+ a.setCloud(client);const verifying=a.verifySession({user:{id:'google-user'}});
+ assert.equal(a.hasAccount(),false);assert.equal(a.createProject('Sin verificar',''),null);
+ finish({data:{user:{id:'google-user',email:'google@example.test'}},error:null});
+ assert.equal(await verifying,true);assert.equal(a.hasAccount(),true);assert.equal(a.element('.app-shell').hidden,false);assert.equal(a.element('#authGate').hidden,true);
+ assert.ok(a.createProject('Obra nueva','Málaga'));
+});
+test('v185 · edición local pendiente no se pierde al volver a iniciar sesión con datos antiguos en nube',async()=>{
+ const a=app(true),p=a.createProject('Obra pendiente','');a.dataFor(p.id).budget.push({name:'Nuevo',quantity:1,unitPrice:99});a.persistData();
+ a.lockAccount();a.loadAccount({id:'user-test',email:'juan@example.test'});
+ const rows={lqdd_projects:[{id:p.id,name:'Obra pendiente'}],lqdd_project_data:[{project_id:p.id,budget:[{name:'Antiguo'}]}],lqdd_project_tombstones:[]},updates=[];
+ a.setCloud({from(table){return {select(){return this},eq(){return this},order(){return this},upsert(row){updates.push(row);return Promise.resolve({error:null})},then(resolve){return Promise.resolve({data:rows[table],error:null}).then(resolve)}}}});
+ await a.syncCloudFromRemote();assert.equal(a.dataFor(p.id).budget[0].name,'Nuevo');
+ await a.syncCloudToRemote();assert.ok(updates.some(r=>r.project_id===p.id&&r.budget[0].name==='Nuevo'));
+ assert.deepEqual(JSON.parse(a.storage.get('lqdd-project-dirty-v1:account:user-test')),[]);
 });
