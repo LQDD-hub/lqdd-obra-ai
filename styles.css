@@ -1411,3 +1411,23 @@ dialog.ops{margin:auto}
  .measurement-record.measurement-record-main{gap:7px;grid-template-columns:minmax(0,1fr) auto 10px}
  .measurement-record-header{gap:7px;grid-template-columns:minmax(0,1fr) auto 10px}
 }
+
+/* v181 · Añadir varios trabajos seguidos sin abandonar Mano de obra. */
+#labourForm .labour-primary-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+#labourForm .labour-primary-actions [data-action="calculate-labour"]{grid-column:1/-1}
+#labourForm .labour-go-button{border-color:#7893aa;color:#e5edf5}
+.labour-measurement-status{color:#8ce4bf;font-weight:750}
+.labour-measurement-status[hidden]{display:none}
+.labour-done-option{color:#8ce4bf}
+.labour-saved-list{display:grid;gap:8px;min-width:0}
+.labour-saved-card{background:#122337;border:1px solid #354c67;border-radius:12px;padding:12px;min-width:0}
+.labour-saved-card summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:10px;align-items:start;list-style:none;cursor:pointer}
+.labour-saved-card summary::-webkit-details-marker{display:none}
+.labour-saved-name{display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35;min-width:0}
+.labour-saved-name small{font-size:.77rem}
+.labour-saved-name .labour-sent{color:#8ce4bf;font-weight:750}
+.labour-saved-name .labour-pending{color:#d9c18c;font-weight:650}
+.labour-saved-amount{color:#f3c45f;font-variant-numeric:tabular-nums;white-space:nowrap}
+.labour-saved-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.labour-saved-actions button{min-height:42px}
+.labour-send-pending{width:100%;margin-top:12px;min-height:44px}
