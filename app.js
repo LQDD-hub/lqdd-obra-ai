@@ -393,7 +393,7 @@ function fmt(value,digits=2){return num(value).toLocaleString('es-ES',{minimumFr
 function uid(){return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)}
 function showDashboard(){
   workspace.hidden=true;dashboardParts.forEach(el=>el.hidden=false);
-  $('#savedProjects')?.removeAttribute('hidden');content.classList.remove('project-detail-mode');
+  content.classList.remove('project-detail-mode');
 }
 function setHeader(view){
   const item=MODULES[view]||MODULES.inicio;crumb.textContent=view==='obra'&&activeWorkTab!=='resumen'?({control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Materiales',presupuestos:'Presupuestos',informes:'Informes'}[activeWorkTab]||item[0]):item[0];pageTitle.textContent=item[1];
@@ -480,7 +480,6 @@ function showView(view,options={}){
  if(view==='inicio'){showDashboard();renderProjects()}
  else{
   dashboardParts.forEach(el=>el.hidden=true);
-  $('#savedProjects')?.setAttribute('hidden','');
   workspace.hidden=false;content.classList.add('project-detail-mode');
   if(view==='proyectos')renderAllProjects();else renderModule();
   if(savedUI){
@@ -502,8 +501,6 @@ document.addEventListener('click',event=>{
   openSection(tab);
   return;
  }
- const allProjects=event.target.closest('[data-action="view-all-projects"]');
- if(allProjects){event.preventDefault();showView('proyectos');return}
   const button=event.target.closest('[data-view]');
  if(!button)return;
  const view=button.dataset.view;
@@ -570,22 +567,6 @@ function renderProjects(){
   if(stats[3])stats[3].querySelector('strong').textContent=fmt(projects.reduce((n,p)=>n+(projectData[p.id]?.budget?.length||0),0),0);
   if(stats[3])stats[3].querySelector('em').textContent='Partidas de presupuesto · Abrir';
   if(stats[3]){stats[3].setAttribute('role','button');stats[3].setAttribute('tabindex','0');stats[3].style.cursor='pointer';stats[3].onclick=()=>{if(projects.length)showProjectSection('presupuestos',selectedProjectId||projects[0].id)}}
-  let section=$('#savedProjects');
-  if(!section){section=document.createElement('section');section.id='savedProjects';section.className='saved-projects';$('.stats-grid').after(section)}
-  section.innerHTML='<div class="section-heading"><div><p class="eyebrow">TUS OBRAS</p><h2>Proyectos recientes</h2></div><button type="button" class="beta-tag" data-action="view-all-projects">'+projects.length+' PROYECTOS · VER TODOS →</button></div>';
-  if(!projects.length){section.insertAdjacentHTML('beforeend','<p class="empty-projects">Todavía no tienes proyectos. Pulsa «Nuevo proyecto» para crear tu primera obra.</p>');return}
-  const grid=document.createElement('div');grid.className='project-grid';
-  projects.slice(0,5).forEach(p=>{
-    const card=document.createElement('article');card.className='project-card';
-    const title=document.createElement('strong');title.textContent=p.name;
-    const loc=document.createElement('small');loc.textContent=p.location||'Ubicación no indicada';
-    const date=document.createElement('small');date.textContent='Creado: '+new Date(p.createdAt||Date.now()).toLocaleDateString('es-ES');
-    const copy=document.createElement('div');copy.className='project-card-copy';copy.append(title,loc,date);
-    const icon=document.createElement('span');icon.className='project-card-icon';icon.textContent='▦';
-    const open=document.createElement('button');open.type='button';open.className='project-open';open.textContent='Abrir proyecto →';open.addEventListener('click',()=>openSection('resumen',p.id));
-    card.append(icon,copy,open);grid.append(card);
-  });
-  section.append(grid);
 }
 function renderAllProjects(){
  const cards=projects.map(p=>{
@@ -3189,17 +3170,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=173"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=174"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v173')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v174')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v173');
+   sessionStorage.setItem('lqdd-sw-reloaded','v174');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=173',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=174',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=173'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=174'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return cloudUser},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
