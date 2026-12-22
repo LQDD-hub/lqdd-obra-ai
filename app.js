@@ -2960,9 +2960,9 @@ function renderProfessionalBudgetQuote(d,entries){
 function renderBudget(){
  const d=dataFor(),entries=(d.budget||[]).filter(b=>b.type!=='labor');
  const groups=budgetPartGroups(d,entries);
- const cards=groups.map(({title,items,total,measurement,issue})=>{
+ const cards=groups.map(({key,title,items,total,measurement,issue})=>{
   const detail=items.map(b=>'<tr><td><strong>'+esc(budgetComponentName(b))+'</strong></td><td>'+esc(b.unit||'ud')+'</td><td>'+fmt(b.quantity,6)+'</td><td>'+fmt(b.unitPrice,6)+' €</td><td><strong>'+fmt(budgetAmount(b))+' €</strong></td><td><button class="table-action" data-action="edit-budget" data-id="'+esc(b.id)+'">Modificar</button> '+(b.source==='labour'&&d.budget.some(j=>j.type==='labor'&&j.id===b.sourceId)?'<button class="table-action" data-action="link-budget-labour" data-id="'+esc(b.sourceId)+'">'+(issue?'Revisar vinculación':measurement?'Editar trabajo':'Vincular medición')+'</button> ':'')+'<button class="table-action danger-text" data-action="delete-budget" data-id="'+esc(b.id)+'" data-source-id="'+esc(b.sourceId||'')+'">Borrar</button></td></tr>').join('');
-  return '<details class="budget-document-card"><summary><span><strong>'+esc(title)+'</strong><small>'+(measurement?fmt(measurement.result,6)+' '+esc(measurement.unit||'')+' · ':'')+items.length+' concepto(s)'+(issue?' · ⚠ Revisar vinculación':!measurement&&items.some(b=>b.source==='labour')?' · Sin medición vinculada':'')+'</small></span><strong class="budget-document-total">'+fmt(total)+' €</strong></summary>'+(issue?reviewNotice(issue.message):'')+'<div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+detail+'</tbody></table></div></details>';
+  return '<details class="budget-document-card"><summary><span><strong>'+esc(title)+'</strong><small>'+(measurement?fmt(measurement.result,6)+' '+esc(measurement.unit||'')+' · ':'')+items.length+' concepto(s)'+(issue?' · ⚠ Revisar vinculación':!measurement&&items.some(b=>b.source==='labour')?' · Sin medición vinculada':'')+'</small></span><strong class="budget-document-total">'+fmt(total)+' €</strong></summary><button type="button" class="small-button danger-text" data-action="delete-budget-group" data-id="'+esc(key)+'" aria-label="Borrar partida completa">🗑 Borrar partida completa</button>'+(issue?reviewNotice(issue.message):'')+'<div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+detail+'</tbody></table></div></details>';
  }).join('');
  const total=cents(entries.reduce((sum,b)=>sum+cents(num(b.quantity)*num(b.unitPrice)),0));
  const quote=d.budgetQuoteReady?renderProfessionalBudgetQuote(d,entries):'';
@@ -3669,6 +3669,14 @@ workspace.addEventListener('click',async event=>{
   if(budgetPartGroups(d,d.budget).some(g=>quotePartComponents(g).some(x=>!num(x.unitPrice)))&&!confirm('Hay partidas a 0 €. ¿Imprimir igualmente?'))return;
   if(budgetNeedsReview(d)&&!confirm('Hay partidas pendientes de revisión. ¿Imprimir los importes anteriores?'))return;
  document.body.classList.add('printing-quote');window.onafterprint=()=>document.body.classList.remove('printing-quote');window.print();return}
+ if(action==='delete-budget-group'){
+  const group=budgetPartGroups(d,(d.budget||[]).filter(b=>b.type!=='labor')).find(g=>g.key===button.dataset.id);
+  if(!group||!confirm('¿Borrar '+group.title+' y sus '+group.items.length+' conceptos del presupuesto? Se conservarán las mediciones y los trabajos originales.'))return;
+  const removed=new Set(group.items),previous=d.budget;
+  d.budget=previous.filter(b=>!removed.has(b)).map(b=>b.type==='labor'&&group.items.some(x=>x.source==='labour'&&x.sourceId===b.id)&&!previous.some(x=>!removed.has(x)&&x.type!=='labor'&&x.source==='labour'&&x.sourceId===b.id)?{...b,sentToBudget:false}:b);
+  if(!persistData())d.budget=previous;
+  renderModule();return;
+ }
  if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
  if(action==='import-measurement'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert(planReviewLabel(m));
