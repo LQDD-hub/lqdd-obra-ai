@@ -26,11 +26,12 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
   context.window.history={get state(){return structuredClone(entries[cursor])},pushState(v){entries.splice(cursor+1);entries.push(structuredClone(v));cursor++},replaceState(v){if(cursor<0){entries.push(structuredClone(v));cursor=0}else entries[cursor]=structuredClone(v)},back(){move(-1)},forward(){move(1)}};
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
+ vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
  vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\nshowAuthGate\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -570,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=187'));assert.ok(sw.includes(path+'?v=187'));}
- assert.ok(sw.includes('lqdd-obra-ai-v187'));assert.ok(script.includes("register('./sw.js?v=187'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=188'));assert.ok(sw.includes(path+'?v=188'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v188'));assert.ok(script.includes("register('./sw.js?v=188'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1123,4 +1124,13 @@ test('v187 · versión histórica se recupera con planos y borradores sin sustit
 });
 test('v187 · contraseñas nuevas largas, sin afectar a los inicios de sesión existentes',()=>{
  const a=app();assert.equal(a.strongNewPassword('123456789012'),false);assert.equal(a.strongNewPassword('aaaaaa'),false);assert.equal(a.strongNewPassword('Mi frase larga de prueba'),true);assert.equal(a.strongNewPassword('ñ'.repeat(40)),false);a.updateAuthForm('login');assert.equal(a.element('#authPassword').minLength,1);a.updateAuthForm('signup');assert.equal(a.element('#authPassword').minLength,12);
+});
+
+test('v188 · se muestran las ocho estancias con sus superficies sin inventar cotas, y la lista queda abierta',()=>{
+ const a=app(),roomAreas=[['Cocina',9.07],['Salón-Comedor',20.06],['Dormitorio 1',13.24],['Dormitorio 2',8.64],['Distribuidor',5.12],['Baño 1',3.22],['Baño 2',3.44],['Terraza',4.79]].map(([name,area])=>({name,area,source:'PDF'}));
+ a.renderPlanAnalysis('plan.pdf',{visualVersion:2,roomAreas,extracted:'Superficie útil de terraza: 4.00 m²',pagesRead:1,visual:{},usedOcr:false});
+ const html=a.element('#planAnalysis').innerHTML;
+ assert.match(html,/id="planRooms" open/);assert.match(html,/8 de 8 estancias/);assert.match(html,/62,79 m²/);assert.match(html,/4,79 m²/);
+ for(const row of roomAreas){assert.ok(html.includes(row.name));assert.ok(html.includes('value="'+row.area+'"'))}
+ assert.ok(html.includes('name="roomLength_0" value=""'));assert.ok(html.includes('name="roomWidth_0" value=""'));
 });
