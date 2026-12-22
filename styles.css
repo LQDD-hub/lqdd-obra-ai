@@ -1450,3 +1450,19 @@ dialog.ops{margin:auto}
 .quote-link-review p{margin:0 0 6px;line-height:1.4}
 .quote-link-review button{font-size:12px;min-height:36px;width:100%}
 .labour-review-option{color:#a26314}
+
+/* Acceso obligatorio · pantalla de entrada */
+.auth-gate{min-height:100dvh;display:grid;place-items:center;padding:24px 18px;background:radial-gradient(ellipse at 50% 0%,#233c54 0%,#0b1828 62%,#091321 100%)}
+.auth-card{width:min(100%,410px);background:#14263a;border:1px solid #3b5064;border-radius:22px;padding:26px;box-shadow:0 24px 70px #0005;text-align:center}
+.auth-logo{width:98px;height:98px;object-fit:contain;border-radius:20px;margin:0 auto 15px;display:block}
+.auth-card h1{font-size:clamp(25px,6vw,32px);line-height:1.15;margin:0 0 9px;color:#f7faff}
+.auth-card p{color:#bdcddd;font-size:15px;line-height:1.45;margin:0 0 18px}
+.auth-card form{display:grid;gap:12px;text-align:left}.auth-card label{display:grid;gap:7px;font-size:14px;font-weight:650;color:#c5d5e4}
+.auth-card input{width:100%;margin:0;min-height:48px;font-size:16px;background:#0d1928;color:#f7faff}
+.auth-card .primary-button,.auth-google{width:100%;min-height:49px;justify-content:center;text-align:center;font-size:16px;font-weight:750}
+.auth-google{display:flex;align-items:center;gap:11px;background:#fff;color:#152334;border:1px solid #e6e9ed;border-radius:11px;padding:12px;cursor:pointer}
+.auth-google:disabled,.auth-card button:disabled{opacity:.6;cursor:wait}.auth-divider{position:relative;display:flex;align-items:center;gap:12px;color:#aabed0;font-size:12px;margin:18px 0}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;flex:1;background:#3d5062}.auth-card #authMessage{min-height:0;margin:13px 0 0;color:#d9e8f4;font-size:14px;overflow-wrap:anywhere}
+.auth-card #authMessage:empty{display:none}.auth-card #authMessage[data-kind="error"]{color:#ffc6b4}
+.auth-links{display:grid;justify-items:center;gap:9px;margin-top:16px}.auth-links button{border:0;background:transparent;color:#f5c46b;font:inherit;font-weight:650;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:6px}
+@media(max-width:420px){.auth-gate{padding:12px}.auth-card{padding:21px 17px}.auth-logo{width:83px;height:83px}}

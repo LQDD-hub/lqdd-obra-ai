@@ -2398,6 +2398,7 @@ document.addEventListener('toggle',event=>{
  if(event.target.open){mount();if(root&&window.matchMedia?.('(max-width: 720px)').matches&&!root.classList.contains('pc-expanded'))setEditorExpanded(true);draw()}else{drag=null;checkpoint(true);root?.classList.remove('pc-expanded')}
 },true);
 window.LQDDPlanCheckpoint=()=>{if(root?.isConnected&&current)checkpoint(true)};
+window.LQDDPlanSuspend=()=>{root=null;current=null;plans=[];projectId='';lastCheckpoint='';selected=null;pending=null;drag=null;};
 window.LQDDPlanForgetDraft=id=>{if(projectId===id){root=null;current=null;projectId='';lastCheckpoint=''}try{localStorage.removeItem(DRAFT_STORE+id)}catch{}};
 const observer=new MutationObserver(()=>{const target=$('#planCreatorMount');if(root&&root!==target){checkpoint(true);root=null;}if(target&&window.LQDDPlanCreatorProjectId?.())mount()});
 window.addEventListener('pagehide',()=>{if(root&&current)checkpoint(true)});
