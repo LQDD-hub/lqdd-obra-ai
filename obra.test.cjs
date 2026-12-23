@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={projectZones,zoneFor,activeZone,setProjectZone,createProjectZone,budgetZoneGroups,draftKey,INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=211'));assert.ok(sw.includes(path+'?v=211'));}
- assert.ok(sw.includes('lqdd-obra-ai-v211'));assert.ok(script.includes("register('./sw.js?v=211'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=212'));assert.ok(sw.includes(path+'?v=212'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v212'));assert.ok(script.includes("register('./sw.js?v=212'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -837,8 +837,8 @@ test('v181 · Mediciones: una fila por partida, formulario plegado y acciones en
  const html=a.renderMeasurements(),list=html.slice(html.indexOf('class="measurement-record-header"'));
  assert.match(html,/<details class="module-panel measurement-entry" ><summary><strong>Nueva medición/);
  assert.match(list,/Partida<\/span><span>Resultado/);
- assert.match(list,/<strong>Pladur<\/strong><\/span><strong class="measurement-record-result">15,15 m²/);
- assert.match(list,/<strong>Tabique de pladur<\/strong><\/span><strong class="measurement-record-result">8,96 m²/);
+ assert.match(list,/<strong>Pladur<\/strong>(?:<small>Varios<\/small>)?<\/span><strong class="measurement-record-result">15,15 m²/);
+ assert.match(list,/<strong>Tabique de pladur<\/strong>(?:<small>Varios<\/small>)?<\/span><strong class="measurement-record-result">8,96 m²/);
  assert.match(list,/measurement-record-result">1 ud/);
  assert.doesNotMatch(list,/<table|table-scroll|Guardar en proyecto|Más acciones/);
  assert.equal((list.match(/data-action="view-measurement"/g)||[]).length,3);
@@ -904,7 +904,7 @@ test('v182 · las partidas de medición reúnen materiales y mano de obra, tambi
  assert.equal(groups[1].measurement.id,'b2');assert.equal(groups[2].measurement,undefined);
  const html=a.renderBudget(),cards=html.split('class="quote-cards">')[1].split('class="quote-table-wrap"')[0],table=html.split('class="quote-table">')[1].split('</table>')[0];
  for(const view of [cards,table]){
-  assert.match(view,/Alicatado baño[\s\S]*Azulejo[\s\S]*Adhesivo[\s\S]*Mano de obra · Colocación[\s\S]*561,00 €[\s\S]*Mano de obra · Rejuntado[\s\S]*66,00 €[\s\S]*880,00 €/);
+  assert.match(view,/Baño[\s\S]*Alicatado[\s\S]*Azulejo[\s\S]*Adhesivo[\s\S]*Mano de obra · Colocación[\s\S]*561,00 €[\s\S]*Mano de obra · Rejuntado[\s\S]*66,00 €[\s\S]*880,00 €/);
   assert.doesNotMatch(view,/Solo calculado|costUnitPrice|Coste de personal/);
  }
  assert.equal((cards.match(/class="quote-item(?: quote-item-grouped)?"/g)||[]).length,4);
@@ -946,7 +946,7 @@ test('v183 · evita las vinculaciones de la captura y conserva los importes de l
  d.materials=[{id:'placa',calculationGroupId:'g',measurementId:'p'}];d.budget.push({id:'s',calculationGroupId:'g',name:'Pladur · Placa hidrófuga',quantity:1,unitPrice:232.01});
  const before=JSON.stringify(d.budget);let gs=a.budgetPartGroups(d,d.budget);assert.equal(gs.filter(g=>g.issue).length,2);assert.equal(gs.find(g=>g.measurement?.id==='p').items.length,2);assert.equal(gs.find(g=>g.measurement?.id==='p').total,386.55);assert.equal(gs.find(g=>g.reviewJobId===job2.id).total,228.48);
  assert.equal(a.labourMeasurementState(d,'p').label,'⚠ Revisar vinculación');assert.equal(a.labourLinkIssue(ok,d.measurements[0]),null);
- d.budgetQuote={vatRate:21};d.budgetQuoteReady=true;const html=a.renderBudget();assert.match(html,/Revisar vinculación/);assert.match(html,/Ver materiales/);assert.match(html,/Placa hidrófuga/);assert.equal(JSON.stringify(d.budget),before);
+ d.budgetQuote={vatRate:21};d.budgetQuoteReady=true;const html=a.renderBudget();assert.match(html,/Revisar vinculación/);assert.match(html,/Placa hidrófuga/);assert.match(html,/Precio unitario/);assert.equal(JSON.stringify(d.budget),before);
  const beforeTotal=a.quoteAmounts(d.budgetQuote,d.budget).subtotal;
  a.storeLabourJob(d,{...job2,editingId:job2.id,measurementId:'a'},true);gs=a.budgetPartGroups(d,d.budget);assert.equal(gs.filter(g=>g.issue).length,1);assert.equal(gs.find(g=>g.measurement?.id==='a').total,228.48);assert.equal(a.quoteAmounts(d.budgetQuote,d.budget).subtotal,beforeTotal);
  assert.equal(a.labourCategory('Alicatado sobre tabique de pladur'),'alicatado');assert.equal(a.labourCategory('Pintura de muro de bloques'),'pintura');assert.equal(a.speechMeasurementMatch('Poner tabique de pladur',d.measurements).id,'p2');assert.equal(a.speechMeasurementMatch('tabique de pladur',[d.measurements[1],{...d.measurements[1],id:'otro'}]),null);
@@ -2116,4 +2116,63 @@ test('v211 · total final del micrófono calcula y muestra revisión con nombre 
  a.saveMeasurementToProject(d,m,false);assert.equal(d.measurements[0].name,'Electricidad - Casa');assert.equal(d.measurements[0].unit,'ml');
  const rows=a.parseBatch('1 más 2 electricidad cuarto total; 1,50 más 50 cm todo por 2,50 total');
  assert.equal(rows[0].name,'Electricidad - Cuarto');assert.equal(rows[0].result,3);assert.equal(rows[0].unit,'ml');assert.equal(rows[1].result,5);assert.equal(rows[1].unit,'m²');
+});
+
+test('v212 · cada obra tiene zonas propias, un contexto de trabajo y borradores separados',()=>{
+ const a=app(),d=a.dataFor();
+ assert.deepEqual(Array.from(a.projectZones(d)),['Cocina','Baño','Salón','Dormitorios','Terraza','Varios']);
+ assert.equal(a.createProjectZone(d,'  Baño principal  '),'Baño principal');
+ assert.equal(a.createProjectZone(d,'BAÑO PRINCIPAL'),'Baño principal');
+ assert.equal(d.zones.length,1);
+ a.setProjectZone(d,'Cocina');
+ a.openSection('mediciones');
+ a.saveDraft(a.draftKey('measurement'),{name:'Borrador cocina'});
+ const m={id:'k',name:'Tabique',unit:'m²',length:4,width:2.5,height:0,quantity:1,result:10};
+ assert.ok(a.saveMeasurementToProject(d,m,false));assert.equal(d.measurements[0].zone,'Cocina');
+ a.setProjectZone(d,'Baño principal');
+ assert.notEqual(a.draftKey('measurement'),'lqdd-draft:test-project:measurement@Cocina');
+ a.saveMeasurementToProject(d,{...m,id:'b',name:'Alicatado',result:10},false);
+ assert.equal(d.measurements[1].zone,'Baño principal');
+ assert.match(a.renderMeasurements(),/Alicatado/);assert.doesNotMatch(a.renderMeasurements(),/>Tabique<\/strong>/);
+ const drafts=a.draftRecords('test-project');assert.equal(drafts['measurement@Cocina'].name,'Borrador cocina');
+ a.target('otra');assert.ok(!a.projectZones(a.dataFor('otra')).includes('Baño principal'));
+ a.copyWork(d,'measurement','b');assert.equal(a.dataFor('otra').measurements[0].zone,'Baño principal');
+ assert.ok(a.projectZones(a.dataFor('otra')).includes('Baño principal'));
+});
+
+test('v212 · medición, materiales y mano de obra heredan estancia y presupuesto desglosa sin repetirla',()=>{
+ const a=app(),d=a.dataFor();
+ a.setProjectZone(d,'Salón');a.openSection('mediciones');
+ const m={id:'sal',name:'Salón · Tabique · Salón',unit:'m²',length:4,width:2.5,height:0,quantity:1,result:10};
+ a.saveMeasurementToProject(d,m,false);
+ a.openSection('materiales');const root=a.element('#mc');root.mc.load(m.id);root.isConnected=true;
+ root.events.click[0]({target:{closest:()=>({dataset:{mc:'saveBudget'}})}});
+ assert.ok(d.materials.length>0);assert.ok(d.materials.every(x=>x.zone==='Salón'&&x.measurementId===m.id));
+ assert.ok(d.budget.every(x=>a.zoneFor(d,x)==='Salón'));
+ a.setProjectZone(d,'Cocina');
+ const job=a.storeLabourJob(d,{name:'Tabique salón',measurementId:m.id,unit:'m²',quantity:10,unitPrice:25,category:'tabique'},true);
+ assert.equal(a.zoneFor(d,job),'Salón');assert.equal(job.zone,'Salón');
+ a.saveMeasurementToProject(d,{...m,id:'c',name:'Alicatado Cocina'},false);
+ d.budget.push({id:'c1',measurementId:'c',name:'Alicatado Cocina',quantity:10,unit:'m²',unitPrice:30});
+ const z=a.budgetZoneGroups(d,d.budget);assert.equal(z.length,2);
+ assert.equal(Math.round(z.reduce((n,x)=>n+x.total,0)*100),Math.round(a.quoteAmounts({vatRate:0},d.budget).subtotal*100));
+ d.budgetQuote={vatRate:21};d.budgetQuoteReady=true;
+ const quote=a.renderProfessionalBudgetQuote(d,d.budget.filter(x=>x.type!=='labor'));
+ const mobile=quote.split('class="quote-cards">')[1].split('class="quote-table-wrap"')[0];
+ assert.equal((mobile.match(/class="quote-zone-title">Salón<\/h3>/g)||[]).length,1);
+ assert.equal((mobile.match(/class="quote-zone-title">Cocina<\/h3>/g)||[]).length,1);
+ assert.doesNotMatch(mobile,/Salón · Tabique · Salón|Alicatado Cocina/);
+ assert.match(mobile,/10 m²/);assert.match(mobile,/250,00 €/);
+});
+
+test('v212 · conserva marcas, dimensiones y cantidades del mobiliario sin confundirlas con la zona',()=>{
+ const a=app(),d=a.dataFor();d.activeZone='Baño';
+ d.materials=[{id:'p',zone:'Baño',calculationName:'Baño · Mobiliario',calculationGroupId:'g',calculationMode:'advanced-system',installProductId:'shower-tray',name:'Plato de ducha Teka 120 × 80 cm'}];
+ d.budget=[{id:'v',zone:'Baño',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',installProductId:'shower-tray',name:'Baño · Mobiliario · Plato de ducha Teka 120 × 80 cm',quantity:1,unit:'ud',unitPrice:160},{id:'v2',zone:'Cocina',name:'Cocina · Montaje',quantity:2,unit:'ud',unitPrice:50}];
+ const html=a.renderProfessionalBudgetQuote(d,d.budget);
+ assert.match(html,/Plato de ducha Teka 120 × 80 cm/);
+ assert.doesNotMatch(html,/Baño · Mobiliario · Plato de ducha/);
+ assert.equal(a.zoneFor(d,{name:'Mobiliario de baño · Lista de compra'}),'Varios');
+ assert.equal(a.zoneFor(d,{name:'Suelo · Cocina'}),'Cocina');
+ assert.equal(a.zoneFor(d,{zone:'Varios',name:'Suelo · Cocina'}),'Varios');
 });
