@@ -9,7 +9,7 @@
   <link rel="icon" href="assets/obra-192.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/launch-192.png">
-  <link rel="stylesheet" href="styles.css?v=219">
+  <link rel="stylesheet" href="styles.css?v=220">
   <link rel="stylesheet" href="legal.css?v=1">
 </head>
 <body>
@@ -87,7 +87,7 @@
             <button class="tool-card compact-tool" data-home-tab="presupuestos"><span class="tool-symbol">€</span><b>Presupuestos</b></button>
             <button class="tool-card compact-tool" data-home-tab="control"><span class="tool-symbol">▥</span><b>Control de obra</b></button>
             <button class="tool-card compact-tool" data-home-tab="planos" id="plansHomeShortcut" hidden><span class="tool-symbol">▧</span><b>Planos</b></button>
-            <div class="tool-card compact-tool plan-upcoming" id="plansComingSoon"><span class="tool-symbol">▧</span><b>Planos · Próximamente</b></div>
+            <a class="tool-card compact-tool plan-preview-link" id="plansComingSoon" href="vista-3d.html"><span class="tool-symbol">▧</span><span class="plan-preview-label"><b>Planos · Próximamente</b><small>Probar vista 3D</small></span></a>
           </div>
         </section>
         <footer>LQDD OBRA AI <span>·</span> Construcción con precisión.<nav class="legal-links no-print" aria-label="Información legal"><a href="privacidad.html">Privacidad</a><a href="condiciones.html">Condiciones de uso</a></nav></footer>
@@ -105,15 +105,15 @@
   </dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
-  <script src="src/modules/measurements/parser.js?v=219"></script>
-  <script src="src/services/cloud-files.js?v=219"></script>
-  <script src="src/modules/plans/plan-surfaces.js?v=219"></script>
-  <script src="src/modules/reports/expense-pdf.js?v=219"></script>
-  <script src="app.js?v=219"></script>
-  <script src="src/modules/plans/plan-editor.js?v=219"></script>
+  <script src="src/modules/measurements/parser.js?v=220"></script>
+  <script src="src/services/cloud-files.js?v=220"></script>
+  <script src="src/modules/plans/plan-surfaces.js?v=220"></script>
+  <script src="src/modules/reports/expense-pdf.js?v=220"></script>
+  <script src="app.js?v=220"></script>
+  <script src="src/modules/plans/plan-editor.js?v=220"></script>
   <script src="src/modules/plans/voice-drawing.js?v=3"></script>
-  <script src="src/modules/plans/plan-import.js?v=219"></script>
-  <script src="src/modules/plans/plan-designer.js?v=219"></script>
-  <script src="src/modules/plans/plan-creator.js?v=219"></script>
+  <script src="src/modules/plans/plan-import.js?v=220"></script>
+  <script src="src/modules/plans/plan-designer.js?v=220"></script>
+  <script src="src/modules/plans/plan-creator.js?v=220"></script>
 </body>
 </html>
