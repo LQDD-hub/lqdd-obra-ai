@@ -1228,6 +1228,14 @@ function createMaterialCalculator(pending){
 // OBRAMAT España, consulta 20-12-2026. Familia, largo, alto, espesor (cm), €/ud sin IVA, referencia.
 // Las claves de texto conservan las estimaciones del catálogo anterior.
 const checkedPrices={
+ "25106481": [15.40,"https://www.obramat.es/productos/azulejo-pasta-blanca-30x60cm-natural-mate-blanco-25106481.html","23/12/2026"],
+ "25073697": [11.25,"https://www.obramat.es/productos/suelo-porcelanico-60x60cm-evian-gris-25073697.html","23/12/2026"],
+ "10482612": [1.74,"https://www.obramat.es/productos/crucetas-juntas-ceramica-2mm-bolsa-300-piezas-10482612.html","23/12/2026"],
+ "10482626": [2.02,"https://www.obramat.es/productos/crucetas-juntas-ceramica-3mm-bolsa-300-piezas-10482626.html","23/12/2026"],
+ "10482654": [1.90,"https://www.obramat.es/productos/crucetas-juntas-ceramica-5mm-bolsa-300-piezas-10482654.html","23/12/2026"],
+ "10922814": [22.27,"https://www.obramat.es/productos/calzo-junta-ceramica-2mm-sistema-alicate-peygran-bolsa-500-piezas-10922814.html","23/12/2026"],
+ "10922821": [23.14,"https://www.obramat.es/productos/calzo-junta-ceramica-3mm-sistema-alicate-peygran-bolsa-500-piezas-10922821.html","23/12/2026"],
+ "25100809": [17.36,"https://www.obramat.es/productos/cuna-juntas-ceramica-sistema-alicate-embalsador-peygran-bolsa-300-piezas-25100809.html","23/12/2026"],
  "25098271": [20.08,"https://www.obramat.es/productos/panel-lana-de-vidrio-ultracoustic-neo-p-135x60x5cm-25098271.html","23/12/2026"],
  "25046668": [38.56,"https://www.obramat.es/productos/panel-lana-de-roca-sonorock-eco-135x60x4cm-25046668.html","23/12/2026"],
  "25046669": [44.63,"https://www.obramat.es/productos/panel-lana-de-roca-sonorock-eco-135x60x6cm-25046669.html","23/12/2026"],
@@ -1760,6 +1768,22 @@ function pieceTitle(r){
 const isMason=s=>['brick','block'].includes(s.job);
 const floor=s=>['tileFloor','concrete','ceiling'].includes(s.job);
 const tiles=s=>s.job==='tileFloor'||s.job==='tileWall';
+// Las referencias cerámicas se venden por caja; el coste se calcula con su precio por caja, no con el precio por m².
+const tileCatalog={
+ "25106481":{job:'tileWall',name:'Natural mate blanco · 30×60 cm',w:30,h:60,pack:9,coverage:1.62,price:15.40},
+ "25073697":{job:'tileFloor',name:'Evian gris porcelánico · 60×60 cm',w:60,h:60,pack:4,coverage:1.44,price:11.25}
+};
+const tileProduct=s=>tileCatalog[s.tileProduct]?.job===s.job?tileCatalog[s.tileProduct]:null;
+const tileFormats=['20x20','25x50','30x60','30x90','31.6x60','45x45','60x60','60x120','custom'];
+const tilePlacement=[['none','Ya tengo separadores / sin compra'],['cross2','Crucetas 2 mm'],['cross3','Crucetas 3 mm'],['cross5','Crucetas 5 mm'],['level2','Nivelación 2 mm · calzos y cuñas'],['level3','Nivelación 3 mm · calzos y cuñas']];
+const jointWidth=s=>s.tileSpacing==='none'?null:Number(s.tileSpacing.slice(-1));
+const groutRate=(w,h,width,depth,density)=>(w*10+h*10)/(w*h*100)*width*depth*density;
+// Previsión por aristas compartidas: Peygran, 75 mm al borde y 250 mm entre calzos.
+// No sustituye el replanteo: la colocación y los recortes pueden variar.
+const clipsPerEdge=cm=>cm<=15?1:Math.max(2,1+ceil((cm-15)/25));
+function restoreMaterialConfig(config){
+ return {...initial(),...(tiles(config||{})&&!Object.hasOwn(config,'tileSpacing')?{tileSpacing:'none',tileGroutMode:'manual'}:{}),...config};
+}
 const keyFor=x=>String(x.ref||x.name)+'|'+x.materialUnit;
 const qty=x=>num(x.calculated??x.quantity);
 const cost=x=>qty(x)*num(x.unitPrice);
@@ -1772,6 +1796,9 @@ function initial(){
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
   sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,pack:'',glue:'C2',glueRate:4,grout:.5,
+  tileProduct:'manual',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:true,tileWorkArea:'',tilePliers:false,
+  tileGroutMode:'auto',tileJointWidth:2,tileJointDepth:8,tileGroutFactor:1.6,tileDouble:false,tileBackRate:2,
+  tileSkirtingLength:'',tileSkirtingPiece:60,tileSkirtingHeight:8,tileSkirtingPack:4,tileTrimLength:'',tileTrimBar:2.5,tileSealLength:'',tileSealYield:10,
   renderDepth:1.5,renderRate:18,gypsumDepth:1,gypsumRate:8.5,concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,prices:{}};
 }
 function setPiece(s,code){
@@ -1890,20 +1917,78 @@ function compute(s){
   if(s.insulate)addInsulation(items,push,area,Number(prof)===48?insulationPacks.wall48:insulationPacks.wall70);
   note=fmt(work)+' m² de placa · '+count+' montantes antes de merma. Estructura estimada para un tramo continuo. Revisa esquinas y refuerzos de huecos.'+cutAdvice(s,1.2,bh,sides);
  }else if(tiles(s)){
-  const [w,h]=s.texture==='custom'?[read('tw',.1,1000),read('th',.1,1000)]:s.texture.split('x').map(Number);
+  const product=tileProduct(s),spacing=s.tileSpacing||'none';
+  if(!tileFormats.includes(s.texture)&&!product)throw new RangeError('format');
+  const [w,h]=product?[product.w,product.h]:s.texture==='custom'?[read('tw',.1,1000),read('th',.1,1000)]:s.texture.split('x').map(Number);
   const perPiece=w*h/10000,units=ceil(area*(1+waste/100)/perPiece);
-  const pack=s.pack===''?0:read('pack',1,10000);
+  const pack=product?product.pack:s.pack===''?0:read('pack',1,10000);
   if(!Number.isInteger(pack))throw new RangeError('pack');
-  const boxes=pack?ceil(units/pack):0,buy=boxes?boxes*pack:units;
+  const boxes=product?ceil(area*(1+waste/100)/product.coverage):pack?ceil(units/pack):0,buy=boxes?boxes*pack:units;
+  const bought=Number((product?boxes*product.coverage:buy*perPiece).toFixed(6));
   const size=fmt(w)+'×'+fmt(h)+' cm';
-  push((floor(s)?'Baldosa ':'Azulejo ')+size,area,'m²',null);
-  items[0].calculated=Number((buy*perPiece).toFixed(6));
-  extra=units+' piezas necesarias · '+(pack?boxes+' cajas de '+pack+' ('+buy+' piezas)':'indica piezas por caja para redondear');
-  items[0].packInfo=extra;
-  const kg=area*read('glueRate',.01);
+  if(product){
+   push(product.name+' · caja '+fmt(product.coverage)+' m²',area/product.coverage,'ud',product.price,Number(s.tileProduct));
+   items[0].calculated=boxes;
+  }else{
+   push((floor(s)?'Baldosa ':'Azulejo ')+size,area,'m²',floor(s)?12:10);
+   items[0].calculated=bought;
+  }
+  extra=units+' piezas previstas · '+(pack?boxes+' cajas de '+pack+' ('+buy+' piezas)':buy+' piezas; indica piezas por caja para redondear')+' · '+fmt(bought,4)+' m² de compra';
+  items[0].packInfo=extra+(product?' · Precio por caja.':' · Precio por m² comprado.');
+  const addLength=(k)=>s[k]===''||s[k]===undefined?0:read(k,0,100000);
+  const skirting=floor(s)?addLength('tileSkirtingLength'):0;
+  let skArea=0,skGrout=0;
+  if(skirting){
+   const piece=read('tileSkirtingPiece',1,500),height=read('tileSkirtingHeight',1,50),piecesPerPack=read('tileSkirtingPack',1,1000);
+   if(!Number.isInteger(piecesPerPack))throw new RangeError('tileSkirtingPack');
+   const perPack=piece/100*piecesPerPack;
+   push('Rodapié '+fmt(height)+'×'+fmt(piece)+' cm · pack '+piecesPerPack,skirting/perPack,'ud',12/2.4*perPack);
+   items.at(-1).packInfo=fmt(skirting)+' m lineales netos · '+fmt(items.at(-1).calculated*perPack)+' m lineales de compra. Precio orientativo por pack.';
+   skArea=skirting*height/100;
+   skGrout=skArea; // el consumo aproximado se aplica solo a la superficie del rodapié.
+  }
+  const glueRate=read('glueRate',.01),backRate=s.tileDouble?read('tileBackRate',.01):0;
+  const kg=(area+skArea)*glueRate+area*backRate;
   push('Adhesivo '+s.glue+' · 25 kg',kg/25,'saco',glues[s.glue],({C1:25118682,C2TES1:25115276})[s.glue]);
-  push('Rejuntado · 5 kg',area*read('grout')/5,'saco',7.02,25118307);
-  note=extra+'. Precio de cerámica por m² comprado.'+cutAdvice(s,w/100,h/100);
+  const joint=jointWidth(s)||read('tileJointWidth',.5,20);
+  let groutKg;
+  if(s.tileGroutMode==='auto'){
+   const depth=read('tileJointDepth',1,30),factor=read('tileGroutFactor',.5,3);
+   groutKg=area*groutRate(w,h,joint,depth,factor)+(skirting?skGrout*groutRate(read('tileSkirtingPiece',1,500),read('tileSkirtingHeight',1,50),joint,depth,factor):0);
+  }else groutKg=(area+skGrout)*read('grout');
+  push('Rejuntado · 5 kg',groutKg/5,'saco',7.02,25118307);
+  if(spacing.startsWith('cross')){
+   const refs={cross2:[10482612,1.74],cross3:[10482626,2.02],cross5:[10482654,1.90]},spec=refs[spacing];
+   if(!spec)throw new RangeError('format');
+   const count=area/perPiece*read('tileCrossPerPiece',.1,10)+(skirting?skirting/(read('tileSkirtingPiece',1,500)/100)*2:0);
+   push('Crucetas '+joint+' mm · bolsa 300 ud',count/300,'ud',spec[1],spec[0]);
+   items.at(-1).packInfo=ceil(count*(1+waste/100))+' separadores previstos incluida merma.';
+  }else if(spacing.startsWith('level')){
+   const spec={level2:[10922814,22.27],level3:[10922821,23.14]}[spacing];
+   if(!spec)throw new RangeError('format');
+   const rate=(clipsPerEdge(w)+clipsPerEdge(h))/perPiece,count=area*rate;
+   push('Calzos nivelación '+joint+' mm · bolsa 500 ud',count/500,'ud',spec[1],spec[0]);
+   items.at(-1).packInfo=ceil(count*(1+waste/100))+' calzos previstos con merma · '+fmt(rate,2)+' ud/m². No incluye el rodapié.';
+   if(s.tileWedges){
+    const working=s.tileWorkArea===''?area:read('tileWorkArea',.01,area);
+    push('Cuñas reutilizables · bolsa 300 ud',working*rate/300,'ud',17.36,25100809);
+    items.at(-1).packInfo='Para '+fmt(working)+' m² trabajados simultáneamente. Puedes reutilizarlas.';
+   }
+   if(s.tilePliers){push('Alicate de nivelación compatible',1,'ud',20);items.at(-1).calculated=1;}
+  }
+  const trim=addLength('tileTrimLength');
+  if(trim){
+   const bar=read('tileTrimBar',.1,10);
+   push('Cantonera / perfil cerámico · barra '+fmt(bar)+' m',trim/bar,'ud',2.4*bar);
+   items.at(-1).packInfo=fmt(trim)+' m lineales de remate · '+fmt(items.at(-1).calculated*bar)+' m de compra (revisa cortes y espesor de baldosa).';
+  }
+  const seal=addLength('tileSealLength');
+  if(seal){
+   const yieldM=read('tileSealYield',.1,100);
+   push('Sellador elástico compatible · cartucho 300 ml',seal/yieldM,'ud',3.50);
+   items.at(-1).packInfo=fmt(seal)+' m lineales · rendimiento indicado '+fmt(yieldM)+' m/cartucho.';
+  }
+  note=items[0].packInfo+' Adhesivo: '+fmt(kg,3)+' kg · Rejuntado: '+fmt(groutKg,3)+' kg antes de merma. Los consumos son previsiones; confirma ficha del producto, soporte y juntas.'+cutAdvice(s,w/100,h/100);
  }else if(s.job==='gypsum'||s.job==='render'){
   const gypsum=s.job==='gypsum',size=gypsum?17:25;
   const kg=area*read(s.job+'Depth',.01)*read(s.job+'Rate',.01);
@@ -1993,9 +2078,27 @@ function fields(s,d){
  }else if(s.job==='drywall'){
   body=select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</label>';
  }else if(tiles(s)){
-  body=select('texture','Tamaño de pieza (cm)',[...['20x20','25x50','30x60','30x90','31.6x60','45x45','60x60','60x120'].map(v=>[v,v.replace('x',' × ').replace('.',',')]),['custom','Otro formato']])+
-   (s.texture==='custom'?input('tw','Ancho (cm)')+input('th','Largo (cm)'):'')+input('pack','Piezas por caja','Opcional',true)+select('glue','Adhesivo · 25 kg',pairs(Object.keys(glues)));
-  more=input('glueRate','Adhesivo (kg/m²)')+input('grout','Junta (kg/m²)');
+  const selected=tileProduct(s),spacing=s.tileSpacing||'none',level=spacing.startsWith('level');
+  const check=(key,title)=>'<label class="wide mc-check"><input type="checkbox" name="'+key+'" '+(s[key]?'checked':'')+'> '+title+'</label>';
+  body=select('tileProduct','Cerámica',[['manual','Formato y precio propios'],...Object.entries(tileCatalog).filter(([,p])=>p.job===s.job).map(([id,p])=>[id,p.name])])+
+   (selected?'<small class="wide">Caja de '+selected.pack+' piezas · '+fmt(selected.coverage)+' m² · '+euros(selected.price)+' sin IVA/caja (precio editable abajo).</small>':
+   select('texture','Tamaño de pieza (cm)',tileFormats.map(v=>[v,v==='custom'?'Otro formato':v.replace('x',' × ').replace('.',',')]))+
+   (s.texture==='custom'?input('tw','Ancho (cm)')+input('th','Largo (cm)'):'')+input('pack','Piezas por caja','Opcional',true))+
+   select('glue','Adhesivo · 25 kg',pairs(Object.keys(glues)))+input('glueRate','Adhesivo (kg/m²)','4')+
+   check('tileDouble','Doble encolado (consumo adicional)')+(s.tileDouble?input('tileBackRate','Extra reverso (kg/m²)'): '')+
+   select('tileSpacing','Separación y nivelación',tilePlacement)+
+   (level?check('tileWedges','Comprar cuñas reutilizables')+(s.tileWedges?input('tileWorkArea','m² colocados a la vez','Toda la superficie',true):'')+check('tilePliers','Añadir alicate de nivelación'):'')+
+   select('tileGroutMode','Consumo de rejuntado',[['auto','Automático · por dimensiones de junta'],['manual','Indicar kg/m²']])+
+   (s.tileGroutMode==='auto'?(spacing==='none'?input('tileJointWidth','Ancho de junta (mm)'):'')+input('tileJointDepth','Profundidad de junta (mm)'):input('grout','Junta (kg/m²)'))+
+   '<h4 class="wide">Remates opcionales</h4>'+
+   (isFloor?input('tileSkirtingLength','Rodapié (m lineales netos)','0 · descontar puertas',true):'')+
+   input('tileTrimLength','Cantoneras / perfiles (m lineales)','0',true)+input('tileSealLength','Sellado elástico (m lineales)','0',true)+
+   '<small class="wide">Introduce las longitudes reales de remate. Si no las necesitas, déjalas vacías. Selecciona la junta, el adhesivo y el perfil adecuados para la baldosa y el soporte.</small>';
+  more=(spacing.startsWith('cross')?input('tileCrossPerPiece','Crucetas previstas por pieza'):'')+
+   (s.tileGroutMode==='auto'?input('tileGroutFactor','Factor de consumo del rejuntado','Consulta ficha'):'')+
+   (isFloor?input('tileSkirtingPiece','Largo de rodapié (cm)')+input('tileSkirtingHeight','Alto de rodapié (cm)')+input('tileSkirtingPack','Piezas por pack de rodapié'):'')+
+   input('tileTrimBar','Largo de barra de perfil (m)')+input('tileSealYield','Sellador (m/cartucho)')+
+   '<small class="wide">El cálculo por superficie no sustituye un despiece real. Nivelación: previsión por bordes compartidos según geometría de Peygran; revisa cortes y encuentros. Rejuntado: volumen aproximado y factor del producto. Sellador: ajusta el rendimiento según sección de junta.</small>';
  }else if(s.job==='concrete'){
   body=select('concreteType','Suministro',[['plant','Preparado de planta'],['site','Mezcla en obra']])+input('depth','Espesor (cm)','',true);
   if(s.concreteType==='site')body+=input('cement','Cemento (kg/m³)','',true)+input('sand','Arena (m³/m³)')+input('gravel','Grava (m³/m³)');
@@ -2036,17 +2139,18 @@ const quantityLabel=x=>fmt(qty(x),6)+' '+esc(x.materialUnit||'ud');
 function detail(x,i,edit=false){
  const unit=esc(x.materialUnit||'ud');
  return '<div class="mc-row"><div class="mc-line"><b>'+esc(x.name)+'</b><strong>'+quantityLabel(x)+'</strong></div>'+
+ (x.packInfo?'<small>'+esc(x.packInfo)+'</small>':'')+
  (x.insulationPackArea?'<small>'+fmt(x.insulationArea,3)+' m² netos · '+fmt(qty(x)*x.insulationPackArea,3)+' m² comprados en paquetes completos (incluida merma). Precio por paquete de '+fmt(x.insulationPackArea,3)+' m².</small>':'')+
  (x.priceLink?'<small><a target="_blank" rel="noopener" href="'+esc(x.priceLink)+'">Obramat · '+esc(x.ref)+' · '+euros(x.checkedPrice)+' sin IVA · '+esc(x.checkedPriceDate||'21/12/2026')+'</a></small>':'<small>Estimación editable · confirma con tu almacén</small>')+
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(x.name)+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+(x.provider?' · '+esc(x.provider):'')+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
  const storageKey=draftKey('materials');
- let s={...initial(),...getDraft(storageKey)},tab='calc',bill=null,editing='',undo=null,compare=null,submitted='',recognizer=null;
+ let s=restoreMaterialConfig(getDraft(storageKey)),tab='calc',bill=null,editing='',undo=null,compare=null,submitted='',recognizer=null;
  const msg=text=>{q('#mcMsg').textContent=text};
  const goto=el=>el?.scrollIntoView({block:'start',behavior:'smooth'});
  const measure=id=>measurements(d).find(m=>m.id===id);
@@ -2102,7 +2206,7 @@ function mount(){
   box.innerHTML='<div class="mc-total"><span>'+fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
    '<p class="mc-help">'+esc(bill.note)+'</p>'+
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar')+'</div>':'')+
-   '<details '+(s.job==='ceiling'||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
+   '<details '+(s.job==='ceiling'||tiles(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba tarifa, rendimiento y formato con tu proveedor. Se guardan con el cálculo.</p>'+
    (measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
@@ -2299,6 +2403,8 @@ function mount(){
   const field=e.target,k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   edited();s[k]=field.type==='checkbox'?field.checked:field.value;
+  if(k==='texture')s.pack='';
+  if(k==='tileProduct'&&s.tileProduct==='manual')s.pack='';
   if(k==='family')setPiece(s,masonryFormats.find(r=>family(r)===s.family)?.[5]||'custom');
   if(k==='Format')setPiece(s,s.Format);
   if(k==='measurement'){fromMeasurement(s.measurement);refresh();return}
@@ -2353,7 +2459,7 @@ function mount(){
    if(items.some(x=>needsPlanReview(d.measurements.find(m=>m.id===x.measurementId)))){msg('Actualiza la medición de origen desde Planos antes de modificar el cálculo.');goto(root);return}
    const config=items.find(x=>x.mcConfig)?.mcConfig;
    if(!config)return;
-   s={...initial(),...config,prices:{}};editing=k;submitted='';compare=null;
+   s={...restoreMaterialConfig(config),prices:{}};editing=k;submitted='';compare=null;
    for(const x of items)s.prices[x.priceKey]=x.unitPrice;
    if(items[0].stale&&measure(s.measurement))fromMeasurement(s.measurement);
    if(s.mode==='saved'&&!measure(s.measurement)){s.mode='direct';s.measurement='';s.area=items[0].workArea}
@@ -2377,6 +2483,7 @@ function mount(){
   else if(a==='job'){
    if(k===s.job)return;
    const wasFloor=floor(s),wasCeiling=s.job==='ceiling';s.job=k;
+   if(tiles(s)&&!tileProduct(s))s.tileProduct='manual';
    if(k==='ceiling'&&!s.measurement){s.mode='size';s.length=s.height=s.area='';s.open=0;}
    if(wasCeiling&&k!=='ceiling'&&!s.measurement){s.mode='direct';s.length=s.height=s.area='';s.open=0;}
    if(isMason(s))setPiece(s,k==='block'?10568285:10455564);
@@ -2390,7 +2497,7 @@ function mount(){
   edited();refresh();
  });
  root.mc={snapshot:()=>{remember();return {s:structuredClone(s),tab,editing,submitted,compare,undo}},restore:value=>{
-  s={...initial(),...value.s};editing=value.editing||'';submitted=value.submitted||'';compare=value.compare||null;undo=value.undo||null;
+  s=restoreMaterialConfig(value.s);editing=value.editing||'';submitted=value.submitted||'';compare=value.compare||null;undo=value.undo||null;
   if(editing&&!groups(d).has(editing)){editing=submitted=''}
   form.innerHTML='';switchTab(value.tab==='saved'||value.tab==='shop'?value.tab:'calc');
  },load:id=>{
@@ -2404,7 +2511,7 @@ function mount(){
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
     if(config){
      const {mode,area,length,height,measurement,open,prices,title}=s;
-     s={...s,...config,mode,area,length,height,measurement,open,prices,title};
+     s={...s,...restoreMaterialConfig(config),mode,area,length,height,measurement,open,prices,title};
     }else if(isMason(s))setPiece(s,job==='block'?10568285:10455564);
    }else msg('Revisa el tipo de trabajo antes de guardar.');
   }
@@ -3776,17 +3883,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=190"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=191"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v190')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v191')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v190');
+   sessionStorage.setItem('lqdd-sw-reloaded','v191');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=190',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=191',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=190'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=191'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
