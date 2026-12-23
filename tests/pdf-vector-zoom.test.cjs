@@ -37,3 +37,29 @@ test('3D · zoom relativo al gesto, desplazamiento, límites y ajuste; módulos 
  assert.match(fs.readFileSync('app.js','utf8'),/page.getOperatorList/);assert.match(fs.readFileSync('src/modules/plans/plan-editor.js','utf8'),/lqddReadVectors/);
  assert.match(fs.readFileSync('sw.js','utf8'),/plan-pdf-vector\.js\?v=228/);
 });
+
+test('PDF con escala en cabecera, muros rellenos y ocho huecos blancos rotulados conserva cotas, tipos y posiciones',()=>{
+ const I=require('../src/modules/plans/plan-import.js');
+ const sf=I.printedScale([{text:'Escala 1:50 · A3 · Cotas en metros'}],{transform:[1,0,0,-1,0,842]});
+ assert.equal(sf.denominator,50);assert.equal(I.printedScale([{text:'Escala 1:50 · Escala 1:100'}],{transform:[1,0,0,-1,0,842]}),null);
+ const rect=(x,y,w,h,dark)=>({dark,points:[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]});
+ const rectangles=[rect(0,0,10,7,true),rect(.3,.3,9.4,6.4,false),rect(6.1,.3,.1,6.4,true),rect(6.2,3.3,3.5,.1,true),rect(3.6,.3,.1,2.1,true),rect(3.7,2.3,2.4,.1,true)];
+ const openings=[[1.3,6.7,1.8,.3,'V 1,80'],[7.3,6.7,1.2,.3,'V 1,20'],[7.3,0,1.2,.3,'V 1,20'],[4.6,0,.6,.3,'V 0,60'],[0,1.2,.3,.9,'P 0,90'],[6.1,3.7,.1,.8,'P 0,80'],[6.1,2.4,.1,.8,'P 0,80'],[4.3,2.3,.7,.1,'P 0,70']];
+ const labels=[];for(const [x,y,w,h,label] of openings){rectangles.push(rect(x,y,w,h,false));labels.push({text:label,x:x+w/2,y:y+h/2,height:.12})}
+ const vector={rectangles,polygons:rectangles.filter(x=>x.dark).map(x=>x.points),lines:[],curves:[]};
+ const result=V.detect(vector,{width:10,height:7,ratio:1,labels});
+ assert.ok(result.masked);assert.equal(result.walls.length,8);assert.equal(result.gaps.length,8);
+ assert.deepEqual(result.gaps.filter(g=>g.type==='door').map(g=>g.width).sort(),[.7,.8,.8,.9]);assert.deepEqual(result.gaps.filter(g=>g.type==='window').map(g=>g.width).sort(),[.6,1.2,1.2,1.8]);
+ for(const g of result.gaps)assert.ok(Math.abs(Math.hypot(g.x2-g.x1,g.y2-g.y1)-g.width)<1e-8);
+ // Verify every proposed opening is actually attachable to the editor walls and the rooms close.
+ const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,'globalThis.api={scanOpeningGeometry,enclosures};})();'),ctx);
+ const p={walls:result.walls.map((w,i)=>({...w,id:'w'+i,height:2.5})),openings:[]};assert.equal(ctx.api.enclosures(p.walls).length,4);
+ for(const g of result.gaps){const r=ctx.api.scanOpeningGeometry(p,g,g.type);assert.ok(r,g.type+' '+g.width);p.openings.push(r.opening)}
+ assert.equal(p.openings.length,8);
+});
+
+test('Los rectángulos blancos pintados sobre el muro se conservan en el orden del PDF sin contarlos como muros',()=>{
+ const rows=[['setFillRGBColor',['#000000']],path(['rectangle'],[20,20,100,80]),['fill'],['setFillRGBColor',['#ffffff']],path(['rectangle'],[25,25,90,70]),['fill'],path(['rectangle'],[40,90,10,5]),['fill']];
+ const v=V.extract(make(rows),viewport,OPS);assert.equal(v.polygons.length,1);assert.deepEqual(v.rectangles.map(r=>r.dark),[true,false,false]);
+});
