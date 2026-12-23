@@ -1880,14 +1880,18 @@ function tileChoiceOptions(s){
  return [['manual','Formato y precio propios'],...list.map(([id,p])=>[id,p.name+' · '+tileFamilies[p.family]+' · '+euros(p.price/p.coverage)+'/m²'])];
 }
 const tileCountText=s=>matchingTiles(s).length+' de '+availableTiles(s).length+' referencias de Obramat'+(tileProduct(s)&&!matchingTiles(s).some(([id])=>id===s.tileProduct)?' · se conserva tu selección':'');
-const tilePlacement=[['none','Ya tengo separadores / sin compra'],['cross2','Crucetas 2 mm'],['cross3','Crucetas 3 mm'],['cross5','Crucetas 5 mm'],['level2','Nivelación 2 mm · calzos y cuñas'],['level3','Nivelación 3 mm · calzos y cuñas']];
+const tilePlacement=[['none','Ya tengo separadores / sin compra'],['cross2','Crucetas 2 mm'],['cross3','Crucetas 3 mm'],['cross5','Crucetas 5 mm'],['level2','Calzos de nivelación 2 mm'],['level3','Calzos de nivelación 3 mm']];
 const jointWidth=s=>s.tileSpacing==='none'?null:Number(s.tileSpacing.slice(-1));
 const groutRate=(w,h,width,depth,density)=>(w*10+h*10)/(w*h*100)*width*depth*density;
 // Previsión por aristas compartidas: Peygran, 75 mm al borde y 250 mm entre calzos.
 // No sustituye el replanteo: la colocación y los recortes pueden variar.
 const clipsPerEdge=cm=>cm<=15?1:Math.max(2,1+ceil((cm-15)/25));
 function restoreMaterialConfig(config){
- return {...initial(),...(tiles(config||{})&&!Object.hasOwn(config,'tileSpacing')?{tileSpacing:'none',tileGroutMode:'manual'}:{}),...config};
+ const state={...initial(),...(tiles(config||{})&&!Object.hasOwn(config,'tileSpacing')?{tileSpacing:'none',tileGroutMode:'manual'}:{}),...config};
+ // Antes, la cuña estaba activada por defecto aunque no se presupuestara fuera del sistema de calzos.
+ // Al independizarla, no añadirla a un cálculo anterior que nunca la incluyó.
+ if(config&&!config.tileWedgeChoiceVersion&&!String(config.tileSpacing||'').startsWith('level'))state.tileWedges=false;
+ return state;
 }
 const keyFor=x=>String(x.ref||x.name)+'|'+x.materialUnit;
 const qty=x=>num(x.calculated??x.quantity);
@@ -1901,7 +1905,7 @@ function initial(){
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
   sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,pack:'',glue:'C2',glueRate:4,grout:.5,
-  tileProduct:'manual',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',tileManualName:'',tileManualCoverage:'',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:true,tileWorkArea:'',tilePliers:false,
+  tileProduct:'manual',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',tileManualName:'',tileManualCoverage:'',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:false,tileWedgeChoiceVersion:1,tileWorkArea:'',tilePliers:false,
   tileGroutMode:'auto',tileJointWidth:2,tileJointDepth:8,tileGroutFactor:1.6,tileDouble:false,tileBackRate:2,
   tileSkirtingLength:'',tileSkirtingPiece:60,tileSkirtingHeight:8,tileSkirtingPack:4,tileTrimLength:'',tileTrimBar:2.5,tileSealLength:'',tileSealYield:10,
   renderDepth:1.5,renderRate:18,gypsumDepth:1,gypsumRate:8.5,concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,prices:{}};
@@ -2068,6 +2072,7 @@ function compute(s){
    groutKg=area*groutRate(w,h,joint,depth,factor)+(skirting?skGrout*groutRate(read('tileSkirtingPiece',1,500),read('tileSkirtingHeight',1,50),joint,depth,factor):0);
   }else groutKg=(area+skGrout)*read('grout');
   push('Rejuntado · 5 kg',groutKg/5,'saco',7.02,25118307);
+  const clipRate=(clipsPerEdge(w)+clipsPerEdge(h))/perPiece;
   if(spacing.startsWith('cross')){
    const refs={cross2:[10482612,1.74],cross3:[10482626,2.02],cross5:[10482654,1.90]},spec=refs[spacing];
    if(!spec)throw new RangeError('format');
@@ -2077,16 +2082,17 @@ function compute(s){
   }else if(spacing.startsWith('level')){
    const spec={level2:[10922814,22.27],level3:[10922821,23.14]}[spacing];
    if(!spec)throw new RangeError('format');
-   const rate=(clipsPerEdge(w)+clipsPerEdge(h))/perPiece,count=area*rate;
+   const count=area*clipRate;
    push('Calzos nivelación '+joint+' mm · bolsa 500 ud',count/500,'ud',spec[1],spec[0]);
-   items.at(-1).packInfo=ceil(count*(1+waste/100))+' calzos previstos con merma · '+fmt(rate,2)+' ud/m². No incluye el rodapié.';
-   if(s.tileWedges){
-    const working=s.tileWorkArea===''?area:read('tileWorkArea',.01,area);
-    push('Cuñas reutilizables · bolsa 300 ud',working*rate/300,'ud',17.36,25100809);
-    items.at(-1).packInfo='Para '+fmt(working)+' m² trabajados simultáneamente. Puedes reutilizarlas.';
-   }
-   if(s.tilePliers){push('Alicate de nivelación compatible',1,'ud',20);items.at(-1).calculated=1;}
+   items.at(-1).packInfo=ceil(count*(1+waste/100))+' calzos previstos con merma · '+fmt(clipRate,2)+' ud/m². No incluye el rodapié.';
   }
+  // Cuñas reutilizables: compra opcional e independiente del ancho de junta o de la compra de calzos.
+  if(s.tileWedges){
+   const working=s.tileWorkArea===''?area:read('tileWorkArea',.01,area);
+   push('Cuñas reutilizables · bolsa 300 ud',working*clipRate/300,'ud',17.36,25100809);
+   items.at(-1).packInfo='Para '+fmt(working)+' m² trabajados simultáneamente. Comprueba compatibilidad con tus calzos; puedes reutilizarlas.';
+  }
+  if(s.tilePliers&&(spacing.startsWith('level')||s.tileWedges)){push('Alicate de nivelación compatible',1,'ud',20);items.at(-1).calculated=1;}
   const trim=addLength('tileTrimLength');
   if(trim){
    const bar=read('tileTrimBar',.1,10);
@@ -2208,8 +2214,11 @@ function fields(s,d){
    '<small class="wide">En formato propio puedes indicar las piezas y la cobertura real de la caja. Edita el precio por m² en el desglose.</small>')+
    select('glue','Adhesivo · 25 kg',pairs(Object.keys(glues)))+input('glueRate','Adhesivo (kg/m²)','4')+
    check('tileDouble','Doble encolado (consumo adicional)')+(s.tileDouble?input('tileBackRate','Extra reverso (kg/m²)'): '')+
-   select('tileSpacing','Separación y nivelación',tilePlacement)+
-   (level?check('tileWedges','Comprar cuñas reutilizables')+(s.tileWedges?input('tileWorkArea','m² colocados a la vez','Toda la superficie',true):'')+check('tilePliers','Añadir alicate de nivelación'):'')+
+   select('tileSpacing','Crucetas o calzos de nivelación',tilePlacement)+
+   '<h4 class="wide">Cuñas (opcional)</h4>'+
+   check('tileWedges','Comprar cuñas reutilizables · bolsa 300 ud')+
+   (s.tileWedges?input('tileWorkArea','m² colocados a la vez','Toda la superficie',true)+'<small class="wide">Comprueba que son compatibles con tus calzos.</small>':'<small class="wide">Si ya tienes cuñas, no necesitas añadirlas.</small>')+
+   (level||s.tileWedges?check('tilePliers','Añadir alicate de nivelación'):'')+
    select('tileGroutMode','Consumo de rejuntado',[['auto','Automático · por dimensiones de junta'],['manual','Indicar kg/m²']])+
    (s.tileGroutMode==='auto'?(spacing==='none'?input('tileJointWidth','Ancho de junta (mm)'):'')+input('tileJointDepth','Profundidad de junta (mm)'):input('grout','Junta (kg/m²)'))+
    '<h4 class="wide">Remates opcionales</h4>'+
@@ -2644,7 +2653,7 @@ function mount(){
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
     if(config){
      const {mode,area,length,height,measurement,open,prices,title}=s;
-     s={...s,...restoreMaterialConfig(config),mode,area,length,height,measurement,open,prices,title};
+     s={...s,...restoreMaterialConfig(config),mode,area,length,height,measurement,open,prices,title,...(tiles(config)?{tileWedges:false,tileWorkArea:'',tilePliers:false}:{})};
     }else if(isMason(s))setPiece(s,job==='block'?10568285:10455564);
    }else msg('Revisa el tipo de trabajo antes de guardar.');
   }
@@ -4016,17 +4025,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=192"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=193"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v192')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v193')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v192');
+   sessionStorage.setItem('lqdd-sw-reloaded','v193');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=192',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=193',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=192'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=193'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
