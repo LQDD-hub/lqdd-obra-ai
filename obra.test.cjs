@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=218'));assert.ok(sw.includes(path+'?v=218'));}
- assert.ok(sw.includes('lqdd-obra-ai-v218'));assert.ok(script.includes("register('./sw.js?v=218'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=219'));assert.ok(sw.includes(path+'?v=219'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v219'));assert.ok(script.includes("register('./sw.js?v=219'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2280,4 +2280,29 @@ test('v218 · firmas independientes del profesional y cliente, guardadas y visib
  const old=a.professionalStamp(d);d.budget[0].unitPrice=300;
  assert.equal(a.signature(d,'professional'),'');assert.equal(a.signature(d),'');
  assert.equal(a.saveProfessionalSignature(d,old,ink),false);
+});
+
+test('v219 · Mano de obra manual sin micrófono, conservando el selector de mediciones',()=>{
+ const a=app(),html=a.renderLabourArea();
+ assert.doesNotMatch(html,/voice-labour|parse-labour|voiceText|Dictar trabajo/);
+ assert.match(html,/name="measurementId"/);assert.match(html,/name="quantity"/);assert.match(html,/name="unitPrice"/);
+});
+test('v219 · modificar cantidad de compra, guardar, reabrir y excluir material a cero',()=>{
+ const a=app(),d=a.dataFor(),m=a.readMeasurementDraft({...draft,name:'Tabique de pladur'});
+ a.saveMeasurementToProject(d,m);a.openSection('materiales');const root=a.element('#mc');root.mc.load(m.id);root.isConnected=true;
+ const click=(mc,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ const input=(i,value)=>root.events.input.forEach(fn=>fn({target:{dataset:{purchaseQuantity:String(i)},value,setAttribute(){},removeAttribute(){}}}));
+ assert.match(a.element('#mcPreview').innerHTML,/data-purchase-quantity="0"/);
+ input(0,'0');input(1,'1');click('save');
+ assert.equal(d.materials[0].calculated,0);assert.equal(d.materials[1].calculated,1);
+ const id=d.materials[0].calculationGroupId;
+ click('edit',id);assert.match(a.element('#mcPreview').innerHTML,/data-purchase-quantity="0"[^>]*value="0"/);
+ click('saveBudget');assert.ok(d.budget.length>0);assert.ok(d.budget.every(x=>x.quantity>0));assert.equal(d.budget[0].quantity,1);
+});
+test('v219 · los cobros aparecen en presupuesto y documento sin modificar base o IVA',()=>{
+ const a=app(),d=a.dataFor();d.budget=[{id:'p',name:'Trabajo',quantity:1,unitPrice:1000}];
+ d.budgetQuote={vatRate:21,discountRate:0,uplift:0};
+ d.journal=[{kind:'Cobro',name:'Primer pago',date:'2026-12-01',units:1,rate:300},{kind:'Cobro',name:'Segundo pago',date:'2026-12-10',units:1,rate:200},{kind:'Cobro',name:'Eliminado',units:1,rate:50,removed:true},{kind:'Transporte',name:'Gasto interno',units:1,rate:20}];
+ const html=a.renderBudget();assert.match(html,/Primer pago/);assert.match(html,/Segundo pago/);assert.match(html,/710,00/);assert.doesNotMatch(html,/Eliminado|Gasto interno/);
+ const pdf=a.renderProfessionalBudgetQuote(d,d.budget);assert.match(pdf,/PENDIENTE DE PAGO/);assert.match(pdf,/710,00/);assert.match(pdf,/210,00/);assert.equal(a.quoteAmounts(d.budgetQuote,d.budget).total,1210);
 });
