@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=197'));assert.ok(sw.includes(path+'?v=197'));}
- assert.ok(sw.includes('lqdd-obra-ai-v197'));assert.ok(script.includes("register('./sw.js?v=197'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=198'));assert.ok(sw.includes(path+'?v=198'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v198'));assert.ok(script.includes("register('./sw.js?v=198'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1347,7 +1347,8 @@ test('Buscar, elegir y presupuestar una referencia del catálogo desde los 55 m�
  assert.match(a.element('#mcForm').innerHTML,/Buscar cerámica/);
  const change=(name,value)=>a.element('#mcForm').events.change[0]({target:{name,value,tagName:'SELECT'}});
  const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{}}}));
- input('tileQuery','60 x 60 gris');
+ change('texture','60x60');
+ input('tileQuery','gris');
  assert.match(a.element('select[name="tileProduct"]').innerHTML,/25073697/);
  assert.doesNotMatch(a.element('select[name="tileProduct"]').innerHTML,/25106481/);
  change('tileProduct','25073697');
@@ -1508,7 +1509,7 @@ test('v195 · un cálculo erróneo de una versión anterior requiere revisión, 
  assert.equal(a.materialNeedsReview(d,bad),false);assert.equal(a.materialNeedsReview(d,cross),false);
 });
 
-test('v197 · las repeticiones dictadas llegan completas a la medición, los materiales y el presupuesto',()=>{
+test('v198 · las repeticiones dictadas llegan completas a la medición, los materiales y el presupuesto',()=>{
  const a=app(),d=a.dataFor(),p=a.parseMeasurementSpeech('Alicatado de cocina 2 x 2,5 x4');
  const result=a.readMeasurementDraft({...draft,name:'Alicatado de cocina',length:p.length,width:p.width,height:p.height,quantity:p.quantity,unit:p.unit,doorCount:0});
  assert.equal(result.result,20);assert.equal(result.quantity,4);assert.equal(result.valid,true);
@@ -1522,7 +1523,7 @@ test('v197 · las repeticiones dictadas llegan completas a la medición, los mat
  assert.deepEqual(Array.from(batch,m=>m.quantity),[4,2]);
 });
 
-test('v197 · alicatado de todas las familias, incluso porcelánico; cajas y precios orientativos editables',()=>{
+test('v198 · alicatado de todas las familias, incluso porcelánico; cajas y precios orientativos editables',()=>{
  const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'tileWall',area:20,waste:5};
  assert.equal(c.matchingTiles(s).length,83);
  assert.equal(new Set(c.matchingTiles(s).map(([,p])=>p.family)).size,6);
@@ -1538,7 +1539,7 @@ test('v197 · alicatado de todas las familias, incluso porcelánico; cajas y pre
  assert.match(c.compute(own).items[0].name,/Porcelánico interior/);
 });
 
-test('v197 · no proveedores ni enlaces comerciales y conserva precios con clave anterior',()=>{
+test('v198 · no proveedores ni enlaces comerciales y conserva precios con clave anterior',()=>{
  const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'tileWall',area:20,tileProduct:'25073697',tileSpacing:'level2',tileWedges:true};
  const r=c.quote(s,d,c.compute(s));
  const oldKey=JSON.stringify(['Tienda antigua',r.items[0].priceKey]);
@@ -1554,7 +1555,7 @@ test('v197 · no proveedores ni enlaces comerciales y conserva precios con clave
  assert.doesNotMatch(html,/Obramat|Proveedor|newSupplier|providerAdd|Evian|https:\/\//i);
 });
 
-test('v197 · todas las familias principales con precios iniciales y cantidades positivas',()=>{
+test('v198 · todas las familias principales con precios iniciales y cantidades positivas',()=>{
  const a=app(),c=a.materialsUI,d=a.dataFor();
  for(const job of ['brick','block','drywall','ceiling','tileWall','tileFloor','render','gypsum','concrete']){
   const s={...c.initial(),job,mode:'size',length:5,height:2.5};
@@ -1565,4 +1566,34 @@ test('v197 · todas las familias principales con precios iniciales y cantidades 
  for(const s of [{...c.initial(),job:'block',area:20,Format:'block30'},{...c.initial(),job:'block',area:20,Format:'custom',PieceL:42,PieceH:20,PieceT:15},{...c.initial(),job:'concrete',area:20,concreteType:'site'}]){
   assert.ok(c.quote(s,d,c.compute(s)).items.every(x=>Number(x.unitPrice)>0&&x.calculated>0));
  }
+});
+
+test('v198 · el tipo y formato se eligen una sola vez y calculan aunque no exista una caja de catálogo',()=>{
+ const a=app(),d=a.dataFor(),c=a.materialsUI;
+ d.measurements.push({id:'wall-format',unit:'m²',name:'Alicatado',result:20,length:5,width:4,quantity:1});
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load('wall-format');
+ const form=a.element('#mcForm'),change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ change('tileManualFamily','porcel');change('texture','60x120');change('tileFinishFilter','decorativo');
+ const html=form.innerHTML;
+ assert.equal((html.match(/name="texture"/g)||[]).length,1);
+ assert.equal((html.match(/name="tileManualFamily"/g)||[]).length,1);
+ assert.doesNotMatch(html,/name="tileFamilyFilter"|name="tileFormatFilter"/);
+ assert.match(a.element('#mcTileCount').textContent,/0 de 83/);
+ const s=root.mc.snapshot().s;
+ assert.equal(s.tileManualFamily,'porcel');assert.equal(s.texture,'60x120');assert.equal(s.tileProduct,'manual');
+ const t=c.quote(s,d,c.compute(s)).items[0];assert.match(t.name,/Porcelánico interior 60×120 cm/);assert.equal(t.calculated,21.6);assert.ok(t.unitPrice>0);
+ const click=(mc,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ click('tileClear','');assert.equal(root.mc.snapshot().s.texture,'60x120');
+ const compatible=c.matchingTiles({...s,tileFamilyFilter:'porcel',tileFormatFilter:'60x120',tileFinishFilter:''})[0];
+ change('tileProduct',compatible[0]);assert.equal(root.mc.snapshot().s.texture,'60x120');assert.equal(root.mc.snapshot().s.tileManualFamily,'porcel');
+ assert.match(a.element('#mcPreview').innerHTML,/€ \/ caja/);
+ change('texture','30x60');assert.equal(root.mc.snapshot().s.tileProduct,'manual');assert.equal(root.mc.snapshot().s.texture,'30x60');
+});
+
+test('v198 · al recuperar una cerámica de catálogo anterior se muestra su formato y tipo una sola vez',()=>{
+ const a=app(),c=a.materialsUI;a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;
+ root.mc.restore({tab:'calc',s:{...c.initial(),job:'tileFloor',area:55,tileProduct:'25073697',texture:'30x60',tileManualFamily:''}});
+ const s=root.mc.snapshot().s;assert.equal(s.texture,'60x60');assert.equal(s.tileManualFamily,'porcel');
+ assert.equal(s.tileProduct,'25073697');assert.match(a.element('#mcPreview').innerHTML,/41 cajas/);
+ assert.equal((a.element('#mcForm').innerHTML.match(/name="texture"/g)||[]).length,1);
 });
