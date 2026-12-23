@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false,plansEnable
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={prepareProfilePhoto,projectZones,zoneFor,activeZone,setProjectZone,createProjectZone,budgetZoneGroups,draftKey,INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={prepareProfilePhoto,projectZones,zoneFor,activeZone,setProjectZone,createProjectZone,budgetZoneGroups,draftKey,INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,professionalStamp,saveProfessionalSignature,signature,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=217'));assert.ok(sw.includes(path+'?v=217'));}
- assert.ok(sw.includes('lqdd-obra-ai-v217'));assert.ok(script.includes("register('./sw.js?v=217'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=218'));assert.ok(sw.includes(path+'?v=218'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v218'));assert.ok(script.includes("register('./sw.js?v=218'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2262,4 +2262,22 @@ test('v217 · Planos queda en preparación sin abrir el editor ni perder datos',
  assert.equal(JSON.stringify(d),before);
  a.showView('inicio');assert.equal(a.element('#plansHomeShortcut').hidden,true);assert.equal(a.element('#plansComingSoon').hidden,false);
  assert.match(script,/const PLANOS_ENABLED=false;/);
+});
+
+test('v218 · firmas independientes del profesional y cliente, guardadas y visibles en el documento',()=>{
+ const a=app(),d=a.dataFor();
+ d.budgetQuote={number:'2026-00001',businessName:'Juan',clientName:'Ana',vatRate:21};
+ d.budget=[{id:'p',name:'Instalación',zone:'Cocina',unit:'ud',quantity:1,unitPrice:200}];
+ const ink='data:image/png;base64,PROFESSIONAL';
+ assert.ok(a.saveProfessionalSignature(d,a.professionalStamp(d),ink));
+ assert.equal(a.validStatus(d),'Borrador');
+ assert.match(a.signature(d,'professional'),/PROFESSIONAL/);
+ assert.equal(a.signature(d),'');
+ d.approval={state:'Aceptado',version:a.stamp(d),ink:'data:image/png;base64,CLIENT',date:'23/12/2026'};
+ const html=a.renderProfessionalBudgetQuote(d,d.budget);
+ assert.match(html,/data-ops="sign-professional"/);assert.match(html,/Firma del profesional \/ empresa[\s\S]*PROFESSIONAL[\s\S]*Aceptación del cliente[\s\S]*CLIENT/);
+ const saved=JSON.parse(a.storage.get('lqdd-project-data-v1:account:user-test'));assert.equal(saved['test-project'].professionalSignature.ink,ink);
+ const old=a.professionalStamp(d);d.budget[0].unitPrice=300;
+ assert.equal(a.signature(d,'professional'),'');assert.equal(a.signature(d),'');
+ assert.equal(a.saveProfessionalSignature(d,old,ink),false);
 });
