@@ -204,3 +204,15 @@ test('PDF técnico nativo A3: texto, escala, mediciones y descarga sin diálogo 
  const offset=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(pdf.slice(offset,offset+4),'xref');
  const method=source.slice(source.indexOf('function printPlan(){'),source.indexOf('function draw(options={})'));assert.match(method,/application\/pdf/);assert.match(method,/a\.download/);assert.doesNotMatch(method,/window\.open|\.print\(/);
 });
+
+test('PDF técnico: estancia en L, superficie útil, numeración global y geometría intacta',()=>{
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},TextEncoder};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={buildTechnicalPlanPdf,newElement,enclosures,pdfUsefulArea,pdfWallPoly,pdfWallJoins};})();`),context);
+ const a=context.api,pts=[[0,0],[6,0],[6,3],[3,3],[3,6],[0,6]],walls=pts.map((p,i)=>({...wall('w'+i,...p,...pts[(i+1)%pts.length]),thickness:.2}));
+ const room=a.enclosures(walls)[0],footprints=walls.map(w=>a.pdfWallPoly(w)).concat(a.pdfWallJoins(walls));
+ near(room.area,27);near(a.pdfUsefulArea(room,footprints),24.64);
+ const p={name:'origen.pdf',walls,openings:[],elements:Array.from({length:34},(_,i)=>a.newElement('chair',{x:.5+(i%5)*.4,y:.5+Math.floor(i/5)*.4}))};const before=JSON.stringify(p);
+ const pdf=Buffer.from(a.buildTechnicalPlanPdf(p,{projectName:'Proyecto prueba',client:'Cliente prueba',author:'Autor prueba',address:'Direccion prueba',northAngle:30})).toString('ascii');
+ assert.equal(JSON.stringify(p),before);assert.match(pdf,/\/Count 4\b/);for(let i=1;i<=4;i++)assert.match(pdf,new RegExp('Hoja 0'+i+'/04'));
+ assert.match(pdf,/TOTAL ÚTIL|TOTAL \\332TIL/);assert.match(pdf,/24,64/);assert.match(pdf,/Cliente prueba/);assert.match(pdf,/Autor prueba/);assert.match(pdf,/Direccion prueba/);assert.doesNotMatch(pdf,/origen\.pdf|\/Subtype \/Image/);
+});
