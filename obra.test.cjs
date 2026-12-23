@@ -27,7 +27,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false,plansEnable
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('const PLANOS_ENABLED=false;', 'const PLANOS_ENABLED='+plansEnabled+';').replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig,masonryFormats,choicePhoto,materialThumb,materialLinePhoto}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace(/const PLANOS_ENABLED=(?:true|false);/, 'const PLANOS_ENABLED='+plansEnabled+';').replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig,masonryFormats,choicePhoto,materialThumb,materialLinePhoto}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=220'));assert.ok(sw.includes(path+'?v=220'));}
- assert.ok(sw.includes('lqdd-obra-ai-v220'));assert.ok(script.includes("register('./sw.js?v=220'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=221'));assert.ok(sw.includes(path+'?v=221'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v221'));assert.ok(script.includes("register('./sw.js?v=221'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2261,7 +2261,7 @@ test('v217 · Planos queda en preparación sin abrir el editor ni perder datos',
  a.openSection('planos','A');assert.equal(a.routeState().activeWorkTab,'resumen');
  assert.equal(JSON.stringify(d),before);
  a.showView('inicio');assert.equal(a.element('#plansHomeShortcut').hidden,true);assert.equal(a.element('#plansComingSoon').hidden,false);
- assert.match(script,/const PLANOS_ENABLED=false;/);
+ assert.match(script,/const PLANOS_ENABLED=true;/);
 });
 
 test('v218 · firmas independientes del profesional y cliente, guardadas y visibles en el documento',()=>{
@@ -2335,10 +2335,32 @@ test('v220 · transparencia respeta profundidad, la mampara no tapa objetos de d
  ctx.api.paintDepthFaces(c,[quad(2,'#ff0000'),quad(1,'#0000ff',.25)],0,0,1,1,W,H);assert.deepEqual(pixel(),[255,0,0,255]);
  ctx.api.paintDepthFaces(c,[quad(2,'#ff0000'),quad(3,'#0000ff',.25)],0,0,1,1,W,H);assert.deepEqual(pixel(),[191,0,64,255]);
 });
-test('v220 · la muestra es independiente de las obras y mantiene planos en preparación',()=>{
+test('v220 · la muestra es independiente de las obras y se reactiva el editor',()=>{
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),D=require('./src/modules/plans/plan-designer.js');
  const context={window:{addEventListener(){},LQDDPlanDesigner:D},document:{addEventListener(){}},MutationObserver:class{}};vm.runInNewContext(script,context);
  const preview=context.window.LQDDModelPreview,a=preview.create('bathroom'),b=preview.create('living');
  assert.equal(a.walls.length,4);assert.ok(a.elements.some(o=>o.type==='showerScreen'));assert.ok(a.elements.some(o=>o.type==='toilet'));assert.ok(a.elements.some(o=>o.type==='basin'));assert.ok(b.elements.some(o=>o.type==='tv'));
- assert.notEqual(a.id,b.id);assert.match(fs.readFileSync('index.html','utf8'),/href="vista-3d.html"/);assert.match(fs.readFileSync('sw.js','utf8'),/vista-3d\.html/);assert.match(fs.readFileSync('app.js','utf8'),/const PLANOS_ENABLED=false/);assert.match(fs.readFileSync('vista-3d.html','utf8'),/No crea ni guarda proyectos/);
+ assert.notEqual(a.id,b.id);assert.match(fs.readFileSync('index.html','utf8'),/href="vista-3d.html"/);assert.match(fs.readFileSync('sw.js','utf8'),/vista-3d\.html/);assert.match(fs.readFileSync('app.js','utf8'),/const PLANOS_ENABLED=true/);assert.match(fs.readFileSync('vista-3d.html','utf8'),/No crea ni guarda proyectos/);
+});
+
+test('v221 · huecos numerados sin renumerar al revisar; selección en plano y ampliación',()=>{
+ const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,'globalThis.scanApi={scanEntries,scanMarkers,hitScanMarker,activeScanEntry,scanPreviewProjection,scanOpeningGeometry,mergeScan};})();'),context);
+ const api=context.scanApi,gap=(id,x,y,type)=>({id,x1:x,y1:y,x2:x+1,y2:y,width:1,type,state:'pending'});
+ const plan={id:'p',background:{width:12,height:8},walls:[{id:'wall',x1:-4,y1:0,x2:4,y2:0,height:2.5,thickness:.15}],openings:[],scanReview:{pending:true,gaps:[gap('first',-3,0,null),gap('second',0,0,'door'),gap('third',2,1,null)]}};
+ const ids=()=>Array.from(api.scanEntries(plan),e=>e.number);
+ assert.deepEqual(ids(),[1,2,3]);assert.equal(api.activeScanEntry(plan).gap.id,'first');
+ const p=api.scanPreviewProjection(plan,api.activeScanEntry(plan),320,200,false);
+ const markers=api.scanMarkers(plan,p.project,320,200,'first');
+ assert.equal(markers.length,3);for(const m of markers)assert.equal(api.hitScanMarker(markers,m.label).gap.id,m.gap.id);
+ const zoom=api.scanPreviewProjection(plan,api.activeScanEntry(plan),320,200,true);
+ const midpoint=zoom.project({x:-2.5,y:0});assert.equal(midpoint.x,160);assert.equal(midpoint.y,100);assert.ok(zoom.k>p.k);
+ const opening=api.scanOpeningGeometry(plan,plan.scanReview.gaps[0],'door');assert.ok(opening);assert.equal(opening.opening.width,1);
+ plan.scanReview.gaps[0].state='accepted';assert.deepEqual(ids(),[2,3]);assert.equal(api.activeScanEntry(plan).number,2);
+ plan.scanReview.gaps[1].state='ignored';assert.deepEqual(ids(),[3]);
+ api.mergeScan(plan,{walls:[],gaps:[gap('new',4,2,null)]});assert.deepEqual(ids(),[3,4]);
+ assert.match(source,/Sin clasificar/);assert.match(source,/No se descartan sugerencias automáticamente/);assert.match(source,/scanGapNumber:number/);
+ assert.doesNotMatch(source,/filter\(g=>g.state==='pending'\)\.forEach\(g=>g.state='ignored'\)/);
+ const a=app(true);a.target('A');a.openSection('mediciones','A');a.showView('inicio');assert.equal(a.element('#plansHomeShortcut').hidden,false);assert.equal(a.element('#plansComingSoon').hidden,true);
 });
