@@ -27,7 +27,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=199'));assert.ok(sw.includes(path+'?v=199'));}
- assert.ok(sw.includes('lqdd-obra-ai-v199'));assert.ok(script.includes("register('./sw.js?v=199'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=200'));assert.ok(sw.includes(path+'?v=200'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v200'));assert.ok(script.includes("register('./sw.js?v=200'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1660,4 +1660,58 @@ test('v199 · Previsión de personal por días independiente de los metros de ve
  fields.costDays='-1';assert.equal(a.readLabourForm(f,d),null);
  const legacy={type:'labor',id:'legacy',quantity:20,unit:'m²',unitPrice:25,costUnitPrice:10};d.budget.push(legacy);assert.equal(a.costPlan(d).planned.labour,700);assert.match(a.renderControl(d),/Previsión anterior: 200/);
  const html=a.renderLabourArea();assert.match(html,/name="costDays"/);assert.match(html,/name="costDailyRate"/);assert.doesNotMatch(html,/Coste de personal contratado por unidad|Unidades por jornada/);
+});
+
+test('v200 · enfoscado: preparado, cemento y arena, sacos, sacas y granel sin duplicar la merma',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'render',area:5};
+ let r=c.quote(s,d,c.compute(s));assert.equal(r.items[0].name,'Mortero de enfoscado · 25 kg');assert.equal(r.items[0].calculated,6);assert.equal(r.items[0].unitPrice,4.8);
+ for(const type of ['hydro','fine','lime']){r=c.compute({...s,renderType:type});assert.equal(r.items.length,1);assert.ok(r.items[0].referencePrice>0);}
+ const mix={...s,renderType:'site'};
+ r=c.compute(mix);assert.equal(r.items.length,2);assert.match(r.items[0].name,/Cemento gris/);assert.match(r.items[1].name,/Arena fina 0–2 mm/);assert.equal(r.items[0].calculated,2);assert.equal(r.items[1].calculated,6);
+ r=c.compute({...mix,renderSandFormat:'big'});assert.equal(r.items[1].calculated,1);assert.equal(r.items[1].materialUnit,'saca');
+ r=c.compute({...mix,renderSandFormat:'bulk'});assert.equal(r.items[1].calculated,.09);assert.equal(r.items[1].materialUnit,'m³');
+ r=c.compute({...mix,renderCementType:'white',renderSandGrade:'coarse',renderMix:'1:3'});assert.match(r.items[0].name,/Cemento blanco/);assert.match(r.items[1].name,/Arena 0–4 mm/);
+ assert.throws(()=>c.compute({...mix,renderMix:'1:0'}),/renderMix/);assert.throws(()=>c.compute({...mix,renderSandDensity:0}),/renderSandDensity/);
+ const html=c.fields(mix,d);assert.match(html,/Preparar en obra · cemento y arena/);assert.match(html,/Sacas de 1.000 kg/);assert.match(html,/A granel/);assert.match(html,/Dosificación cemento : arena/);assert.doesNotMatch(html,/Proveedor|Obramat/i);
+});
+test('v200 · hormigón: planta, seco, áridos separados y mezcla; formatos de compra por separado',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'concrete',area:5};
+ let r=c.compute(s);assert.equal(r.items.length,1);assert.equal(r.items[0].calculated,.53);assert.equal(r.items[0].name,'Hormigón preparado');
+ r=c.compute({...s,concreteType:'dry'});assert.equal(r.items.length,1);assert.match(r.items[0].name,/Hormigón seco predosificado/);assert.equal(r.items[0].calculated,47);
+ const site={...s,concreteType:'site',concreteSandFormat:'small',concreteGravelFormat:'small'};
+ r=c.compute(site);assert.equal(r.items.length,3);assert.equal(r.items[0].calculated,7);assert.equal(r.items[1].calculated,17);assert.equal(r.items[2].calculated,26);
+ assert.match(r.items[1].name,/Arena 0–4 mm/);assert.match(r.items[2].name,/Grava 6–12 mm/);
+ r=c.compute({...site,concreteSandFormat:'big',concreteGravelFormat:'bulk',concreteGravelGrade:'medium'});assert.equal(r.items[1].calculated,1);assert.equal(r.items[1].materialUnit,'saca');assert.equal(r.items[2].calculated,.42);assert.match(r.items[2].name,/Grava 12–20 mm/);
+ r=c.compute({...s,concreteType:'mixed',concreteMixedFormat:'small'});assert.equal(r.items.length,2);assert.equal(r.items[1].calculated,44);assert.match(r.items[1].name,/Mezcla de arena y grava/);
+ assert.throws(()=>c.compute({...site,concreteGravelDensity:'0'}),/concreteGravelDensity/);assert.throws(()=>c.compute({...site,concreteType:'inventado'}),/concreteType/);
+ const html=c.fields(site,d);assert.match(html,/Hormigón seco · sacos preparados/);assert.match(html,/Mezcla en obra · cemento, arena y grava/);assert.match(html,/Compra de arena/);assert.match(html,/Compra de grava/);assert.match(html,/No acredita resistencia/);
+});
+test('v200 · yesos: normal, retardado, fino, aligerado, proyectado y acabado independiente',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'gypsum',area:10};
+ for(const [type,part] of [['normal','Yeso normal'],['retarded','Yeso retardado'],['fine','Yeso fino'],['light','Yeso manual aligerado'],['projected','Yeso de proyección']]){const r=c.compute({...s,gypsumType:type});assert.equal(r.items.length,1);assert.ok(r.items[0].name.includes(part));assert.ok(r.items[0].referencePrice>0);}
+ let r=c.compute({...s,gypsumFinish:true});assert.equal(r.items.length,2);assert.equal(r.items[0].calculated,6);assert.equal(r.items[1].calculated,2);assert.match(r.items[1].name,/Yeso fino de enlucido/);
+ r=c.compute({...s,gypsumType:'fine',gypsumDepth:.2,gypsumRate:10,gypsumFinish:true});assert.equal(r.items.length,1);assert.equal(r.items[0].calculated,2);
+ const html=c.fields({...s,gypsumFinish:true},d);assert.match(html,/Yeso retardado \/ controlado/);assert.match(html,/Yeso normal \/ rápido/);assert.match(html,/Yeso fino de enlucido/);assert.match(html,/Peso del saco de yeso fino/);
+});
+test('v200 · reabrir cálculos anteriores de yeso, enfoscado y hormigón conserva referencias, cantidades y precios',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const legacyGypsum=c.restoreMaterialConfig({job:'gypsum',area:5,gypsumDepth:1,gypsumRate:8.5});
+ let r=c.quote(legacyGypsum,d,c.compute(legacyGypsum));assert.equal(r.items[0].name,'Yeso · 17 kg');assert.equal(r.items[0].ref,10975314);assert.equal(r.items[0].calculated,3);assert.equal(r.items[0].unitPrice,1.41);
+ const legacyConcrete=c.restoreMaterialConfig({job:'concrete',area:5,depth:10,concreteType:'site',cement:300,sand:.5,gravel:.8});
+ r=c.compute(legacyConcrete);assert.equal(r.items[1].name,'Arena a granel (estimación propia)');assert.equal(r.items[2].name,'Grava a granel');assert.equal(r.items[2].referencePrice,25);
+ const legacyRender=c.restoreMaterialConfig({job:'render',area:5,renderDepth:1.5,renderRate:18});r=c.compute(legacyRender);assert.equal(r.items[0].name,'Mortero de enfoscado · 25 kg');assert.equal(r.items[0].calculated,6);
+});
+test('v200 · elegir, editar precio, guardar, enviar al presupuesto y abrir otra medición de mezcla',()=>{
+ const a=app(),d=a.dataFor();d.measurements.push({id:'r1',name:'Enfoscado salón',unit:'m²',result:5,length:2,width:2.5},{id:'r2',name:'Enfoscado cocina',unit:'m²',result:15,length:6,width:2.5});
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load('r1');
+ const form=a.element('#mcForm'),change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const click=(mc,key)=>root.events.click.find(fn=>fn.toString().includes("const {mc:a,key:k}"))({target:{closest:()=>({dataset:{mc,key}})}});
+ change('renderType','site');change('renderSandFormat','small');
+ assert.match(form.innerHTML,/name="renderSandFormat"/);assert.match(a.element('#mcPreview').innerHTML,/Cemento gris/);assert.match(a.element('#mcPreview').innerHTML,/Arena fina 0–2 mm/);
+ const input=root.events.input.find(fn=>fn.toString().includes('field.dataset.price'));
+ input({target:{dataset:{price:'1'},value:'1,75'}});
+ click('saveBudget');assert.equal(d.materials.length,2);assert.equal(d.budget.length,2);assert.equal(d.materials[1].unitPrice,1.75);assert.equal(d.budget[1].unitPrice,1.75);assert.equal(d.materials[0].measurementId,'r1');
+ const key=d.materials[0].calculationGroupId;
+ a.openSection('materiales');root.isConnected=true;click('edit',key);let state=root.mc.snapshot().s;assert.equal(state.renderType,'site');assert.equal(state.renderSandFormat,'small');
+ root.mc.load('r2');state=root.mc.snapshot().s;assert.equal(state.measurement,'r2');assert.equal(state.renderType,'standard');assert.equal(root.mc.snapshot().editing,'');assert.equal(d.materials.length,2);
 });

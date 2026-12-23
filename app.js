@@ -1926,6 +1926,41 @@ function masonryBill(s,area,waste){
  items[0].basis+=' · '+fmt(litres)+(specified?' l según ficha':' l de juntas completas')+' antes de merma';
  return items;
 }
+// Opciones genéricas de compra de mezclas, áridos y yesos. Los consumos son previsiones editables.
+const wetJobs=['render','gypsum','concrete'];
+const wetJob=s=>wetJobs.includes(s.job);
+const aggregateFormats=[['small','Sacos de 25 kg'],['big','Sacas de 1.000 kg'],['bulk','A granel (m³)']];
+const sandGrades={fine:'Arena fina 0–2 mm',coarse:'Arena 0–4 mm',legacy:'Arena (sin granulometría indicada)'};
+const gravelGrades={small:'Grava 6–12 mm',medium:'Grava 12–20 mm',legacy:'Grava (sin granulometría indicada)'};
+const mixedGrades={small:'Mezcla de arena y grava 0/4 + 6/12 mm',medium:'Mezcla de áridos 0–20 mm'};
+const aggregatePrices={fine:[1.2,25.58,34],coarse:[1.1,29,34],small:[.95,29,25],medium:[1.1,31,28],mixedSmall:[.95,30,30],mixedMedium:[1.05,32,32]};
+// Envases comerciales y densidad aparente: transformar m³ sueltos en kg solo si se compra por peso.
+function aggregateBill(push,volume,kind,grade,format,density){
+ const grades=kind==='sand'?sandGrades:kind==='gravel'?gravelGrades:mixedGrades;
+ if(!Object.hasOwn(grades,grade)||!aggregateFormats.some(([k])=>k===format))throw new RangeError('aggregateFormat');
+ const prices=aggregatePrices[kind==='mixed'?(grade==='small'?'mixedSmall':'mixedMedium'):grade==='legacy'?(kind==='sand'?'coarse':'small'):grade];
+ const name=grades[grade];
+ if(format==='bulk'){
+  const legacy=grade==='legacy'&&(kind==='sand'?'Arena a granel (estimación propia)':'Grava a granel');
+  push(legacy||name+' · granel',volume,'m³',prices[2]);
+ }else{
+  const size=format==='big'?1000:25;
+  push(name+' · '+(format==='big'?'1.000':size)+' kg',volume*density/size,format==='big'?'saca':'saco',prices[format==='big'?1:0]);
+ }
+}
+const renderProducts={standard:{name:'Mortero de enfoscado',price:4.8,depth:1.5,rate:18},hydro:{name:'Mortero de revoco hidrófugo',price:3.3,depth:1.5,rate:17},fine:{name:'Mortero de revoco fino',price:3.5,depth:.5,rate:17},lime:{name:'Mortero de cal preparado',price:8.5,depth:1.5,rate:16}};
+const gypsumProducts={normal:{name:'Yeso normal / rápido',price:1.41,size:17,depth:1,rate:8.5},retarded:{name:'Yeso retardado / controlado',price:1.8,size:17,depth:1,rate:8.5},fine:{name:'Yeso fino de enlucido',price:2.26,size:17,depth:.2,rate:10},light:{name:'Yeso manual aligerado',price:3.5,size:17,depth:1,rate:8.5},projected:{name:'Yeso de proyección',price:4.5,size:25,depth:1,rate:9}};
+const cementTypes={grey: ['Cemento gris 32,5 N',3.14],grey42:['Cemento gris 42,5',4.2],white:['Cemento blanco 42,5',6.9]};
+function packedProduct(push,product,kg,size,ref=null){
+ const normalSize=product.size||25;
+ push(product.name+' · '+fmt(size)+' kg',kg/size,'saco',Number((product.price*size/normalSize).toFixed(2)),ref);
+}
+function cementBill(push,kg,type,size){
+ if(!Object.hasOwn(cementTypes,type))throw new RangeError('cementType');
+ const [name,price]=cementTypes[type];
+ if(type==='grey'&&size===25)push(masonryProducts.cement[0],kg/25,'saco',masonryProducts.cement[1],masonryProducts.cement[2]);
+ else packedProduct(push,{name,price},kg,size);
+}
 const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón'};
 const boards={
  normal:['Estándar 250×120×1,3',2.5,6.36],long:['Estándar 300×120×1,3',3,9.24],
@@ -2025,6 +2060,9 @@ const groutRate=(w,h,width,depth,density)=>(w*10+h*10)/(w*h*100)*width*depth*den
 const clipsPerEdge=cm=>cm<=15?1:Math.max(2,1+ceil((cm-15)/25));
 function restoreMaterialConfig(config){
  const state={...initial(),...(tiles(config||{})&&!Object.hasOwn(config,'tileSpacing')?{tileSpacing:'none',tileGroutMode:'manual'}:{}),...config};
+ // Los históricos de yeso y hormigón mantienen la misma referencia, precio y fórmula de compra.
+ if(config?.job==='gypsum'&&!Object.hasOwn(config,'gypsumType')){state.gypsumType='normal';state.gypsumLegacyName=true;}
+ if(config?.job==='concrete'&&config.concreteType==='site'&&!Object.hasOwn(config,'concreteSandGrade')){state.concreteSandGrade=state.concreteGravelGrade='legacy';}
  // Antes, la cuña estaba activada por defecto aunque no se presupuestara fuera del sistema de calzos.
  // Al independizarla, no añadirla a un cálculo anterior que nunca la incluyó.
  if(config&&!config.tileWedgeChoiceVersion&&!String(config.tileSpacing||'').startsWith('level'))state.tileWedges=false;
@@ -2051,7 +2089,9 @@ function initial(){
   tileProduct:'manual',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',tileManualName:'',tileManualFamily:'',tileManualCoverage:'',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:false,tileWedgeChoiceVersion:1,tileWorkArea:'',tilePliers:false,
   tileGroutMode:'auto',tileJointWidth:2,tileJointDepth:8,tileGroutFactor:1.6,tileDouble:false,tileBackRate:2,
   tileSkirtingLength:'',tileSkirtingPiece:60,tileSkirtingHeight:8,tileSkirtingPack:4,tileTrimLength:'',tileTrimBar:2.5,tileSealLength:'',tileSealYield:10,
-  renderDepth:1.5,renderRate:18,gypsumDepth:1,gypsumRate:8.5,concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,prices:{}};
+  renderType:'standard',renderDepth:1.5,renderRate:18,renderPack:25,renderMix:'1:4',renderDryFactor:1.33,renderSandGrade:'fine',renderSandFormat:'small',renderSandDensity:1600,renderCementType:'grey',renderCementPack:25,renderCementDensity:1440,
+  gypsumType:'retarded',gypsumDepth:1,gypsumRate:8.5,gypsumPack:17,gypsumLegacyName:false,gypsumFinish:false,gypsumFinishDepth:.2,gypsumFinishRate:10,gypsumFinishPack:17,
+  concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,concreteCementType:'grey',concreteCementPack:25,concreteSandGrade:'coarse',concreteSandFormat:'bulk',concreteSandDensity:1600,concreteGravelGrade:'small',concreteGravelFormat:'bulk',concreteGravelDensity:1500,concreteMixedGrade:'small',concreteMixedFormat:'bulk',concreteMixedDensity:1600,concreteMixedVolume:1.3,concreteDryPack:25,concreteDryRate:2200,prices:{}};
 }
 function setPiece(s,code){
  const r=masonryFormats.find(x=>String(x[5])===String(code));
@@ -2254,21 +2294,51 @@ function compute(s){
    items.at(-1).packInfo=fmt(seal)+' m lineales · rendimiento indicado '+fmt(yieldM)+' m/cartucho.';
   }
   note=items[0].packInfo+' Adhesivo: '+fmt(kg,3)+' kg · Rejuntado: '+fmt(groutKg,3)+' kg antes de merma. Los consumos son previsiones; confirma ficha del producto, soporte y juntas.'+cutAdvice(s,w/100,h/100);
- }else if(s.job==='gypsum'||s.job==='render'){
-  const gypsum=s.job==='gypsum',size=gypsum?17:25;
-  const kg=area*read(s.job+'Depth',.01)*read(s.job+'Rate',.01);
-  push(gypsum?'Yeso · 17 kg':'Mortero de enfoscado · 25 kg',kg/size,'saco',gypsum?1.41:4.8,gypsum?10975314:null);
-  note=fmt(kg)+' kg antes de merma';
+ }else if(s.job==='render'){
+  const depth=read('renderDepth',.01,100),volume=area*depth/100;
+  if(s.renderType==='site'){
+   const parts=Number(String(s.renderMix).split(':')[1]);
+   if(![3,4,5,6].includes(parts)||!String(s.renderMix).startsWith('1:'))throw new RangeError('renderMix');
+   const cementVolume=volume*read('renderDryFactor',1,2)/(1+parts),sandVolume=cementVolume*parts;
+   const cementKg=cementVolume*read('renderCementDensity',500,2000);
+   cementBill(push,cementKg,s.renderCementType,read('renderCementPack',1,1000));
+   const sandDensity=s.renderSandFormat==='bulk'?0:read('renderSandDensity',500,2500);
+   aggregateBill(push,sandVolume,'sand',s.renderSandGrade,s.renderSandFormat,sandDensity);
+   note=fmt(volume,4)+' m³ de mortero antes de merma · '+fmt(cementKg,2)+' kg de cemento y '+fmt(sandVolume,4)+' m³ de arena suelta. Mezcla '+s.renderMix+' por volumen, con factor seco '+fmt(s.renderDryFactor)+'. Estimación de compra; verifica dosificación y rendimiento adecuados al soporte.';
+  }else{
+   const product=renderProducts[s.renderType];if(!product)throw new RangeError('renderType');
+   const kg=area*depth*read('renderRate',.01,100);packedProduct(push,product,kg,read('renderPack',1,1000));
+   note=fmt(kg)+' kg antes de merma · confirma el consumo y espesor de la ficha técnica.';
+  }
+ }else if(s.job==='gypsum'){
+  const product=gypsumProducts[s.gypsumType];if(!product)throw new RangeError('gypsumType');
+  const size=read('gypsumPack',1,1000),depth=read('gypsumDepth',.01,100),rate=read('gypsumRate',.01,100);
+  const kg=area*depth*rate;
+  if(s.gypsumLegacyName&&s.gypsumType==='normal'&&size===17)push('Yeso · 17 kg',kg/17,'saco',1.41,10975314);
+  else packedProduct(push,product,kg,size,s.gypsumType==='normal'&&size===17?10975314:null);
+  note=fmt(kg)+' kg de '+product.name.toLowerCase()+' antes de merma.';
+  if(s.gypsumFinish&&s.gypsumType!=='fine'){
+   const finishKg=area*read('gypsumFinishDepth',.01,2)*read('gypsumFinishRate',.01,100);
+   packedProduct(push,gypsumProducts.fine,finishKg,read('gypsumFinishPack',1,1000));
+   note+=' Acabado fino: '+fmt(finishKg)+' kg antes de merma.';
+  }
+  note+=' Revestimientos interiores: comprueba el uso, espesor y rendimiento del producto.';
  }else if(s.job==='concrete'){
   const vol=area*read('depth',.1)/100;
   if(s.concreteType==='plant')push('Hormigón preparado',vol,'m³',115);
-  else{
-   push(masonryProducts.cement[0],vol*read('cement',.1)/25,'saco',3.14,10678003);
-   push('Arena a granel (estimación propia)',vol*read('sand',.001),'m³',34);
-   push('Grava a granel',vol*read('gravel',.001),'m³',25);
-  }
-  note=fmt(vol,3)+' m³ antes de merma. '+(s.concreteType==='plant'?'Sin transporte ni bombeo.':'Dosificación orientativa de compra. Usa la dosificación de tu proyecto.');
+  else if(s.concreteType==='dry'){
+   const size=read('concreteDryPack',1,1000),kg=vol*read('concreteDryRate',100,3500);
+   packedProduct(push,{name:'Hormigón seco predosificado',price:2.3},kg,size);
+  }else if(s.concreteType==='site'||s.concreteType==='mixed'){
+   cementBill(push,vol*read('cement',.1,2000),s.concreteCementType,read('concreteCementPack',1,1000));
+   if(s.concreteType==='site'){
+    aggregateBill(push,vol*read('sand',.001,5),'sand',s.concreteSandGrade,s.concreteSandFormat,s.concreteSandFormat==='bulk'?0:read('concreteSandDensity',500,2500));
+    aggregateBill(push,vol*read('gravel',.001,5),'gravel',s.concreteGravelGrade,s.concreteGravelFormat,s.concreteGravelFormat==='bulk'?0:read('concreteGravelDensity',500,2500));
+   }else aggregateBill(push,vol*read('concreteMixedVolume',.001,5),'mixed',s.concreteMixedGrade,s.concreteMixedFormat,s.concreteMixedFormat==='bulk'?0:read('concreteMixedDensity',500,2500));
+  }else throw new RangeError('concreteType');
+  note=fmt(vol,3)+' m³ antes de merma. '+(s.concreteType==='plant'?'Sin transporte ni bombeo.':s.concreteType==='dry'?'Rendimiento de saco editable según ficha técnica.':'Los consumos son datos de compra, no una resistencia garantizada. Usa la dosificación prescrita para tu proyecto.');
  }
+
  if(!items.length||items.some(x=>!Number.isFinite(x.calculated)||x.calculated<=0))throw new RangeError('format');
  return {area,items,work,note,waste};
 }
@@ -2381,10 +2451,32 @@ function fields(s,d){
    (isFloor?input('tileSkirtingPiece','Largo de rodapié (cm)')+input('tileSkirtingHeight','Alto de rodapié (cm)')+input('tileSkirtingPack','Piezas por pack de rodapié'):'')+
    input('tileTrimBar','Largo de barra de perfil (m)')+input('tileSealYield','Sellador (m/cartucho)')+
    '<small class="wide">El cálculo por superficie no sustituye un despiece real. Nivelación: previsión por bordes compartidos según geometría de colocación; revisa cortes y encuentros. Rejuntado: volumen aproximado y factor del producto. Sellador: ajusta el rendimiento según sección de junta.</small>';
- }else if(s.job==='concrete'){
-  body=select('concreteType','Suministro',[['plant','Preparado de planta'],['site','Mezcla en obra']])+input('depth','Espesor (cm)','',true);
-  if(s.concreteType==='site')body+=input('cement','Cemento (kg/m³)','',true)+input('sand','Arena (m³/m³)')+input('gravel','Grava (m³/m³)');
- }else body=input(s.job+'Depth','Espesor (cm)')+input(s.job+'Rate','kg/m² por cm');
+ }else if(wetJob(s)){
+  const cementFields=prefix=>select(prefix+'CementType','Tipo de cemento',Object.entries(cementTypes).map(([k,p])=>[k,p[0]]))+select(prefix+'CementPack','Cemento · peso del saco (kg)',pairs([20,25,35,50]));
+  const aggregateFields=(prefix,title,grades)=>select(prefix+'Grade','Tipo de '+title,Object.entries(grades).filter(([k])=>k!=='legacy'||s[prefix+'Grade']==='legacy'))+select(prefix+'Format','Compra de '+title,aggregateFormats)+(s[prefix+'Format']!=='bulk'?input(prefix+'Density','Densidad aparente (kg/m³)'):'');
+  const check=(key,title)=>'<label class="wide mc-check"><input type="checkbox" name="'+key+'" '+(s[key]?'checked':'')+'> '+title+'</label>';
+  if(s.job==='render'){
+   body=select('renderType','Tipo de enfoscado',[['standard','Mortero preparado · normal'],['hydro','Mortero preparado · hidrófugo'],['fine','Revoco fino preparado'],['lime','Mortero de cal preparado'],['site','Preparar en obra · cemento y arena']])+input('renderDepth','Espesor medio (cm)','',true);
+   if(s.renderType==='site')body+=cementFields('render')+aggregateFields('renderSand','arena',sandGrades)+select('renderMix','Dosificación cemento : arena (volumen)',pairs(['1:3','1:4','1:5','1:6']))+'<small class="wide">Se calcula el volumen de mortero y se convierte en sacos de cemento y arena o m³ a granel. Confirma la dosificación y el rendimiento en obra.</small>';
+   else body+=input('renderRate','Consumo (kg/m² por cm)')+select('renderPack','Peso del saco (kg)',pairs([20,25,30]));
+   if(s.renderType==='site')more=input('renderDryFactor','Factor de volumen seco','1,33')+input('renderCementDensity','Densidad aparente del cemento (kg/m³)','1440');
+  }else if(s.job==='gypsum'){
+   body=select('gypsumType','Tipo de yeso',Object.entries(gypsumProducts).map(([k,p])=>[k,p.name]))+select('gypsumPack','Peso del saco (kg)',pairs([15,17,20,25,30]))+input('gypsumDepth','Espesor (cm)')+input('gypsumRate','Consumo (kg/m² por cm)');
+   body+=s.gypsumType==='fine'?'<small class="wide">Solo acabado fino sobre un soporte preparado: 0,2 cm equivalen a 2 mm. Comprueba el espesor de la ficha.</small>':check('gypsumFinish','Añadir capa de acabado en yeso fino');
+   if(s.gypsumFinish&&s.gypsumType!=='fine')body+=select('gypsumFinishPack','Peso del saco de yeso fino (kg)',pairs([15,17,20,25,30]))+input('gypsumFinishDepth','Espesor de acabado (cm)','0,2')+input('gypsumFinishRate','Consumo fino (kg/m² por cm)','10')+'<small class="wide">La capa fina se suma al guarnecido, con sacos y precio independientes.</small>';
+   if(s.gypsumType==='normal')body+='<small class="wide">El yeso rápido es habitual en recibidos y reparaciones; verifica que el producto elegido sea apto para revestir toda la superficie.</small>';
+  }else{
+   body=select('concreteType','Forma de preparar el hormigón',[['plant','Preparado de planta'],['dry','Hormigón seco · sacos preparados'],['site','Mezcla en obra · cemento, arena y grava'],['mixed','Mezcla en obra · cemento y árido mezclado']])+input('depth','Espesor (cm)','',true);
+   if(s.concreteType==='dry')body+=select('concreteDryPack','Peso del saco (kg)',pairs([20,25,30]))+input('concreteDryRate','Consumo de mezcla seca (kg/m³)','2200',true)+'<small class="wide">Ajusta los kg/m³ al rendimiento de la ficha del saco elegido.</small>';
+   if(['site','mixed'].includes(s.concreteType)){
+    body+=cementFields('concrete')+input('cement','Cemento (kg por m³ de hormigón)','',true);
+    if(s.concreteType==='site')body+=aggregateFields('concreteSand','arena',sandGrades)+input('sand','Arena suelta (m³ por m³)','',true)+aggregateFields('concreteGravel','grava',gravelGrades)+input('gravel','Grava suelta (m³ por m³)','',true);
+    else body+=aggregateFields('concreteMixed','árido mezclado',mixedGrades)+input('concreteMixedVolume','Árido suelto (m³ por m³)','',true);
+    body+='<small class="wide">Previsión de compra con dosificación editable. No acredita resistencia ni es apta para dimensionar hormigón estructural. En elementos estructurales usa la composición prescrita en el proyecto y sus controles. No incluye transporte, bombeo ni agua.</small>';
+   }
+  }
+ }
+
  return '<h4>Superficie</h4>'+buttons(s,'mode',modes)+'<div class="mc-grid">'+dims+'</div>'+
  '<div class="mc-line">'+btn('voice','Dictar medidas','mc-link')+'<small id="mcVoice">Ej. 4,50 por 2,50</small></div>'+
  '<h4>'+jobs[s.job]+'</h4><div class="mc-grid">'+body+(more?settings(more):'')+'</div>';
@@ -2423,7 +2515,7 @@ function detail(x,i,edit=false){
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(genericMaterialName(x.name))+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -2484,7 +2576,7 @@ function mount(){
   box.innerHTML='<div class="mc-total"><span>'+fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
    '<p class="mc-help">'+esc(bill.note)+'</p>'+
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar')+'</div>':'')+
-   '<details '+(s.job==='ceiling'||tiles(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
+   '<details '+(s.job==='ceiling'||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba precio, rendimiento y formato antes de comprar. Se guardan con el cálculo.</p>'+
    (measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
@@ -2699,9 +2791,9 @@ function mount(){
   const field=e.target,k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   if(k==='tileFinishFilter'){s[k]=field.value;updateTileChoices();return}
-  if(k==='measurement'&&tiles(s)&&field.value!==s.measurement){
+  if(k==='measurement'&&(tiles(s)||wetJob(s))&&field.value!==s.measurement){
    // Nueva medición, nuevo cálculo. No sobrescribir el anterior ni arrastrar sus medidas o envases.
-   s=newCeramicCalculation(s.job);editing=submitted='';compare=null;
+   s=tiles(s)?newCeramicCalculation(s.job):{...initial(),job:s.job};editing=submitted='';compare=null;
    fromMeasurement(field.value);form.innerHTML='';switchTab('calc');saveDraft(storageKey,s);return;
   }
   edited();
@@ -2723,6 +2815,12 @@ function mount(){
   if(k==='family')setPiece(s,masonryFormats.find(r=>family(r)===s.family)?.[5]||'custom');
   if(k==='Format')setPiece(s,s.Format);
   if(k==='measurement'){fromMeasurement(s.measurement);refresh();return}
+  if(k==='renderType'){
+   const product=renderProducts[s.renderType];if(product){s.renderDepth=product.depth;s.renderRate=product.rate;s.renderPack=25;}else{s.renderDepth=1.5;}
+  }
+  if(k==='gypsumType'){
+   const product=gypsumProducts[s.gypsumType];if(product){s.gypsumDepth=product.depth;s.gypsumRate=product.rate;s.gypsumPack=product.size;s.gypsumLegacyName=false;if(s.gypsumType==='fine')s.gypsumFinish=false;}
+  }
   if(k==='Binder'){s.BinderRate=masonryProducts[s.Binder]?.[3]||1.75;s.Override='';s.Litres=''}
   refresh();
  });
@@ -2795,9 +2893,9 @@ function mount(){
   else if(a==='job'){
    if(k===s.job)return;
    const wasFloor=floor(s),wasCeiling=s.job==='ceiling';s.job=k;
-   if(tiles(s)){
+   if(tiles(s)||wetJob(s)){
     const {mode,area,length,height,measurement,open,structuralOpen,waste}=s;
-    s={...newCeramicCalculation(k),mode,area,length,height,measurement,open,structuralOpen,waste};
+    s={...(tiles(s)?newCeramicCalculation(k):{...initial(),job:k}),mode,area,length,height,measurement,open,structuralOpen,waste};
     editing=submitted='';compare=null;
    }
    if(k==='ceiling'&&!s.measurement){s.mode='size';s.length=s.height=s.area='';s.open=0;}
@@ -2825,8 +2923,8 @@ function mount(){
    if(job){
     s.job=job;
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
-    if(tiles(s)){
-     s=newCeramicCalculation(job);editing=submitted='';compare=null;
+    if(tiles(s)||wetJob(s)){
+     s=tiles(s)?newCeramicCalculation(job):{...initial(),job};editing=submitted='';compare=null;
     }else if(config){
      const {mode,area,length,height,measurement,open,prices,title}=s;
      s={...s,...restoreMaterialConfig(config),mode,area,length,height,measurement,open,prices,title,...(tiles(config)?{tileWedges:false,tileWorkArea:'',tilePliers:false}:{})};
@@ -4212,17 +4310,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=199"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=200"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v199')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v200')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v199');
+   sessionStorage.setItem('lqdd-sw-reloaded','v200');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=199',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=200',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=199'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=200'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
