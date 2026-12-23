@@ -1218,7 +1218,7 @@ function applyMeasurementSpeech(){
  set('length',p.length);
  set('width',p.width);
  set('height',p.height);
- const quantity=form.elements.namedItem('quantity');if(quantity)quantity.value=String(p.quantity>0?p.quantity:1);
+ const quantity=form.elements.namedItem('quantity');if(quantity)quantity.value=Number.isFinite(p.quantity)?String(p.quantity):'';
  storeMeasurement(form);updateMeasurementTotal();
  const total=document.getElementById('measurementLiveTotal');
  if(total&&!(p.length>0&&(p.width>0||p.unit==='ml')))total.textContent='No he podido reconocer todas las dimensiones. Revisa el dictado o completa las casillas.';
@@ -1227,7 +1227,7 @@ function updateMeasurementTotal(){
  const form=document.getElementById('measurementForm');if(!form)return;
  const m=readMeasurementDraft(form);
  const out=$('#measurementLiveTotal');
- if(out)out.textContent=m.result>0?'Neto · '+fmt(m.result,4)+' '+m.unit+(m.openingArea?' · Huecos −'+fmt(m.openingArea,4)+' m²':''):'Revisa las dimensiones y los huecos';
+ if(out)out.textContent=m.result>0?'Neto · '+fmt(m.result,4)+' '+m.unit+(m.quantity>1?' · '+fmt(m.quantity)+' repeticiones de '+fmt(m.grossResult/m.quantity,4)+' '+m.unit:'')+(m.openingArea?' · Huecos −'+fmt(m.openingArea,4)+' m²':''):'Revisa las dimensiones y los huecos';
  if(measurementReviewReady)renderMeasurementReview();
 }
 function readMeasurementDraft(form){
@@ -2579,7 +2579,12 @@ function mount(){
   const apply=text=>{
    const parsed=parseMeasurementSpeech(text),normalized=normalizeConstructionSpeech(text);
    const one=normalized.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:m²|m2|metros cuadrados)?[.]?\s*$/i);
-   if(parsed.length>0&&parsed.width>0){s.mode='size';s.length=parsed.length;s.height=parsed.width}
+   if(parsed.length>0&&parsed.width>0&&parsed.quantity>0){
+    if(parsed.quantity!==1){
+     if(!tiles(s)&&!['render','gypsum'].includes(s.job)){q('#mcVoice').textContent='Guarda primero las repeticiones en Mediciones para conservar su desglose.';return}
+     s.mode='direct';s.area=parsed.length*parsed.width*parsed.quantity;s.length=s.height='';
+    }else{s.mode='size';s.length=parsed.length;s.height=parsed.width}
+   }
    else if(one&&num(one[1])>0){s.mode='direct';s.area=one[1];if(s.job==='ceiling')s.length=s.height=''}
    else{q('#mcVoice').textContent='Prueba «4,50 por 2,50»';return}
    s.measurement='';s.open=0;submitted='';refresh();q('#mcVoice').textContent='Revisa las medidas dictadas';
@@ -4115,17 +4120,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=195"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=196"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v195')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v196')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v195');
+   sessionStorage.setItem('lqdd-sw-reloaded','v196');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=195',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=196',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=195'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=196'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
