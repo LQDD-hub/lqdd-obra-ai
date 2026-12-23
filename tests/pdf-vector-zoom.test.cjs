@@ -35,5 +35,5 @@ test('3D · zoom relativo al gesto, desplazamiento, límites y ajuste; módulos 
  const view={zoom:1,x:0,y:0},a=ctx.zoom(view,2,{x:.2,y:-.1},{x:.3,y:.1});assert.equal(a.zoom,2);assert.ok(Math.abs(a.x+.1)<1e-9);assert.ok(Math.abs(a.y-.3)<1e-9);
  assert.equal(ctx.zoom(view,100).zoom,5);assert.equal(ctx.zoom(view,0).zoom,.65);assert.match(source,/data-pc-model-zoom="reset"/);assert.match(source,/pointerdown/);assert.match(source,/kind:'pinch'/);
  assert.match(fs.readFileSync('app.js','utf8'),/page.getOperatorList/);assert.match(fs.readFileSync('src/modules/plans/plan-editor.js','utf8'),/lqddReadVectors/);
- assert.match(fs.readFileSync('sw.js','utf8'),/plan-pdf-vector\.js\?v=227/);
+ assert.match(fs.readFileSync('sw.js','utf8'),/plan-pdf-vector\.js\?v=228/);
 });
