@@ -194,3 +194,13 @@ test('Agrupar todo incluye interiores desconectados y mobiliario; el PDF es vect
 test('Mover todo arrastra tabique separado y planta, pero permite editar un tramo individual',()=>{
  const a=groupAPI(),p={walls:[wall('a',0,0,6,0),wall('b',6,0,6,4),wall('c',6,4,0,4),wall('d',0,4,0,0),wall('interior',2,1,2,3,'partition')],openings:[{id:'door',wallId:'a',t:.5,type:'door',width:.8,height:2.1,sill:0}],elements:[{id:'plant',type:'plant',x:1,y:1,width:.55,depth:.55,height:1.15,angle:0}]};a.setup(p);a.select('wall','a');a.groupOldContour();a.onDown(evt(250,250));assert.equal(a.state().drag.kind,'group-move');a.onMove(evt(300,275));a.onUp(evt(300,275));near(p.walls[4].x1,3);near(p.walls[4].y1,1.5);near(p.elements[0].x,2);near(p.elements[0].y,1.5);assert.equal(p.openings[0].wallId,'a');a.filter('walls');assert.equal(a.pickPiece({x:3,y:2}).kind,'wall');
 });
+
+test('PDF técnico nativo A3: texto, escala, mediciones y descarga sin diálogo de impresión',()=>{
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},TextEncoder};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={buildTechnicalPlanPdf,newElement,enclosures};})();`),context);
+ const a=context.api,p={name:'Vivienda Málaga',walls:[wall('a',0,0,10,0),wall('b',10,0,10,7),wall('c',10,7,0,7),wall('d',0,7,0,0),wall('part',6,0,6,7,'partition')],openings:[{id:'door',wallId:'a',t:.2,type:'door',width:.9,height:2.1,sill:0}],elements:[a.newElement('bed',{x:8,y:4})]};
+ const pdf=Buffer.from(a.buildTechnicalPlanPdf(p,{projectName:'Reforma Málaga',date:'23/12/2026'})).toString('ascii');
+ assert.match(pdf,/^%PDF-1\.4/);assert.match(pdf,/\/MediaBox \[0 0 1190\.551 841\.890\]/);assert.match(pdf,/\/Count 3\b/);assert.match(pdf,/ESCALA 1:40/);assert.match(pdf,/P01 0,90/);assert.match(pdf,/CUADROS DE MEDICIONES/);assert.doesNotMatch(pdf,/\/Subtype \/Image/);
+ const offset=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(pdf.slice(offset,offset+4),'xref');
+ const method=source.slice(source.indexOf('function printPlan(){'),source.indexOf('function draw(options={})'));assert.match(method,/application\/pdf/);assert.match(method,/a\.download/);assert.doesNotMatch(method,/window\.open|\.print\(/);
+});
