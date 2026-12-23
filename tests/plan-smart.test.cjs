@@ -181,3 +181,16 @@ test('Calibración en el editor único escala el plano y el fondo juntos, no mod
  const importer=fs.readFileSync('src/modules/plans/plan-editor.js','utf8');const entry=importer.slice(importer.indexOf('async function sendToCreator'),importer.indexOf('function panel()'));
  assert.match(entry,/LQDDImportDrawing\(\{base,width,height,ratio,scaleConfirmed/);assert.doesNotMatch(entry,/askScale\(true\)/);assert.match(source,/const reopen=!!prev/);
 });
+
+test('Agrupar todo incluye interiores desconectados y mobiliario; el PDF es vectorial',()=>{
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,`globalThis.api={assignFullGroup,groupContents,moveGroupContents,technicalPlanSvg,newElement,visualElementFaces,isFullGroup};})();`),context);
+ const a=context.api,p={walls:[wall('a',0,0,6,0),wall('b',6,0,6,4),wall('c',6,4,0,4),wall('d',0,4,0,0),wall('interior',2,1,2,3,'partition')],openings:[{id:'door',wallId:'a',t:.5,type:'door',width:.8,height:2.1,sill:0}],elements:[a.newElement('plant',{x:3,y:2})]};
+ assert.ok(a.visualElementFaces(p.elements[0]).length>10);
+ a.assignFullGroup(p,'full');assert.ok(a.isFullGroup('full',p));assert.ok(p.walls.every(w=>w.groupId==='full'));const contents=a.groupContents('full',p);a.moveGroupContents(contents,(x,y)=>({x:x+2,y:y-1}),0,p);near(p.elements[0].x,5);near(p.elements[0].y,1);assert.equal(p.openings[0].wallId,'a');
+ const svg=a.technicalPlanSvg(p);assert.ok(svg.startsWith('<svg'));assert.match(svg,/<text /);assert.match(svg,/<line /);assert.doesNotMatch(svg,/data:image/);
+});
+
+test('Mover todo arrastra tabique separado y planta, pero permite editar un tramo individual',()=>{
+ const a=groupAPI(),p={walls:[wall('a',0,0,6,0),wall('b',6,0,6,4),wall('c',6,4,0,4),wall('d',0,4,0,0),wall('interior',2,1,2,3,'partition')],openings:[{id:'door',wallId:'a',t:.5,type:'door',width:.8,height:2.1,sill:0}],elements:[{id:'plant',type:'plant',x:1,y:1,width:.55,depth:.55,height:1.15,angle:0}]};a.setup(p);a.select('wall','a');a.groupOldContour();a.onDown(evt(250,250));assert.equal(a.state().drag.kind,'group-move');a.onMove(evt(300,275));a.onUp(evt(300,275));near(p.walls[4].x1,3);near(p.walls[4].y1,1.5);near(p.elements[0].x,2);near(p.elements[0].y,1.5);assert.equal(p.openings[0].wallId,'a');a.filter('walls');assert.equal(a.pickPiece({x:3,y:2}).kind,'wall');
+});
