@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=225'));assert.ok(sw.includes(path+'?v=225'));}
- assert.ok(sw.includes('lqdd-obra-ai-v225'));assert.ok(script.includes("register('./sw.js?v=225'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=226'));assert.ok(sw.includes(path+'?v=226'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v226'));assert.ok(script.includes("register('./sw.js?v=226'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2403,4 +2403,25 @@ test('v225 · herramientas persistentes: tramos repetidos, huecos, mobiliario, b
  tap(60,340);assert.equal(p.elements.length,0);assert.equal(a.mode(),'delete');
  assert.equal(a.toggleDrawingTool('delete'),'select');
  a.startTemplate('rect');assert.equal(a.mode(),'template');tap(320,240);tap(380,310);assert.equal(a.mode(),'template');a.startTemplate('rect');assert.equal(a.mode(),'select');
+});
+
+test('v226 · editar tramos agrupados modifica solo el seleccionado; uniones y conjunto entero siguen disponibles',()=>{
+ const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),nodes=new Map();
+ function get(k){if(!nodes.has(k))nodes.set(k,{style:{},dataset:{},value:'',classList:{toggle(){}},setAttribute(){},getBoundingClientRect:()=>({width:600,height:600,left:0,top:0,right:600,bottom:600})});return nodes.get(k)}
+ const ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},confirm:()=>true,getNode:get};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,'globalThis.api={onDown,onMove,onUp,editGroupWalls,selectGroupMode,toggleWallLinks,applyWall,choosePiece,setup:p=>{current=p;root={querySelector:s=>getNode(s),querySelectorAll:()=>[]};selected=null;linkedWallGroup="";pickFilter="all";tool="select";scale=100;snapEnabled=false;draw=()=>{};renderSelection=()=>{};status=()=>{};inspectorStatus=()=>{}},state:()=>({selected,pickFilter,linkedWallGroup})};})();'),ctx);
+ const a=ctx.api,fixture=()=>({id:'p',walls:[[-2,-1,2,-1],[2,-1,2,1],[2,1,-2,1],[-2,1,-2,-1]].map(([x1,y1,x2,y2],i)=>({id:'w'+i,groupId:'g',groupKind:'rect',kind:'wall',x1,y1,x2,y2,height:2.5,thickness:.15})),openings:[],elements:[]});
+ const xy=w=>[w.x1,w.y1,w.x2,w.y2],ptr=(x,y)=>({clientX:x,clientY:y,pointerId:1,currentTarget:{setPointerCapture(){}}}),drag=(x,y,x2,y2)=>{a.onDown(ptr(x,y));a.onMove(ptr(x2,y2));a.onUp(ptr(x2,y2))};
+ let p=fixture();a.setup(p);a.editGroupWalls();assert.equal(a.state().pickFilter,'walls');assert.equal(a.state().linkedWallGroup,'');
+ const original=p.walls.map(xy);drag(300,400,300,440);assert.deepEqual(xy(p.walls[2]),[2,1.4,-2,1.4]);for(const i of [0,1,3])assert.deepEqual(xy(p.walls[i]),original[i]);assert.ok(p.walls.every(w=>w.groupId==='g'));
+ a.selectGroupMode();assert.equal(a.state().selected.kind,'group');const before=p.walls.map(xy);drag(300,440,350,460);for(let i=0;i<4;i++){const expected=before[i].map((v,j)=>v+(j%2?.2:.5));xy(p.walls[i]).forEach((v,j)=>assert.ok(Math.abs(v-expected[j])<1e-8))}
+ // Linked endpoint adjustment is opt-in and can be switched off without dissolving the group.
+ p=fixture();a.setup(p);a.editGroupWalls();a.onDown(ptr(300,400));a.onUp(ptr(300,400));a.toggleWallLinks();assert.equal(a.state().linkedWallGroup,'g');
+ drag(300,400,300,440);assert.equal(p.walls[1].y2,1.4);assert.equal(p.walls[3].y1,1.4);
+ a.toggleWallLinks();const linked=p.walls.map(xy);drag(300,440,300,470);assert.equal(a.state().linkedWallGroup,'');assert.equal(p.walls[2].y1,1.7);for(const i of [0,1,3])assert.deepEqual(xy(p.walls[i]),linked[i]);
+ // The piece picker and exact dimensions also operate independently.
+ p=fixture();a.setup(p);a.choosePiece('wall:w2');assert.equal(a.state().pickFilter,'walls');const beforeExact=p.walls.map(xy);
+ for(const [k,v] of Object.entries({pcLength:'4',pcSelectedThickness:'.15',pcAngle:'180',pcX1:'2',pcY1:'1.5',pcWallHeight:'2.5',pcElementName:'Tramo'}))get('#'+k).value=v;
+ a.applyWall();assert.equal(p.walls[2].y1,1.5);for(const i of [0,1,3])assert.deepEqual(xy(p.walls[i]),beforeExact[i]);
+ assert.match(source,/data-pc-wall-links/);assert.match(source,/Uniones desactivadas/);
 });
