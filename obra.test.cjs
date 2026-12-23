@@ -457,12 +457,12 @@ test('Compra · cantidades de envases y unidades sueltas, precio de origen y val
  assert.equal(a.supply(x,d).calculated,5);
 });
 
-test('Biblioteca técnica · 24 tipos, medidas reales, giro y representación 3D',()=>{
+test('Biblioteca técnica · 28 tipos, medidas reales, giro y representación 3D',()=>{
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
  vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={elementCatalog,newElement,elementCorners,elementLocal,elementParts,validElement,modelGeometry};})();'),context);
  const api=context.api;
- assert.equal(Object.keys(api.elementCatalog).length,24);
+ assert.equal(Object.keys(api.elementCatalog).length,28);
  for(const type of Object.keys(api.elementCatalog)){
   const o=api.newElement(type,{x:3,y:4});assert.ok(api.validElement(o),type);assert.equal(o.x,3);assert.equal(o.y,4);
   const parts=api.elementParts(o);
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=219'));assert.ok(sw.includes(path+'?v=219'));}
- assert.ok(sw.includes('lqdd-obra-ai-v219'));assert.ok(script.includes("register('./sw.js?v=219'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=220'));assert.ok(sw.includes(path+'?v=220'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v220'));assert.ok(script.includes("register('./sw.js?v=220'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2305,4 +2305,40 @@ test('v219 · los cobros aparecen en presupuesto y documento sin modificar base 
  d.journal=[{kind:'Cobro',name:'Primer pago',date:'2026-12-01',units:1,rate:300},{kind:'Cobro',name:'Segundo pago',date:'2026-12-10',units:1,rate:200},{kind:'Cobro',name:'Eliminado',units:1,rate:50,removed:true},{kind:'Transporte',name:'Gasto interno',units:1,rate:20}];
  const html=a.renderBudget();assert.match(html,/Primer pago/);assert.match(html,/Segundo pago/);assert.match(html,/710,00/);assert.doesNotMatch(html,/Eliminado|Gasto interno/);
  const pdf=a.renderProfessionalBudgetQuote(d,d.budget);assert.match(pdf,/PENDIENTE DE PAGO/);assert.match(pdf,/710,00/);assert.match(pdf,/210,00/);assert.equal(a.quoteAmounts(d.budgetQuote,d.budget).total,1210);
+});
+
+test('v220 · mallas detalladas dentro de huella y altura reales, con las piezas técnicas intactas',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={elementCatalog,newElement,elementLocal,elementParts,visualElementFaces,litModelColor,validElement};})();'),context);
+ const a=context.api;
+ for(const type of Object.keys(a.elementCatalog)){
+  const o=a.newElement(type,{x:4,y:3});o.angle=37;
+  const old=JSON.stringify(o),parts=JSON.stringify(a.elementParts(o));
+  for(const detail of [true,false]){
+   const faces=a.visualElementFaces(o,detail);assert.equal(faces.length===0,!!a.elementCatalog[type][6]);
+   for(const f of faces){assert.ok(f.points.length>=3);assert.ok(/^#[0-9a-f]{6}$/i.test(f.color));assert.ok(f.alpha>0&&f.alpha<=1);
+    for(const p of f.points){const local=a.elementLocal(o,p);assert.ok(Number.isFinite(p.z)&&p.z>=-1e-8&&p.z<=o.height+1e-8,type+' altura '+p.z);assert.ok(Math.abs(local.x)<=o.width/2+1e-8&&Math.abs(local.y)<=o.depth/2+1e-8,type+' huella '+JSON.stringify(local))}
+   }
+  }
+  assert.equal(JSON.stringify(o),old);assert.equal(JSON.stringify(a.elementParts(o)),parts);
+ }
+ const wc=a.newElement('toilet',{x:0,y:0}),glass=a.newElement('showerScreen',{x:0,y:0});assert.ok(a.visualElementFaces(wc).length>100);assert.ok(a.visualElementFaces(glass).some(f=>f.alpha<1));
+ assert.ok(a.validElement(a.newElement('tv',{x:0,y:0})));
+});
+test('v220 · transparencia respeta profundidad, la mampara no tapa objetos de delante',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');const ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={paintDepthFaces};})();'),ctx);
+ const W=12,H=12,rgba=new Uint8ClampedArray(W*H*4).fill(255),c={getImageData(){return{data:rgba}},putImageData(){}};
+ const quad=(depth,color,alpha=1)=>({color,alpha,depth,points:[{x:1,y:1,depth},{x:11,y:1,depth},{x:11,y:11,depth},{x:1,y:11,depth}]});
+ const pixel=()=>Array.from(rgba.slice((5*W+7)*4,(5*W+7)*4+4));
+ ctx.api.paintDepthFaces(c,[quad(2,'#ff0000'),quad(1,'#0000ff',.25)],0,0,1,1,W,H);assert.deepEqual(pixel(),[255,0,0,255]);
+ ctx.api.paintDepthFaces(c,[quad(2,'#ff0000'),quad(3,'#0000ff',.25)],0,0,1,1,W,H);assert.deepEqual(pixel(),[191,0,64,255]);
+});
+test('v220 · la muestra es independiente de las obras y mantiene planos en preparación',()=>{
+ const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),D=require('./src/modules/plans/plan-designer.js');
+ const context={window:{addEventListener(){},LQDDPlanDesigner:D},document:{addEventListener(){}},MutationObserver:class{}};vm.runInNewContext(script,context);
+ const preview=context.window.LQDDModelPreview,a=preview.create('bathroom'),b=preview.create('living');
+ assert.equal(a.walls.length,4);assert.ok(a.elements.some(o=>o.type==='showerScreen'));assert.ok(a.elements.some(o=>o.type==='toilet'));assert.ok(a.elements.some(o=>o.type==='basin'));assert.ok(b.elements.some(o=>o.type==='tv'));
+ assert.notEqual(a.id,b.id);assert.match(fs.readFileSync('index.html','utf8'),/href="vista-3d.html"/);assert.match(fs.readFileSync('sw.js','utf8'),/vista-3d\.html/);assert.match(fs.readFileSync('app.js','utf8'),/const PLANOS_ENABLED=false/);assert.match(fs.readFileSync('vista-3d.html','utf8'),/No crea ni guarda proyectos/);
 });
