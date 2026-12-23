@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101c25"><title>LQDD Obra AI · Vista 3D</title>
+<style>
+:root{color-scheme:dark;--panel:#172733;--line:#344650;--text:#f4f4ee;--muted:#a9bac0;--accent:#d9bd81;font:16px/1.45 system-ui,sans-serif;background:#101c25;color:var(--text)}*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:auto;padding:16px 14px 28px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px}a{color:inherit;text-decoration:none}a.back{border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:14px}small.brand{font-weight:750;letter-spacing:.07em;color:var(--accent);font-size:11px}h1{font-size:clamp(23px,5vw,36px);line-height:1.1;margin:7px 0 9px}p{color:var(--muted);margin:7px 0 14px}button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 13px;cursor:pointer}button[aria-pressed=true]{color:#10202a;background:var(--accent);border-color:var(--accent);font-weight:700}button:focus-visible,a:focus-visible,canvas:focus-visible{outline:2px solid #e6cc91;outline-offset:3px}.room-tabs{display:flex;gap:8px;margin:12px 0}.room-tabs button{flex:1}.stage{position:relative;background:#d8dfdf;border-radius:20px;overflow:hidden;border:1px solid #52646b;box-shadow:0 12px 35px #06121a88}canvas{width:100%;height:clamp(350px,60vh,650px);display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.toolbar{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.toolbar button{flex:1;font-size:14px}.hint{font-size:13px;margin:10px 0 0}.label{position:absolute;left:12px;top:12px;background:#10202bd9;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;pointer-events:none}.note{font-size:12px;color:#aab8bf;background:#172733;padding:10px 12px;border-radius:10px;margin-top:14px}.note strong{color:#e4e6df}@media(max-width:420px){main{padding:12px 10px}canvas{height:clamp(330px,53vh,480px)}.toolbar button{padding:7px 8px}}
+</style>
+</head>
+<body><main>
+<header><small class="brand">LQDD OBRA AI</small><a class="back" href="./">← Volver a la app</a></header>
+<h1>Vista 3D de interiorismo</h1><p>Explora los nuevos modelos en dos estancias de muestra.</p>
+<div class="room-tabs" aria-label="Estancia de muestra"><button data-room="bathroom" aria-pressed="true">Baño</button><button data-room="living" aria-pressed="false">Salón</button></div>
+<div class="stage"><canvas id="sample" tabindex="0" aria-label="Modelo 3D interactivo. Arrastra para girar, usa flechas del teclado para cambiar el ángulo."></canvas><span class="label" id="sceneLabel">Baño · cerámica</span></div>
+<div class="toolbar"><button id="left" aria-label="Girar a la izquierda">↶ Girar</button><button id="right" aria-label="Girar a la derecha">Girar ↷</button><button id="walls" aria-pressed="true">Muros de fondo</button><button id="reset">Restablecer vista</button></div>
+<p class="hint">Arrastra con el dedo para girar e inclinar la estancia.</p>
+<p class="note"><strong>Muestra del nuevo visor.</strong> No crea ni guarda proyectos. Los materiales y la iluminación son simulados. El editor de planos sigue en preparación.</p>
+</main><script src="src/modules/plans/plan-designer.js?v=220"></script><script src="src/modules/plans/plan-creator.js?v=220"></script><script>
+(()=>{'use strict';const canvas=document.getElementById('sample'),api=window.LQDDModelPreview;let scene='bathroom',plan=api.create(scene),yaw=42,pitch=43,studio=true,drag=null,frame=0;
+ function paint(detail=true){if(frame)cancelAnimationFrame(frame);frame=0;api.draw(canvas,plan,{yaw,pitch,studio,detail})}
+ function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint(!drag)})}
+ function rotate(value){yaw=(yaw+value+360)%360;paint()}
+ document.querySelectorAll('[data-room]').forEach(button=>button.onclick=()=>{scene=button.dataset.room;plan=api.create(scene);yaw=scene==='living'?34:42;pitch=43;document.querySelectorAll('[data-room]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));document.getElementById('sceneLabel').textContent=scene==='living'?'Salón · madera':'Baño · cerámica';paint()});
+ document.getElementById('left').onclick=()=>rotate(-30);document.getElementById('right').onclick=()=>rotate(30);
+ document.getElementById('walls').onclick=()=>{studio=!studio;document.getElementById('walls').setAttribute('aria-pressed',String(studio));paint()};
+ document.getElementById('reset').onclick=()=>{yaw=scene==='living'?34:42;pitch=43;paint()};
+ canvas.onpointerdown=e=>{if(e.pointerType==='mouse'&&e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch};canvas.setPointerCapture(e.pointerId)};
+ canvas.onpointermove=e=>{if(drag?.id!==e.pointerId)return;yaw=(drag.yaw+(e.clientX-drag.x)*.55+3600)%360;pitch=Math.max(22,Math.min(78,drag.pitch+(e.clientY-drag.y)*.25));schedule()};
+ const end=()=>{if(drag){drag=null;paint()}};canvas.onpointerup=end;canvas.onpointercancel=end;canvas.onlostpointercapture=end;
+ canvas.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();if(e.key==='ArrowLeft')yaw=(yaw+345)%360;else if(e.key==='ArrowRight')yaw=(yaw+15)%360;else pitch=Math.max(22,Math.min(78,pitch+(e.key==='ArrowUp'?5:-5)));paint()};
+ window.addEventListener('resize',schedule);paint();})();
+</script></body></html>
