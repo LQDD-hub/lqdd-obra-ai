@@ -1919,14 +1919,31 @@ function pdfInnerContour(room,walls){
  if(inner.some((a,i)=>{const b=inner[(i+1)%n],o=pts[i],z=pts[(i+1)%n];return (b.x-a.x)*(z.x-o.x)+(b.y-a.y)*(z.y-o.y)<0||!containsPoint({x:(a.x+b.x)/2,y:(a.y+b.y)/2},pts)}))return null;
  const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;const a=inner[i],b=inner[(i+1)%n],c=inner[j],d=inner[(j+1)%n];if(cross(a,b,c)*cross(a,b,d)<-1e-10&&cross(c,d,a)*cross(c,d,b)<-1e-10)return null}return inner;
 }
+// Presentation only: remove redundant collinear vertices, never alter the measured contour.
+function pdfDimensionContour(points){
+ const pts=points.slice();let changed=true;
+ while(changed&&pts.length>3){changed=false;for(let i=0;i<pts.length;i++){
+  const a=pts[(i+pts.length-1)%pts.length],b=pts[i],c=pts[(i+1)%pts.length],dx=b.x-a.x,dy=b.y-a.y,ex=c.x-b.x,ey=c.y-b.y;
+  if(dx*ex+dy*ey>0&&Math.abs(dx*ey-dy*ex)<=1e-7*Math.hypot(dx,dy)*Math.hypot(ex,ey)){pts.splice(i,1);changed=true;break}
+ }}
+ return pts;
+}
+function pdfCorridorSize(name,pts){
+ if(!/\b(pasillo|corredor|distribuidor|circulaci[oó]n)\b/i.test(name)||pts.length!==4)return null;
+ const edges=pts.map((a,i)=>({x:pts[(i+1)%4].x-a.x,y:pts[(i+1)%4].y-a.y})),lengths=edges.map(e=>Math.hypot(e.x,e.y));
+ if(lengths.some(l=>l<.001)||edges.some((a,i)=>{const j=(i+1)%4,b=edges[j];return Math.abs(a.x*b.x+a.y*b.y)>1e-6*lengths[i]*lengths[j]})||Math.abs(lengths[0]-lengths[2])>.001||Math.abs(lengths[1]-lengths[3])>.001)return null;
+ return [Math.max(lengths[0],lengths[1]),Math.min(lengths[0],lengths[1])].map(fmt).join(' x ');
+}
 function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author='',northAngle=null,sheetNumber='01',date=new Date().toLocaleDateString('es-ES')}={}){
  const physical=physicalPlan(plan),items=elements(plan).filter(o=>elementVisible(o,plan)),rooms=enclosures(plan.walls),ink='#202b33',dimInk='#52616b',thin='#74828b',pages=[];
  const wallPoly=pdfWallPoly,footprints=[...physical.walls.map(w=>wallPoly(w)),...pdfWallJoins(physical.walls)];
  const roomRows=rooms.map((r,i)=>({r,ref:'E'+String(i+1).padStart(2,'0'),name:plan.roomNames?.[r.key]||'Estancia '+(i+1),inner:{area:pdfUsefulArea(r,footprints),points:pdfInnerContour(r,plan.walls)}}));
- const openingRows=physical.openings.map((o,i)=>({o,ref:(o.type==='door'?'P':'V')+String(i+1).padStart(2,'0')}));
+ const counts={P:0,V:0};const openingRows=physical.openings.map(o=>{const prefix=o.type==='door'?'P':'V';return {o,ref:prefix+String(++counts[prefix]).padStart(2,'0')}});
+ for(const q of roomRows){q.dimensionPoints=q.inner.points?pdfDimensionContour(q.inner.points):null;q.corridorSize=q.dimensionPoints?pdfCorridorSize(q.name,q.dimensionPoints):null}
  const all=physical.walls.flatMap(w=>wallPoly(w)),points=[...all,...items.flatMap(o=>elementCorners(o))];if(!points.length)throw Error('El plano está vacío.');
  const bounds=pts=>({left:Math.min(...pts.map(p=>p.x)),right:Math.max(...pts.map(p=>p.x)),top:Math.min(...pts.map(p=>p.y)),bottom:Math.max(...pts.map(p=>p.y))});
  const B=bounds(points),axes=physical.walls.length?bounds(physical.walls.flatMap(w=>[{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}])):B;
+ const wallBounds=footprints.length?bounds(footprints.flat()):B;
  const req=Math.max((B.right-B.left)*1000/325,(B.bottom-B.top)*1000/190,1),den=[5,10,15,20,25,30,40,50,60,75,100,125,150,200,250,300,400,500,750,1000,2000,5000].find(x=>x>=req)||Math.ceil(req/1000)*1000,k=1000/den;
  const P=(x,y)=>({x:210+(x-(B.left+B.right)/2)*k,y:139+(y-(B.top+B.bottom)/2)*k}),map=p=>P(p.x,p.y);
  const clipText=(p,s,w,size)=>{s=String(s??'');while(p.tw(s,size)>w&&s.length>1)s=s.slice(0,-1);return s};
@@ -1934,10 +1951,10 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
   p.path([{x:12,y:257},{x:408,y:257}],ink,.35);p.text(16,263,'LQDD OBRA AI',4.2,{bold:true});p.text(16,270,clipText(p,'CLIENTE: '+(client||'Sin indicar'),123,3.2),3.2);p.text(16,276,clipText(p,'AUTOR: '+(author||'Sin indicar'),123,3.2),3.2);p.text(16,283,'Verificar en obra. No sustituye un proyecto visado.',2.8,{ink:dimInk});
   p.path([{x:145,y:257},{x:145,y:289}],thin,.25);p.text(151,262,'PROYECTO',2.8,{ink:dimInk});p.text(151,267,clipText(p,projectName||plan.projectName||plan.name||'Proyecto',160,4.0),4,{bold:true});p.text(151,274,clipText(p,'DIRECCIÓN: '+(address||'Sin indicar'),160,3.2),3.2);p.text(151,282,'PLANO: '+heading.charAt(0)+heading.slice(1).toLowerCase(),3.4,{bold:true});
   p.path([{x:320,y:257},{x:320,y:289}],ink,.25);p.text(326,264,'ESCALA '+sc,3.7,{bold:true});p.text(326,271,'A3 | 420 x 297 mm',3.3);p.text(326,278,'Fecha: '+date,3.3);return p};
- const dimension=(p,a,b,offset,label)=>{const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.1)return;const ux=dx/len,uy=dy/len,nx=-uy,ny=ux,A={x:a.x+nx*offset,y:a.y+ny*offset},Z={x:b.x+nx*offset,y:b.y+ny*offset},sgn=Math.sign(offset)||1;
+ const dimension=(p,a,b,offset,label,exterior=false)=>{const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.1)return;const ux=dx/len,uy=dy/len,nx=-uy,ny=ux,A={x:a.x+nx*offset,y:a.y+ny*offset},Z={x:b.x+nx*offset,y:b.y+ny*offset},sgn=Math.sign(offset)||1;
   for(const [x,z] of [[a,A],[b,Z]])p.path([{x:x.x+nx*sgn*.7,y:x.y+ny*sgn*.7},{x:z.x+nx*sgn*1.8,y:z.y+ny*sgn*1.8}],thin,.15);
   p.path([A,Z],dimInk,.19);for(const q of [A,Z])p.path([{x:q.x-ux-nx,y:q.y-uy-ny},{x:q.x+ux+nx,y:q.y+uy+ny}],dimInk,.35);
-  let angle=Math.atan2(dy,dx)*180/Math.PI;if(angle>90)angle-=180;if(angle< -90)angle+=180;const d=offset>=0?2.3:-2.3;
+  let angle=Math.atan2(dy,dx)*180/Math.PI;if(angle>90)angle-=180;if(angle< -90)angle+=180;const d=offset>=0?2.3:-2.3;if(exterior&&Math.abs(angle)===90)angle=-90;
   p.text((A.x+Z.x)/2+nx*d,(A.y+Z.y)/2+ny*d,label,3.2,{align:'center',angle,ink:dimInk,white:Math.abs(angle)<.1})};
  const scaleBar=p=>{const step=[.1,.2,.5,1,2,5,10,20,50,100].find(x=>x*k>=12)||100,L=step*k;for(let i=0;i<4;i++)p.box(20+i*L,248,L,2,ink,.15,i%2?'#ffffff':ink);for(let i=0;i<=4;i++)p.text(20+i*L,246,String(Number((i*step).toFixed(2))).replace('.',','),2.8,{align:'center'});p.text(22+4*L,250,'m',3);p.text(390,249,'Imprimir al 100 %',3.2,{align:'right',ink:dimInk})};
  const symbol=(p,o)=>{const info=elementInfo(o),w=o.width*k,h=o.depth*k,center=P(o.x,o.y),a=(o.angle||0)*Math.PI/180,cs=Math.cos(a),sn=Math.sin(a),tr=(x,y)=>({x:center.x+x*cs-y*sn,y:center.y+x*sn+y*cs}),rect=(x,y,ww,hh,fill='#f0f3f4')=>p.path([tr(x,y),tr(x+ww,y),tr(x+ww,y+hh),tr(x,y+hh)],'#819099',.17,fill,true),oval=(x,y,rx,ry,fill='#ffffff')=>p.path(Array.from({length:24},(_,i)=>tr(x+rx*Math.cos(i*Math.PI/12),y+ry*Math.sin(i*Math.PI/12))),'#819099',.17,fill,true);
@@ -1958,7 +1975,7 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
   else if(o.type==='counter'){rect(-w*.44,-h*.40,w*.88,h*.8,'#ffffff');for(let x=-w*.25;x<w*.4;x+=w*.25)p.path([tr(x,-h*.4),tr(x,h*.4)],thin,.18);p.path([tr(-w*.44,h*.30),tr(w*.44,h*.30)],thin,.2)}
  };
  const draw=(p,detailed)=>{
-  const tags=[],openingBoxes=[],wallsDraw=[],wallRefs=[],labels=[],dimLines=[],dimLabels=[],placedNumbers=[];
+  const tags=[],corridorLabels=new Set(),openingBoxes=[],wallsDraw=[],wallRefs=[],labels=[],dimLines=[],dimLabels=[],placedNumbers=[];
   const rectBox=(x,y,w,h)=>({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2}),intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
   const lineBox=(a,b,c=.4)=>({left:Math.min(a.x,b.x)-c,right:Math.max(a.x,b.x)+c,top:Math.min(a.y,b.y)-c,bottom:Math.max(a.y,b.y)+c});
   const hits=(a,b,r)=>{if(!intersects(lineBox(a,b,0.01),r))return false;let lo=0,hi=1;for(const [v,d,l,h] of [[a.x,b.x-a.x,r.left,r.right],[a.y,b.y-a.y,r.top,r.bottom]]){if(Math.abs(d)<1e-8){if(v<l||v>h)return false;continue}const x=(l-v)/d,y=(h-v)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false}return true};
@@ -1974,19 +1991,32 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
   for(const {w,ux,uy,at,gaps} of wallsAndOpenings)for(const {o,ref,a,b} of gaps){const A=at(a),Z=at(b),mid=at(o.t),th=(w.thickness||.15)*k/2;let obs;
    if(o.type==='window'){for(const sign of [-1,0,1])p.path([{x:A.x-uy*th*sign,y:A.y+ux*th*sign},{x:Z.x-uy*th*sign,y:Z.y+ux*th*sign}],'#617f91',.23);for(const q of [A,Z])p.path([{x:q.x-uy*th,y:q.y+ux*th},{x:q.x+uy*th,y:q.y-ux*th}],'#617f91',.25);obs=lineBox(A,Z,th+.7)}
    else{const g=doorGeometry(mid.x,mid.y,ux,uy,o.width*k/2,o),arc=Array.from({length:25},(_,i)=>({x:g.hinge.x+g.radius*Math.cos(g.start+g.sweep*i/24),y:g.hinge.y+g.radius*Math.sin(g.start+g.sweep*i/24)}));p.path([g.hinge,g.leaf],ink,.27);p.path(arc,thin,.18);obs=pdfPolygonBounds([g.hinge,...arc]);obs={left:obs.left-.8,right:obs.right+.8,top:obs.top-.8,bottom:obs.bottom+.8}}
-   openingBoxes.push(obs);if(detailed)tags.push({mid,ux,uy,th,label:ref+' '+fmt(o.width)});
+   openingBoxes.push(obs);if(detailed)tags.push({mid,ux,uy,th,type:o.type,ref,label:ref+' '+fmt(o.width)});
   }
   for(const {q,angle,label} of wallRefs)p.text(q.x,q.y+.7,label,2.6,{align:'center',angle,ink:'#ffffff',bold:true});
+  // Windows face the interior, independent of the direction in which a wall was drawn.
+  // Reserve their labels before any room dimensions. Keep a fixed gap from the wall face,
+  // and shift only parallel to the wall if a neighbouring annotation is in the way.
+  if(detailed)for(const tag of tags.filter(t=>t.type==='window')){
+   const {mid,ux,uy,th}=tag,n={x:-uy,y:ux},center=P((axes.left+axes.right)/2,(axes.top+axes.bottom)/2);
+   const dot=(center.x-mid.x)*n.x+(center.y-mid.y)*n.y,sign=Math.abs(dot)>1e-6?Math.sign(dot):(n.y>0||n.y===0&&n.x>0?1:-1);
+   let angle=Math.atan2(uy,ux)*180/Math.PI;if(angle>90)angle-=180;if(angle< -90)angle+=180;
+   for(const label of [tag.label,tag.ref]){const lw=p.tw(label,3.2)+2,lh=4.8,dist=th+5.5;
+    let pos;for(const shift of [0,-5,5,-10,10,-15,15]){const v={x:mid.x+n.x*sign*dist+ux*shift,y:mid.y+n.y*sign*dist+uy*shift},b=rectBox(v.x,v.y,Math.abs(ux)*lw+Math.abs(uy)*lh,Math.abs(uy)*lw+Math.abs(ux)*lh);
+     if(insidePage(b)&&!openingBoxes.concat(wallBoxes,labels).some(z=>intersects(b,z))){pos={v,b};break}}
+    if(pos){const a=angle*Math.PI/180;p.text(pos.v.x-Math.sin(a),pos.v.y+Math.cos(a),label,3.2,{align:'center',angle,bold:true,white:angle===0});labels.push(pos.b);break}
+   }
+  }
   // Place room labels before dimensions and register their actual text rectangles.
-  for(const q of roomRows){const r=q.r,area=fmt(q.inner.area)+' m² útiles',name=q.name,labelW=Math.max(p.tw(name,3.6),p.tw(area,3.2))+2,labelH=9,b=pdfPolygonBounds(r.points),c=roomCenter(r.points),proposals=[c];for(let i=1;i<10;i++)for(let j=1;j<10;j++)proposals.push({x:b.left+(b.right-b.left)*i/10,y:b.top+(b.bottom-b.top)*j/10});
+  for(const q of roomRows){const r=q.r,area=fmt(q.inner.area)+' m² útiles',name=q.name+(detailed&&q.corridorSize?' · '+q.corridorSize+' m':''),labelW=Math.max(p.tw(name,3.6),p.tw(area,3.2))+2,labelH=9,b=pdfPolygonBounds(r.points),c=roomCenter(r.points),proposals=[c];for(let i=1;i<10;i++)for(let j=1;j<10;j++)proposals.push({x:b.left+(b.right-b.left)*i/10,y:b.top+(b.bottom-b.top)*j/10});
    const itemBoxes=detailed?[]:items.map(o=>pdfPolygonBounds(elementCorners(o).map(map)));const valid=(v,w,h)=>{const box=rectBox(v.x,v.y,w,h);return insidePage(box)&&!openingBoxes.concat(wallBoxes,labels,itemBoxes).some(z=>intersects(box,z))&&elementCorners({x:(v.x-210)/k+(B.left+B.right)/2,y:(v.y-139)/k+(B.top+B.bottom)/2,width:w/k,depth:h/k,angle:0}).every(a=>containsPoint(a,r.points))};
-   const pp=proposals.map(map).sort((a,b)=>Math.hypot(a.x-map(c).x,a.y-map(c).y)-Math.hypot(b.x-map(c).x,b.y-map(c).y));let pos=pp.find(v=>valid(v,labelW,labelH));if(pos){p.text(pos.x,pos.y-1,name,3.6,{align:'center',bold:true,white:true});p.text(pos.x,pos.y+3.2,area,3.2,{align:'center',white:true});labels.push(rectBox(pos.x,pos.y,labelW,labelH))}else{pos=pp.find(v=>valid(v,9,4));if(pos){p.text(pos.x,pos.y+1,q.ref,3.2,{align:'center',bold:true,white:true});labels.push(rectBox(pos.x,pos.y,9,4))}}
+   const pp=proposals.map(map).sort((a,b)=>Math.hypot(a.x-map(c).x,a.y-map(c).y)-Math.hypot(b.x-map(c).x,b.y-map(c).y));let pos=pp.find(v=>valid(v,labelW,labelH));if(pos){p.text(pos.x,pos.y-1,name,3.6,{align:'center',bold:true,white:true});p.text(pos.x,pos.y+3.2,area,3.2,{align:'center',white:true});labels.push(rectBox(pos.x,pos.y,labelW,labelH));if(detailed&&q.corridorSize)corridorLabels.add(q)}else{pos=pp.find(v=>valid(v,9,4));if(pos){p.text(pos.x,pos.y+1,q.ref,3.2,{align:'center',bold:true,white:true});labels.push(rectBox(pos.x,pos.y,9,4))}}
   }
   // Furniture is keyed with the SAME order as the schedule; use a clear numbered circle.
   if(!detailed)items.forEach((o,i)=>{const v=P(o.x,o.y),label=String(i+1),radius=Math.max(2.6,p.tw(label,2.8)/2+.7),r=radius*2+.6;let pos;for(const offset of [0,5,9,13,17,22]){const candidates=offset===0?[v]:Array.from({length:8},(_,j)=>({x:v.x+offset*Math.cos(j*Math.PI/4),y:v.y+offset*Math.sin(j*Math.PI/4)}));pos=candidates.find(a=>{const b=rectBox(a.x,a.y,r,r);return insidePage(b)&&!labels.concat(placedNumbers,openingBoxes,wallBoxes).some(z=>intersects(b,z))});if(pos)break}if(pos){if(Math.hypot(pos.x-v.x,pos.y-v.y)>3)p.path([v,pos],thin,.15);p.ellipse(pos.x,pos.y,radius,radius,ink,'#ffffff');p.text(pos.x,pos.y+.95,label,2.8,{align:'center',bold:true});placedNumbers.push(rectBox(pos.x,pos.y,r,r))}});
   // Interior dimensions use actual inner contour. Reject any placement crossing a swing,
   // another label or wall; try alternate offsets and the opposite room edge instead.
-  if(detailed)for(const q of roomRows){if(!q.inner.points)continue;const pts=q.inner.points.map(map),done=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b.x-a.x,b.y-a.y);if(l<12)continue;const ux=(b.x-a.x)/l,uy=(b.y-a.y)/l,nx=-uy,ny=ux;if(done.some(z=>Math.abs(z.l-l)<.2&&Math.abs(z.ux*ux+z.uy*uy)>.999))continue;const label=fmt(l/k),lw=p.tw(label,3.2)+1.2;
+  if(detailed)for(const q of roomRows){if(!q.dimensionPoints||corridorLabels.has(q))continue;const pts=q.dimensionPoints.map(map),done=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b.x-a.x,b.y-a.y);if(l<12)continue;const ux=(b.x-a.x)/l,uy=(b.y-a.y)/l,nx=-uy,ny=ux;if(done.some(z=>Math.abs(z.l-l)<.2&&Math.abs(z.ux*ux+z.uy*uy)>.999))continue;const label=fmt(l/k),lw=p.tw(label,3.2)+1.2;
    for(const off of [4,7,10,14,18,23,29,36]){const A={x:a.x+nx*off,y:a.y+ny*off},Z={x:b.x+nx*off,y:b.y+ny*off},t={x:(A.x+Z.x)/2+nx*2.3,y:(A.y+Z.y)/2+ny*2.3},box=rectBox(t.x,t.y,Math.abs(ux)*lw+Math.abs(nx)*4,Math.abs(uy)*lw+Math.abs(ny)*4);const obstacles=labels.concat(openingBoxes,dimLabels);const segs=[[A,Z],[a,A],[b,Z]];
     if(!insidePage(box)||obstacles.some(z=>intersects(box,z)||segs.some(([u,v])=>hits(u,v,z))))continue;
     // Avoid placing a long dimension on the other side of a concave room.
@@ -1995,23 +2025,41 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
    }
   }}
   // Exterior chains anchor every outside opening jamb and partition end to the overall axis.
+  const outsideGap=(horizontal,side)=>{const key=horizontal?(side<0?'top':'bottom'):(side<0?'left':'right'),face=Math.max(0,side*(wallBounds[key]-axes[key])*k),origin=horizontal?P(0,axes[key]).y:P(axes[key],0).x;
+   // If a door swings outdoors, leave its arc inside the annotation chains when space permits.
+   const swing=Math.max(face,...openingBoxes.map(b=>side*(b[key]-origin)));
+   const available=horizontal?(side<0?origin-32.5:241-origin):(side<0?origin-18:390-origin);
+   return Math.max(face,Math.min(swing,available-(side<0?13:9)));
+  };
   const chain=(horizontal,side)=>{const vertical=!horizontal,axis=horizontal?(side<0?axes.top:axes.bottom):(side<0?axes.left:axes.right),lo=horizontal?axes.left:axes.top,hi=horizontal?axes.right:axes.bottom,vals=[lo,hi],along=(x,y)=>horizontal?x:y,across=(x,y)=>horizontal?y:x;
    for(const {w,gaps} of wallsAndOpenings){const a=across(w.x1,w.y1),b=across(w.x2,w.y2),a0=along(w.x1,w.y1),b0=along(w.x2,w.y2);if(Math.abs(a-axis)<.018)vals.push(a0);if(Math.abs(b-axis)<.018)vals.push(b0);if(Math.abs(a-axis)<.018&&Math.abs(b-axis)<.018)for(const g of gaps)vals.push(a0+(b0-a0)*g.a,a0+(b0-a0)*g.b)}
-   const list=vals.filter(v=>v>=lo-.001&&v<=hi+.001).sort((a,b)=>a-b).filter((v,i,a)=>i===0||v-a[i-1]>.005);if(list.length<3)return;const at=v=>horizontal?P(v,axis):P(axis,v),off=horizontal?side*6.4:-side*6.4;
+   const list=vals.filter(v=>v>=lo-.001&&v<=hi+.001).sort((a,b)=>a-b).filter((v,i,a)=>i===0||v-a[i-1]>.005);if(list.length<3)return;const at=v=>horizontal?P(v,axis):P(axis,v),gap=outsideGap(horizontal,side)+5,off=(horizontal?side:-side)*gap;
    const first=at(list[0]),last=at(list.at(-1)),n=horizontal?{x:0,y:1}:{x:-1,y:0};const chainA={x:first.x+n.x*off,y:first.y+n.y*off},chainB={x:last.x+n.x*off,y:last.y+n.y*off};p.path([chainA,chainB],dimInk,.19);dimLines.push([chainA,chainB]);
-   for(const v of list){const a=at(v),b={x:a.x+n.x*off,y:a.y+n.y*off};const tip={x:b.x+n.x*Math.sign(off)*1.1,y:b.y+n.y*Math.sign(off)*1.1};p.path([a,tip],thin,.14);dimLines.push([a,tip]);p.path([{x:b.x-.9,y:b.y-.9},{x:b.x+.9,y:b.y+.9}],dimInk,.3)}
-   for(let i=1;i<list.length;i++){const a=at(list[i-1]),b=at(list[i]),label=fmt(list[i]-list[i-1]),w=p.tw(label,2.9)+1;if((list[i]-list[i-1])*k<w)continue;const pos={x:(a.x+b.x)/2+n.x*off,y:(a.y+b.y)/2+n.y*off};const tx=pos.x+(vertical?side*1.3:0),ty=pos.y+(horizontal?-1.2:0);p.text(tx,ty,label,2.9,{align:'center',angle:horizontal?0:side*90,ink:dimInk,white:horizontal});dimLabels.push(rectBox(tx+(vertical?side:0),ty,horizontal?w:4,horizontal?4:w))}
+   for(const v of list){const a=at(v),b={x:a.x+n.x*off,y:a.y+n.y*off};const tip={x:b.x+n.x*Math.sign(off)*1.1,y:b.y+n.y*Math.sign(off)*1.1};const start={x:a.x+n.x*Math.sign(off)*(gap-4),y:a.y+n.y*Math.sign(off)*(gap-4)};p.path([start,tip],thin,.14);dimLines.push([start,tip]);p.path([{x:b.x-.9,y:b.y-.9},{x:b.x+.9,y:b.y+.9}],dimInk,.3)}
+   for(let i=1;i<list.length;i++){const a=at(list[i-1]),b=at(list[i]),label=fmt(list[i]-list[i-1]),w=p.tw(label,2.9)+1;if((list[i]-list[i-1])*k<w)continue;const pos={x:(a.x+b.x)/2+n.x*off,y:(a.y+b.y)/2+n.y*off};const tx=pos.x+(vertical?side*1.3:0),ty=pos.y+(horizontal?(side<0?-1.2:3.6):0);p.text(tx,ty,label,2.9,{align:'center',angle:horizontal?0:side*90,ink:dimInk,white:horizontal});dimLabels.push(rectBox(tx+(vertical?side:0),ty,horizontal?w:4,horizontal?4:w))}
   };
-  if(physical.walls.length){const a=P(axes.left,axes.top),b=P(axes.right,axes.top),c=P(axes.left,axes.bottom);if(detailed){chain(true,-1);chain(true,1);chain(false,-1);chain(false,1)}if(axes.right-axes.left>.001){dimension(p,a,b,-12,fmt(axes.right-axes.left)+' m (ejes)');dimLines.push([{x:a.x,y:a.y-12},{x:b.x,y:b.y-12}]);dimLabels.push(rectBox((a.x+b.x)/2,a.y-15,44,5))}if(axes.bottom-axes.top>.001){dimension(p,a,c,12,fmt(axes.bottom-axes.top)+' m (ejes)');dimLines.push([{x:a.x-12,y:a.y},{x:c.x-12,y:c.y}]);dimLabels.push(rectBox(a.x-15,(a.y+c.y)/2,5,44))}}
+  if(physical.walls.length){
+   const a=P(axes.left,axes.top),b=P(axes.right,axes.top),c=P(axes.left,axes.bottom);
+   if(detailed){chain(true,-1);chain(true,1);chain(false,-1);chain(false,1)}
+   const general=(horizontal,A,Z,length)=>{if(length<=.001)return;
+    const face=outsideGap(horizontal,-1),off=face+(detailed?(horizontal?Math.max(11,Math.min(13,a.y-face-32.5)):13):7),n=horizontal?{x:0,y:-1}:{x:-1,y:0};
+    // Start extension lines outside the footprint but keep the original axis distance.
+    const start=v=>({x:v.x+n.x*(face+.8),y:v.y+n.y*(face+.8)}),label=fmt(length)+' m (ejes)';
+    dimension(p,start(A),start(Z),(horizontal?-1:1)*(off-face-.8),label,true);
+    const line=v=>({x:v.x+n.x*off,y:v.y+n.y*off}),u=line(A),v=line(Z);
+    dimLines.push([u,v]);dimLabels.push(rectBox((u.x+v.x)/2+n.x*3.5,(u.y+v.y)/2+n.y*3.5,horizontal?p.tw(label,3.2)+2:5,horizontal?5:p.tw(label,3.2)+2));
+   };
+   general(true,a,b,axes.right-axes.left);general(false,a,c,axes.bottom-axes.top);
+  }
   // Opening labels are placed LAST, choosing the nearest unoccupied location beside the opening.
   // Exact dimensions always remain in the schedule even when a tiny plan has no safe label spot.
-  if(detailed)for(const {mid,ux,uy,th,label} of tags){const lw=p.tw(label,3.2)+2,lh=4.8;let pos;const obstacles=labels.concat(openingBoxes,wallBoxes,dimLabels);for(const dist of [th+4,th+7,th+10,th+14,th+18,th+24,th+31]){const candidates=[];for(const s of [-1,1])for(const shift of [0,-5,5,-10,10])candidates.push({x:mid.x-uy*dist*s+ux*shift,y:mid.y+ux*dist*s+uy*shift});pos=candidates.find(v=>{const b=rectBox(v.x,v.y,lw,lh);return insidePage(b)&&!obstacles.some(z=>intersects(b,z))&&!dimLines.some(([a,c])=>hits(a,c,b))});if(pos)break}if(pos){p.text(pos.x,pos.y+1,label,3.2,{align:'center',bold:true,white:true});labels.push(rectBox(pos.x,pos.y,lw,lh))}}
+  if(detailed)for(const {mid,ux,uy,th,label} of tags.filter(t=>t.type!=='window')){const lw=p.tw(label,3.2)+2,lh=4.8;let pos;const obstacles=labels.concat(openingBoxes,wallBoxes,dimLabels);for(const dist of [th+4,th+7,th+10,th+14,th+18,th+24,th+31]){const candidates=[];for(const s of [-1,1])for(const shift of [0,-5,5,-10,10])candidates.push({x:mid.x-uy*dist*s+ux*shift,y:mid.y+ux*dist*s+uy*shift});pos=candidates.find(v=>{const b=rectBox(v.x,v.y,lw,lh);return insidePage(b)&&!obstacles.some(z=>intersects(b,z))&&!dimLines.some(([a,c])=>hits(a,c,b))});if(pos)break}if(pos){p.text(pos.x,pos.y+1,label,3.2,{align:'center',bold:true,white:true});labels.push(rectBox(pos.x,pos.y,lw,lh))}}
   const a=Number(northAngle),known=northAngle!==null&&northAngle!==''&&Number.isFinite(a),angle=(known?a:0)*Math.PI/180,n={x:398,y:40},tip={x:n.x+Math.sin(angle)*7,y:n.y-Math.cos(angle)*7},tail={x:n.x-Math.sin(angle)*5,y:n.y+Math.cos(angle)*5};p.path([tail,tip],ink,.35);p.path([tip,{x:tip.x-Math.sin(angle)*3-Math.cos(angle)*1.8,y:tip.y+Math.cos(angle)*3-Math.sin(angle)*1.8},{x:tip.x-Math.sin(angle)*3+Math.cos(angle)*1.8,y:tip.y+Math.cos(angle)*3+Math.sin(angle)*1.8}],ink,.2,ink,true);p.text(n.x,51,known?'N':'N sin orientar',2.8,{align:'center',bold:true});
   scaleBar(p);
  };
  draw(page('PLANTA DE DISTRIBUCIÓN','1:'+den,'Muros, huecos, superficie útil interior y mobiliario numerado. Cotas generales entre ejes.'),false);
  draw(page('PLANTA ACOTADA','1:'+den,'Cotas interiores y cadenas exteriores en metros. P = puerta; V = ventana.'),true);
- const totalUseful=roomRows.reduce((sum,q)=>sum+q.inner.area,0),insideSides=q=>{const pts=q.inner.points;if(!pts)return 'Ver dibujo';const nums=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],v=fmt(Math.hypot(b.x-a.x,b.y-a.y));if(!nums.includes(v))nums.push(v)}return nums.join(' / ')};
+ const totalUseful=roomRows.reduce((sum,q)=>sum+q.inner.area,0),insideSides=q=>{if(q.corridorSize)return q.corridorSize;const pts=q.dimensionPoints;if(!pts)return 'Ver dibujo';const nums=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],v=fmt(Math.hypot(b.x-a.x,b.y-a.y));if(!nums.includes(v))nums.push(v)}return nums.join(' / ')};
  const schedules=[['ESTANCIAS',['Ref.','Nombre','Útil interior (m²)','Perímetro ejes (m)','Pavimento','Lados interiores (m)'],[...roomRows.map(q=>[q.ref,q.name,fmt(q.inner.area),fmt(q.r.perimeter),floorFinishes[plan.roomFinishes?.[q.r.key]]?.[0]||'Sin definir',insideSides(q)]),['','TOTAL ÚTIL',fmt(totalUseful),'','','']],[20,90,54,55,60,109]],['MUROS Y TABIQUES',['Ref.','Elemento','Longitud (m)','Altura (m)','Grosor (m)','Neto (m²)'],physical.walls.map((w,i)=>{const l=Math.hypot(w.x2-w.x1,w.y2-w.y1),h=w.height||2.5,net=l*h-physical.openings.filter(o=>o.wallId===w.id).reduce((a,o)=>a+o.width*(o.height||(o.type==='door'?2.1:1.2)),0);return ['M'+(i+1),w.name||(w.kind==='partition'?'Tabique':'Muro'),fmt(l),fmt(h),fmt(w.thickness||.15),fmt(Math.max(0,net))]})],['CARPINTERÍAS',['Ref.','Elemento','Muro','Ancho (m)','Alto (m)','Alféizar (m)','Inicio desde eje (m)'],openingRows.map(({o,ref})=>{const w=physical.walls.find(w=>w.id===o.wallId),len=w?Math.hypot(w.x2-w.x1,w.y2-w.y1):0;return [ref,o.name||(o.type==='door'?'Puerta':'Ventana'),'M'+(physical.walls.findIndex(w=>w.id===o.wallId)+1),fmt(o.width),fmt(o.height||(o.type==='door'?2.1:1.2)),fmt(o.sill||0),fmt(Math.max(0,o.t*len-o.width/2))]}),[20,91,36,55,53,54,79]],['ELEMENTOS',['Ref.','Elemento','Categoría','Ancho (m)','Fondo (m)','Alto (m)'],items.map((o,i)=>[String(i+1),elementName(o),elementInfo(o)[1],fmt(o.width),fmt(o.depth),elementInfo(o)[6]?'-':fmt(o.height)])]];
  let p=null,y=34;const defaults=[24,120,67,61,61,55];const tablePage=()=>{p=page('CUADROS DE MEDICIONES','S/E','Útil interior: superficie del recinto descontando huellas de muros. Huecos: inicio medido desde el origen del muro.');y=34};
  const head=(title,headers,widths)=>{p.text(15,y+4,title,4.3,{bold:true});y+=9;let x=15;for(let i=0;i<widths.length;i++){p.box(x,y,widths[i],7,thin,.15,'#e9edf0');p.text(x+2,y+4.8,headers[i],3.2,{bold:true});x+=widths[i]}y+=7};
