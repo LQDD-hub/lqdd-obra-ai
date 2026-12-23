@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=194'));assert.ok(sw.includes(path+'?v=194'));}
- assert.ok(sw.includes('lqdd-obra-ai-v194'));assert.ok(script.includes("register('./sw.js?v=194'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=195'));assert.ok(sw.includes(path+'?v=195'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v195'));assert.ok(script.includes("register('./sw.js?v=195'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1465,4 +1465,45 @@ test('v194 · una recuperación de contraseña no abre la obra desde una comprob
  const client=restorationClient(user,()=>{started();return new Promise(resolve=>finish=resolve)});a.setCloud(client);
  const restoring=a.initCloud();await start;client.auth.emit('PASSWORD_RECOVERY',{user});
  finish({data:{user},error:null});assert.equal(await restoring,false);assert.equal(a.hasAccount(),false);assert.equal(a.element('#authTitle').textContent,'Crea una nueva contraseña');assert.equal(a.element('#authGate').hidden,false);
+});
+
+test('v195 · caso real de 55 m²: 0,20 × 1,20 m equivale exactamente a 20 × 120 cm',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const s={...c.initial(),job:'tileFloor',area:55,waste:5,texture:'custom',tileDimensionUnit:'m',tw:'0,20',th:'1,20',tileSpacing:'cross2',tileJointDepth:2,glue:'C2TES1',glueRate:6};
+ const result=c.quote(s,d,c.compute(s));
+ const tile=result.items[0],cross=result.items.find(x=>x.ref===10482612),grout=result.items.find(x=>x.ref===25118307);
+ assert.match(tile.name,/20×120 cm/);assert.match(tile.packInfo,/241 piezas/);assert.equal(tile.calculated,57.84);assert.equal(cross.calculated,2);assert.equal(cross.unitPrice,1.74);assert.match(cross.packInfo,/482 separadores/);assert.equal(grout.calculated,1);
+ const cm=c.compute({...s,tileDimensionUnit:'cm',tw:'20',th:'120'});
+ const preset=c.compute({...s,texture:'20x120'});
+ assert.deepEqual(result.items.map(x=>[x.name,x.calculated]),cm.items.map(x=>[x.name,x.calculated]));
+ assert.deepEqual(result.items.map(x=>[x.name,x.calculated]),preset.items.map(x=>[x.name,x.calculated]));
+ assert.throws(()=>c.compute({...s,tileDimensionUnit:'cm'}),/tileDimensions/);
+ assert.throws(()=>c.compute({...s,tw:0}),/tileDimensions/);
+});
+test('v195 · en móvil, el borrador antiguo incorrecto no genera partidas; permite corregir la unidad sin reescribir números',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();a.openSection('materiales');
+ const root=a.element('#mc'),form=a.element('#mcForm'),preview=a.element('#mcPreview');root.isConnected=true;
+ const state={...c.initial(),job:'tileFloor',area:55,texture:'custom',tw:'0,20',th:'1,20',tileSpacing:'cross2'};
+ delete state.tileDimensionUnit;
+ root.mc.restore({s:state,tab:'calc'});
+ assert.match(preview.innerHTML,/tamaño de la baldosa no es válido/);
+ assert.doesNotMatch(preview.innerHTML,/241 piezas|mcSave/);
+ assert.match(form.innerHTML,/Estas medidas son metros: corregir unidad/);
+ root.events.click[0]({target:{closest:()=>({dataset:{mc:'saveBudget'}})}});assert.equal(d.budget.length,0);
+ root.events.click[0]({target:{closest:()=>({dataset:{mc:'tileUseMetres'}})}});
+ assert.equal(root.mc.snapshot().s.tileDimensionUnit,'m');assert.equal(root.mc.snapshot().s.tw,'0,20');assert.equal(root.mc.snapshot().s.th,'1,20');
+ assert.match(preview.innerHTML,/241 piezas/);assert.match(preview.innerHTML,/2 bolsas/);assert.match(preview.innerHTML,/€ \/ bolsa/);
+ const change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ change('tileDimensionUnit','cm');assert.equal(root.mc.snapshot().s.tw,'20');assert.equal(root.mc.snapshot().s.th,'120');
+ assert.match(preview.innerHTML,/241 piezas/);
+ change('texture','20x120');change('texture','custom');
+ assert.equal(root.mc.snapshot().s.tileDimensionUnit,'m');assert.match(form.innerHTML,/Ancho \(m\)/);assert.match(form.innerHTML,/20 × 120 cm/);
+});
+test('v195 · un cálculo erróneo de una versión anterior requiere revisión, incluidas sus líneas vinculadas',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const bad={id:'bad',calculationGroupId:'g',mcConfig:{...c.initial(),job:'tileFloor',area:55,texture:'custom',tw:0.2,th:1.2},calculated:57.75},cross={id:'cross',calculationGroupId:'g',calculated:16042};
+ d.materials.push(bad,cross);d.budget.push({id:'b',materialId:cross.id,calculationGroupId:'g'});
+ assert.equal(a.materialNeedsReview(d,bad),true);assert.equal(a.materialNeedsReview(d,cross),true);assert.equal(a.budgetNeedsReview(d),true);
+ bad.mcConfig.tileDimensionUnit='m';
+ assert.equal(a.materialNeedsReview(d,bad),false);assert.equal(a.materialNeedsReview(d,cross),false);
 });

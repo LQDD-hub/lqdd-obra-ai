@@ -542,7 +542,17 @@ window.LQDDMarkPlanChanges=(projectId,planId,items,sourceName)=>{
  if(before.length&&!persistData()){for(const [m,status,id] of before){if(status===undefined)delete m.planSyncStatus;else m.planSyncStatus=status;if(id===undefined)delete m.planId;else m.planId=id}return {count,error:true}}
  return {count};
 };
-function materialNeedsReview(d,x){return !!x.stale||(!!x.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===x.measurementId)))}
+// A ceramic piece is entered in the explicitly selected unit; calculations use cm.
+function ceramicDimensions(s){
+ const parse=v=>/^\d+(?:[.,]\d+)?$/.test(String(v??'').trim())?Number(String(v).replace(',','.')):NaN;
+ const factor=s.tileDimensionUnit==='m'?100:1;
+ return [parse(s.tw)*factor,parse(s.th)*factor].map(v=>Number(v.toFixed(8)));
+}
+function validCeramicDimensions(s){return ceramicDimensions(s).every(v=>Number.isFinite(v)&&v>=2&&v<=500)}
+function invalidSavedCeramic(s){return !!s&&['tileFloor','tileWall'].includes(s.job)&&(!s.tileProduct||s.tileProduct==='manual')&&s.texture==='custom'&&!validCeramicDimensions(s)}
+function materialPurchaseUnit(x){return x.tileBoxArea?'caja':[10482612,10482626,10482654,10922814,10922821,25100809].includes(Number(x.ref))&&/bolsa/i.test(x.name||'')?'bolsa':x.materialUnit||'ud'}
+function materialQuantityUnit(x,n){const u=materialPurchaseUnit(x);return n===1?u:({ud:'ud',saco:'sacos',saca:'sacas',caja:'cajas',bolsa:'bolsas'})[u]||u}
+function materialNeedsReview(d,x){return invalidSavedCeramic(x.mcConfig)||(!!x.calculationGroupId&&d.materials.some(m=>m.calculationGroupId===x.calculationGroupId&&invalidSavedCeramic(m.mcConfig)))||!!x.stale||(!!x.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===x.measurementId)))}
 function budgetNeedsReview(d,lines=d.budget){return lines.some(b=>b.needsMaterialReview||(!!b.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===b.measurementId)))||d.materials.some(m=>materialNeedsReview(d,m)&&(b.materialId&&b.materialId===m.id||b.calculationGroupId&&b.calculationGroupId===m.calculationGroupId||b.source==='materials-calculation'&&b.sourceId&&b.sourceId===m.calculationGroupId)))}
 function reviewNotice(text){return '<p class="lq-review-warning" role="status">⚠ '+esc(text)+'</p>'}
 window.LQDDImportPlanMeasurements=(items,sourceName)=>{
@@ -1931,6 +1941,18 @@ function tileChoiceOptions(s){
  const list=selected&&!found.some(([id])=>id===s.tileProduct)?[[s.tileProduct,selected],...found]:found;
  return [['manual','Formato y precio propios'],...list.map(([id,p])=>[id,p.name+' · '+tileFamilies[p.family]+' · '+euros(p.price/p.coverage)+'/m²'])];
 }
+const tileMetreSuggestion=s=>s.tileDimensionUnit!=='m'&&!validCeramicDimensions(s)&&validCeramicDimensions({...s,tileDimensionUnit:'m'});
+function customTileHint(s){
+ if(!validCeramicDimensions(s))return 'Revisa la unidad: cada lado debe medir entre 2 y 500 cm. Para mosaico, indica el formato de la malla.';
+ const [w,h]=ceramicDimensions(s);
+ return 'Formato real: '+fmt(w,4)+' × '+fmt(h,4)+' cm · '+fmt(w*h/10000,6)+' m² por pieza.';
+}
+function changeTileDimensionUnit(s,unit){
+ if(!['m','cm'].includes(unit)||unit===s.tileDimensionUnit)return;
+ const [w,h]=ceramicDimensions(s),factor=unit==='m'?100:1;
+ for(const [k,v] of [['tw',w],['th',h]])if(Number.isFinite(v))s[k]=String(Number((v/factor).toFixed(8))).replace('.',',');
+ s.tileDimensionUnit=unit;
+}
 const tileCountText=s=>matchingTiles(s).length+' de '+availableTiles(s).length+' referencias de Obramat'+(tileProduct(s)&&!matchingTiles(s).some(([id])=>id===s.tileProduct)?' · se conserva tu selección':'');
 const tilePlacement=[['none','Ya tengo separadores / sin compra'],['cross2','Crucetas 2 mm'],['cross3','Crucetas 3 mm'],['cross5','Crucetas 5 mm'],['level2','Calzos de nivelación 2 mm'],['level3','Calzos de nivelación 3 mm']];
 const jointWidth=s=>s.tileSpacing==='none'?null:Number(s.tileSpacing.slice(-1));
@@ -1956,7 +1978,7 @@ function initial(){
  return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,provider:'',title:'',
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
-  sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,pack:'',glue:'C2',glueRate:4,grout:.5,
+  sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,tileDimensionUnit:'cm',pack:'',glue:'C2',glueRate:4,grout:.5,
   tileProduct:'manual',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',tileManualName:'',tileManualCoverage:'',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:false,tileWedgeChoiceVersion:1,tileWorkArea:'',tilePliers:false,
   tileGroutMode:'auto',tileJointWidth:2,tileJointDepth:8,tileGroutFactor:1.6,tileDouble:false,tileBackRate:2,
   tileSkirtingLength:'',tileSkirtingPiece:60,tileSkirtingHeight:8,tileSkirtingPack:4,tileTrimLength:'',tileTrimBar:2.5,tileSealLength:'',tileSealYield:10,
@@ -2080,7 +2102,8 @@ function compute(s){
  }else if(tiles(s)){
   const product=tileProduct(s),spacing=s.tileSpacing||'none';
   if(!tileFormats.includes(s.texture)&&!product)throw new RangeError('format');
-  const [w,h]=product?[product.w,product.h]:s.texture==='custom'?[read('tw',.1,1000),read('th',.1,1000)]:s.texture.split('x').map(Number);
+  if(!product&&s.texture==='custom'&&!validCeramicDimensions(s))throw new RangeError('tileDimensions');
+  const [w,h]=product?[product.w,product.h]:s.texture==='custom'?ceramicDimensions(s):s.texture.split('x').map(Number);
   const pack=product?product.pack:s.pack===''?0:read('pack',1,10000);
   if(!Number.isInteger(pack))throw new RangeError('pack');
   const manualCoverage=!product&&s.tileManualCoverage!==''&&s.tileManualCoverage!==undefined?read('tileManualCoverage',.0001,10000):0;
@@ -2100,7 +2123,7 @@ function compute(s){
    push((customName|| (floor(s)?'Baldosa':'Azulejo'))+' '+size,area,'m²',floor(s)?12:10);
    items[0].calculated=bought;
   }
-  extra=units+' piezas previstas · '+(pack?boxes+' cajas de '+(product?'aprox. ':'')+pack+' ('+buy+(product?' piezas aprox.)':' piezas)'):buy+' piezas; indica piezas por caja para redondear')+' · '+fmt(bought,4)+' m² de compra';
+  extra=fmt(units,0)+' piezas previstas · '+(pack?fmt(boxes,0)+' cajas de '+(product?'aprox. ':'')+pack+' ('+fmt(buy,0)+(product?' piezas aprox.)':' piezas)'):'sin redondeo por caja')+' · '+fmt(bought,4)+' m² de compra';
   items[0].packInfo=extra+(product?' · Precio por caja. Piezas estimadas por formato; confirma en el embalaje.':' · Precio por m² comprado.');
   const addLength=(k)=>s[k]===''||s[k]===undefined?0:read(k,0,100000);
   const skirting=floor(s)?addLength('tileSkirtingLength'):0;
@@ -2130,13 +2153,13 @@ function compute(s){
    if(!spec)throw new RangeError('format');
    const count=area/perPiece*read('tileCrossPerPiece',.1,10)+(skirting?skirting/(read('tileSkirtingPiece',1,500)/100)*2:0);
    push('Crucetas '+joint+' mm · bolsa 300 ud',count/300,'ud',spec[1],spec[0]);
-   items.at(-1).packInfo=ceil(count*(1+waste/100))+' separadores previstos incluida merma.';
+   items.at(-1).packInfo=fmt(ceil(count*(1+waste/100)),0)+' separadores previstos incluida merma · '+fmt(items.at(-1).calculated,0)+' bolsas de 300 ud.';
   }else if(spacing.startsWith('level')){
    const spec={level2:[10922814,22.27],level3:[10922821,23.14]}[spacing];
    if(!spec)throw new RangeError('format');
    const count=area*clipRate;
    push('Calzos nivelación '+joint+' mm · bolsa 500 ud',count/500,'ud',spec[1],spec[0]);
-   items.at(-1).packInfo=ceil(count*(1+waste/100))+' calzos previstos con merma · '+fmt(clipRate,2)+' ud/m². No incluye el rodapié.';
+   items.at(-1).packInfo=fmt(ceil(count*(1+waste/100)),0)+' calzos previstos con merma · '+fmt(clipRate,2)+' ud/m². No incluye el rodapié.';
   }
   // Cuñas reutilizables: compra opcional e independiente del ancho de junta o de la compra de calzos.
   if(s.tileWedges){
@@ -2253,7 +2276,7 @@ function fields(s,d){
   const familyOptions=[...new Set(catalog.map(([,p])=>p.family))].map(k=>[k,tileFamilies[k]]);
   const finishOptions=[...new Set(catalog.flatMap(([,p])=>p.tags))].sort((a,b)=>a.localeCompare(b,'es')).map(v=>[v,v[0].toUpperCase()+v.slice(1)]);
   const formatOptions=tileFormats.filter(v=>catalog.some(([,p])=>tileFormat(p)===v)).map(v=>[v,formatLabel(v)]);
-  body='<div class="wide"><strong>Catálogo de cerámica · '+catalog.length+' referencias</strong><small>Busca por modelo, referencia, tamaño o acabado. Precios por caja sin IVA consultados el 23/12/2026; comprueba el almacén.</small></div>'+
+  body='<div class="wide"><strong>Catálogo de cerámica · '+catalog.length+' referencias</strong><small style="display:block">Busca por modelo, referencia, tamaño o acabado. Precios por caja sin IVA consultados el 23/12/2026; comprueba el almacén.</small></div>'+
    input('tileQuery','Buscar cerámica','Ej. gris, roble, 60x60',true,'text')+
    select('tileFamilyFilter','Familia',[['','Todas'],...familyOptions],false)+select('tileFormatFilter','Formato (cm)',[['','Todos'],...formatOptions],false)+
    select('tileFinishFilter','Acabado / aspecto',[['','Todos'],...finishOptions])+
@@ -2261,8 +2284,9 @@ function fields(s,d){
    select('tileProduct','Modelo / referencia',tileChoiceOptions(s))+
    (selected?'<small class="wide">'+esc(tileFamilies[selected.family])+(selected.tags.length?' · '+esc(selected.tags.join(', ')):'')+' · Ref. '+esc(s.tileProduct)+' · Caja de aprox. '+selected.pack+' piezas · '+fmt(selected.coverage,4)+' m² · '+euros(selected.price)+' sin IVA/caja · '+euros(selected.price/selected.coverage)+'/m² de referencia. <a href="'+esc(checkedPrices[s.tileProduct][1])+'" target="_blank" rel="noopener">Ver ficha en Obramat</a>. Precio editable en el desglose.</small>':
    input('tileManualName','Nombre de tu cerámica','Opcional · distingue tus modelos',true,'text')+
-   select('texture','Tamaño de pieza (cm)',tileFormats.map(v=>[v,v==='custom'?'Otro formato':formatLabel(v)]))+
-   (s.texture==='custom'?input('tw','Ancho (cm)')+input('th','Largo (cm)'):'')+input('pack','Piezas por caja','Opcional')+input('tileManualCoverage','m² reales por caja','Opcional · según envase')+
+   select('texture','Tamaño de pieza (cm)',tileFormats.map(v=>[v,v==='custom'?'Otro formato (personalizado)':formatLabel(v)]))+
+   (s.texture==='custom'?select('tileDimensionUnit','Unidad del tamaño',[['m','Metros (m) · 0,20 × 1,20'],['cm','Centímetros (cm) · 20 × 120']])+input('tw','Ancho ('+s.tileDimensionUnit+')',s.tileDimensionUnit==='m'?'0,20':'20')+input('th','Largo ('+s.tileDimensionUnit+')',s.tileDimensionUnit==='m'?'1,20':'120')+
+    '<small class="wide" id="mcTileDimensions" aria-live="polite">'+esc(customTileHint(s))+'</small><button type="button" class="wide mc-link" id="mcTileUseMetres" data-mc="tileUseMetres" '+(tileMetreSuggestion(s)?'':'hidden')+'>Estas medidas son metros: corregir unidad</button>':'')+input('pack','Piezas por caja','Opcional')+input('tileManualCoverage','m² reales por caja','Opcional · según envase')+
    '<small class="wide">En formato propio puedes indicar las piezas y la cobertura real de la caja. Edita el precio por m² en el desglose.</small>')+
    select('glue','Adhesivo · 25 kg',pairs(Object.keys(glues)))+input('glueRate','Adhesivo (kg/m²)','4')+
    check('tileDouble','Doble encolado (consumo adicional)')+(s.tileDouble?input('tileBackRate','Extra reverso (kg/m²)'): '')+
@@ -2318,18 +2342,18 @@ function quote(s,d,result){
  return result;
 }
 const priceOK=x=>Number.isFinite(number(x.unitPrice));
-const quantityLabel=x=>fmt(qty(x),6)+' '+esc(x.tileBoxArea?(qty(x)===1?'caja':'cajas'):x.materialUnit||'ud');
+const quantityLabel=x=>fmt(qty(x),6)+' '+esc(materialQuantityUnit(x,qty(x)));
 function detail(x,i,edit=false){
- const unit=esc(x.tileBoxArea?'caja':x.materialUnit||'ud');
+ const unit=esc(materialPurchaseUnit(x));
  return '<div class="mc-row"><div class="mc-line"><b>'+esc(x.name)+'</b><strong>'+quantityLabel(x)+'</strong></div>'+
- (x.packInfo?'<small>'+esc(x.packInfo)+'</small>':'')+
+ (x.packInfo?'<small style="display:block">'+esc(x.packInfo)+'</small>':'')+
  (x.tileBoxArea?'<small data-tile-rate="'+i+'">'+(priceOK(x)?euros(num(x.unitPrice)/x.tileBoxArea)+' / m² de cerámica comprada · sin IVA':'')+'</small>':'')+
  (x.insulationPackArea?'<small>'+fmt(x.insulationArea,3)+' m² netos · '+fmt(qty(x)*x.insulationPackArea,3)+' m² comprados en paquetes completos (incluida merma). Precio por paquete de '+fmt(x.insulationPackArea,3)+' m².</small>':'')+
  (x.priceLink?'<small><a target="_blank" rel="noopener" href="'+esc(x.priceLink)+'">Obramat · '+esc(x.ref)+' · '+euros(x.checkedPrice)+' sin IVA · '+esc(x.checkedPriceDate||'21/12/2026')+'</a></small>':'<small>Estimación editable · confirma con tu almacén</small>')+
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(x.name)+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+(x.provider?' · '+esc(x.provider):'')+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -2406,9 +2430,9 @@ function mount(){
  }
  const hasBudget=k=>d.budget.some(x=>x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId);
  const buy=()=>shopping(d.materials).map(x=>supply(x,d));
- const shopQuantity=(n,u)=>fmt(n,6)+' '+(n===1?u:({ud:'uds.',saco:'sacos',saca:'sacas',caja:'cajas'})[u]||u);
+ const shopQuantity=(n,u)=>fmt(n,6)+' '+(n===1?u:({ud:'uds.',saco:'sacos',saca:'sacas',caja:'cajas',bolsa:'bolsas'})[u]||u);
  const shopPrice=(x)=>fmt(x.unitPrice,5)+' € / '+shopUnit(x);
- const shopUnit=x=>x.tileBoxArea?'caja':x.materialUnit||'ud';
+ const shopUnit=materialPurchaseUnit;
  const shopNote=x=>x.calculated===0?'Stock suficiente · no necesitas comprar':x.pack?fmt(x.packages)+' '+(x.packages===1?'paquete':'paquetes')+' de '+shopQuantity(x.pack,shopUnit(x)):x.tileBoxArea?'Compra por cajas completas':'Compra suelta';
  const shopAlternative=x=>x.alt!==''?'Otra oferta: '+euros(qty(x)*num(x.alt))+' · '+(cost(x)>=qty(x)*num(x.alt)?'Ahorro ':'Coste adicional ')+euros(Math.abs(cost(x)-qty(x)*num(x.alt))):'';
  function inventoryRow(x,i){
@@ -2480,7 +2504,7 @@ function mount(){
      '<small>'+esc(x.workSurface||'')+(x.workArea?' · '+fmt(x.workArea)+' m²':'')+(linked?' · Ya presupuestado':'')+'</small>'+
      items.map((item,i)=>detail(item,i)+(!config?btn('legacyPrice','Editar cantidad y precio','mc-link',item.id):'')).join('')+
      '<div class="mc-actions">'+(config?btn('edit','Modificar','',k):'')+btn('delete','Borrar','mc-danger',k)+'</div>'+
-     btn('copy','Guardar en proyecto','',k)+(needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):items.some(a=>a.stale)?reviewNotice('Medición modificada. Pulsa Modificar y revisa el cálculo.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('budget',linked?'Actualizar presupuesto':'Pasar al presupuesto','mc-main',k)+'</details>';
+     btn('copy','Guardar en proyecto','',k)+(needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):invalidSavedCeramic(config)?reviewNotice('Tamaño de baldosa incorrecto. Pulsa Modificar, selecciona la unidad correcta y guarda de nuevo antes de presupuestar.'):items.some(a=>a.stale)?reviewNotice('Medición modificada. Pulsa Modificar y revisa el cálculo.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('budget',linked?'Actualizar presupuesto':'Pasar al presupuesto','mc-main',k)+'</details>';
    }
   }
   list.innerHTML=body;
@@ -2525,7 +2549,7 @@ function mount(){
     d.budget.push(job,{id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice,measurementId:source.id});
    }
    d.budget=d.budget.filter(x=>!(x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId));
-   for(const x of items)d.budget.push({id:uid(),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+x.name,unit:x.tileBoxArea?'caja':x.materialUnit||'ud',quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
+   for(const x of items)d.budget.push({id:uid(),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+x.name,unit:materialPurchaseUnit(x),quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
    d.budgetQuoteReady=false;
   }))return;
   records();msg('Partidas guardadas en el presupuesto.');openBudgetReview();
@@ -2589,15 +2613,28 @@ function mount(){
   if(k==='query'){search(field.value);return}
   if(k==='tileQuery'){s.tileQuery=field.value;updateTileChoices();return}
   if(!k||field.tagName!=='INPUT'||k==='newSupplier'||field.type==='checkbox')return;
-  edited();s[k]=field.value;preview();
+  edited();s[k]=field.value;
+  if(tiles(s)&&s.texture==='custom'&&['tw','th'].includes(k)){
+   const hint=q('#mcTileDimensions'),button=q('#mcTileUseMetres');if(hint)hint.textContent=customTileHint(s);if(button)button.hidden=!tileMetreSuggestion(s);
+  }
+  preview();
  });
  form.addEventListener('submit',e=>e.preventDefault());
  form.addEventListener('change',e=>{
   const field=e.target,k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   if(k==='tileFamilyFilter'||k==='tileFormatFilter'||k==='tileFinishFilter'){s[k]=field.value;updateTileChoices();return}
-  edited();s[k]=field.type==='checkbox'?field.checked:field.value;
-  if(k==='texture'){s.pack='';s.tileManualCoverage=''}
+  edited();
+  if(k==='tileDimensionUnit'){if(field.value==='m'&&tileMetreSuggestion(s))s.tileDimensionUnit='m';else changeTileDimensionUnit(s,field.value);refresh();return}
+  const previousTexture=s.texture;
+  s[k]=field.type==='checkbox'?field.checked:field.value;
+  if(k==='texture'){
+   s.pack='';s.tileManualCoverage='';
+   if(s.texture==='custom'&&previousTexture!=='custom'){
+    const [w,h]=previousTexture.split('x').map(Number);
+    if(w>0&&h>0){s.tw=String(w/100).replace('.',',');s.th=String(h/100).replace('.',',');s.tileDimensionUnit='m'}
+   }
+  }
   if(k==='family')setPiece(s,masonryFormats.find(r=>family(r)===s.family)?.[5]||'custom');
   if(k==='Format')setPiece(s,s.Format);
   if(k==='measurement'){fromMeasurement(s.measurement);refresh();return}
@@ -2609,6 +2646,7 @@ function mount(){
   const {mc:a,key:k}=b.dataset,items=groups(d).get(k);
   if(a==='tab'){msg('');if(k==='calc'&&submitted&&tab!=='calc'){reset();return}switchTab(k);return}
   if(a==='reset'){reset();msg('Nuevo cálculo');return}
+  if(a==='tileUseMetres'&&tiles(s)&&s.texture==='custom'&&tileMetreSuggestion(s)){edited();s.tileDimensionUnit='m';refresh();return}
   if(a==='tileClear'){s.tileQuery=s.tileFamilyFilter=s.tileFormatFilter=s.tileFinishFilter='';refresh();return}
   if(a==='saveProject'||a==='saveBudget'){
    if(!bill||submitted||bill.items.some(x=>!priceOK(x)))return;
@@ -4030,11 +4068,11 @@ workspace.addEventListener('click',async event=>{
   if(items.some(x=>materialNeedsReview(d,x)))return alert('Actualiza las mediciones y materiales pendientes antes de presupuestar.');
   if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){openBudgetReview();return}
   const groupName=items[0].calculationName||'Cálculo de materiales';
-  items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,measurementId:m.measurementId||null,name:groupName+' · '+m.name,unit:m.materialUnit||'ud',quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
+  items.forEach(m=>d.budget.push({id:uid(),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,measurementId:m.measurementId||null,name:groupName+' · '+m.name,unit:materialPurchaseUnit(m),quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
   if(persistData())openBudgetReview();else d.budget=d.budget.filter(line=>!(line.source==='materials-calculation'&&line.sourceId===groupId));
   return;
  }
- if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),materialId:m.id,measurementId:m.measurementId||null,name:'Suministro de '+m.name,unit:m.materialUnit,quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
+ if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),materialId:m.id,measurementId:m.measurementId||null,name:'Suministro de '+m.name,unit:materialPurchaseUnit(m),quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
  if(action==='remove-logo'){delete d.budgetQuote.logo;persistData();renderModule();return}
  if(action==='extra-cost'){
   const name=prompt('Concepto','Transporte')?.trim();if(!name)return;
@@ -4077,17 +4115,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=194"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=195"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v194')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v195')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v194');
+   sessionStorage.setItem('lqdd-sw-reloaded','v195');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=194',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=195',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=194'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=195'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
