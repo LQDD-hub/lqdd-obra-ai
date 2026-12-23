@@ -200,9 +200,11 @@ test('La PWA conserva los dos editores de la misma versión y ofrece el plano si
  class Request{constructor(url){this.url=new URL(url,scope).href}}
  vm.runInNewContext(sw,{self,URL,Request,caches:{open:async()=>cache},fetch:async()=>{throw Error('offline')}});
  let result;events.install({waitUntil:p=>result=p});await result;
- const scripts=[...html.matchAll(/src="([^"]*plan-(?:editor|creator)\.js\?v=(\d+))"/g)];
+ const scripts=[...html.matchAll(/src="([^"]*plan-(?:editor|creator)\.js\?v=(\d+(?:\.\d+)*))"/g)];
  assert.equal(scripts.length,2);assert.equal(scripts[0][2],scripts[1][2]);
- for(const [,path] of [...scripts,...html.matchAll(/(?:src|href)="((?:app\.js|styles\.css)\?v=\d+)"/g)]){
+ const assets=[...html.matchAll(/(?:src|href)="((?:app\.js|styles\.css)\?v=\d+(?:\.\d+)*)"/g)];
+ assert.ok(assets.some(([,path])=>path.startsWith("app.js?v=")));assert.ok(assets.some(([,path])=>path.startsWith("styles.css?v=")));
+ for(const [,path] of [...scripts,...assets]){
   const url=scope+path;
   events.fetch({request:{method:'GET',url},respondWith:p=>result=p});assert.equal(await result,url);
  }
