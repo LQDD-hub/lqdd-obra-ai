@@ -27,7 +27,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts}').replace(/refreshProfileIdentity\(\);\nshowAuthGate\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions}').replace(/refreshProfileIdentity\(\);\nshowAuthGate\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=191'));assert.ok(sw.includes(path+'?v=191'));}
- assert.ok(sw.includes('lqdd-obra-ai-v191'));assert.ok(script.includes("register('./sw.js?v=191'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=192'));assert.ok(sw.includes(path+'?v=192'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v192'));assert.ok(script.includes("register('./sw.js?v=192'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1269,4 +1269,101 @@ test('Los cálculos de cerámica anteriores mantienen el consumo manual y no añ
  const restored=root.mc.snapshot().s;
  assert.equal(restored.tileSpacing,'none');assert.equal(restored.tileGroutMode,'manual');
  assert.equal(restored.grout,.8);assert.ok(!c.compute(restored).items.some(x=>x.name.startsWith('Crucetas')));
+});
+
+test('Catálogo completo de cerámica: 83 referencias únicas, 30 de pared, 53 de suelo y todas las familias',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),catalog=Object.entries(c.tileCatalog);
+ assert.equal(catalog.length,83);
+ assert.equal(catalog.filter(([,p])=>p.job==='tileWall').length,30);
+ assert.equal(catalog.filter(([,p])=>p.job==='tileFloor').length,53);
+ assert.deepEqual([...new Set(catalog.map(([,p])=>p.family))].sort(),['blanca','gres','gresExt','porcel','porcelExt','roja']);
+ assert.equal(new Set(catalog.map(([,p])=>p.name+'|'+p.coverage)).size,83);
+ for(const [id,p] of catalog){
+  assert.ok(p.pack>=1&&Number.isInteger(p.pack)&&p.coverage>0&&p.price>0);
+  assert.ok(Math.abs(p.pack*p.w*p.h/10000-p.coverage)/p.coverage<.035);
+  const s={...c.initial(),job:p.job,area:55,waste:5,tileProduct:id};
+  const r=c.quote(s,d,c.compute(s));const tile=r.items[0];
+  const expected=Math.ceil(57.75/p.coverage-1e-9);
+  assert.equal(tile.calculated,expected,id);
+  assert.equal(tile.tileBoxArea,p.coverage,id);
+  assert.equal(tile.unitPrice,p.price,id);
+  assert.equal(tile.checkedPrice,p.price,id);assert.ok(tile.priceLink.endsWith(id+'.html'),id);
+  assert.ok(tile.calculated*p.coverage>=57.75-1e-8,id);
+  assert.ok((tile.calculated-1)*p.coverage<57.75,id);
+  assert.ok(r.items.every(x=>Number(x.unitPrice)>0&&x.calculated>0),id);
+ }
+});
+
+test('Catálogo filtrable por tamaño, tipo, referencia y acabado; no mezcla alicatado y solería',()=>{
+ const c=app().materialsUI,s={...c.initial(),job:'tileFloor'};
+ assert.equal(c.matchingTiles(s).length,53);
+ const q=(...others)=>c.matchingTiles(Object.assign({},s,...others));
+ assert.equal(q({tileFamilyFilter:'porcelExt'}).length,12);
+ assert.equal(q({tileFamilyFilter:'gres'}).length,5);
+ assert.equal(q({tileQuery:'25073697'})[0][0],'25073697');
+ assert.ok(q({tileQuery:'60 × 60 gris'}).some(([id])=>id==='25073697'));
+ assert.ok(q({tileQuery:'mármol'}).length>3);
+ const wood=q({tileFinishFilter:'madera',tileQuery:'roble'});
+ assert.ok(wood.length>1&&wood.every(([,p])=>p.tags.includes('madera')));
+ assert.ok(q({tileFamilyFilter:'porcel',tileFormatFilter:'60x120'}).length>=8);
+ assert.equal(q({tileQuery:'material inexistente'}).length,0);
+ assert.equal(c.matchingTiles({...s,job:'tileWall',tileFamilyFilter:'roja'}).length,15);
+ assert.ok(c.matchingTiles({...s,job:'tileWall',tileQuery:'porcelánico'}).length===0);
+ const filtered={...s,tileProduct:'25073697',tileQuery:'material inexistente'};
+ assert.equal(c.tileChoiceOptions(filtered).length,2);
+ assert.equal(c.tileChoiceOptions(filtered)[1][0],'25073697'); // searching does not change calculation
+});
+
+test('Solería de 55 m²: cobertura real del fabricante, precio por caja y m² correctos',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const s={...c.initial(),job:'tileFloor',area:55,waste:5,tileProduct:'25106952',tileSpacing:'none'};
+ const t=c.quote(s,d,c.compute(s)).items[0];
+ assert.equal(t.tileBoxArea,1.118);
+ assert.equal(t.calculated,52);assert.equal(Math.round(t.calculated*t.unitPrice*100)/100,505.44);
+ assert.match(t.packInfo,/58,136 m²/);
+ assert.match(t.name,/1,118 m²/);
+ assert.match(t.packInfo,/aprox/);
+ const overridden=c.quote({...s,prices:{[t.priceKey]:'10,50'}},d,c.compute(s)).items[0];
+ assert.equal(overridden.unitPrice,'10,50'); assert.equal(overridden.calculated,t.calculated);
+});
+
+test('Cerámica propia: nombre, tamaño personalizado, cobertura real por caja y precios sin perder formato',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const s={...c.initial(),job:'tileFloor',area:55,waste:5,texture:'custom',tw:'23',th:'120',pack:4,tileManualName:'Mi gres',tileManualCoverage:'1,118'};
+ const t=c.quote(s,d,c.compute(s)).items[0];
+ assert.match(t.name,/Mi gres 23×120 cm/); assert.equal(t.materialUnit,'m²');
+ assert.equal(t.calculated,58.136);assert.match(t.packInfo,/52 cajas de 4/);
+ assert.equal(c.quote({...s,prices:{[t.priceKey]:'9,25'}},d,c.compute(s)).items[0].unitPrice,'9,25');
+ assert.throws(()=>c.compute({...s,pack:''}),/tileManualCoverage/);
+});
+
+test('Buscar, elegir y presupuestar una referencia del catálogo desde los 55 m² guardados',()=>{
+ const a=app(),d=a.dataFor(),c=a.materialsUI;
+ a.openSection('mediciones');
+ a.saveMeasurementToProject(d,{...a.readMeasurementDraft({...draft,name:'Solería',length:11,width:5,doorCount:0}),name:'Solería'});
+ const m=d.measurements[0];assert.equal(m.result,55);
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(m.id);
+ assert.match(a.element('#mcForm').innerHTML,/53 referencias/);
+ assert.match(a.element('#mcForm').innerHTML,/Buscar cerámica/);
+ const change=(name,value)=>a.element('#mcForm').events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{}}}));
+ input('tileQuery','60 x 60 gris');
+ assert.match(a.element('select[name="tileProduct"]').innerHTML,/25073697/);
+ assert.doesNotMatch(a.element('select[name="tileProduct"]').innerHTML,/25106481/);
+ change('tileProduct','25073697');
+ assert.match(a.element('#mcPreview').innerHTML,/55 m² netos/);
+ assert.match(a.element('#mcPreview').innerHTML,/41 cajas/);
+ assert.match(a.element('#mcPreview').innerHTML,/€ \/ caja/);
+ const price=(v)=>root.events.input.forEach(fn=>fn({target:{dataset:{price:'0'},value:v}}));
+ price('12,50');
+ assert.match(a.element('[data-tile-rate="0"]').textContent,/8,68/);
+ input('tileQuery','algo que no existe'); // price and calculation remain selected
+ assert.equal(root.mc.snapshot().s.tileProduct,'25073697');
+ const click=(mc,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ click('saveBudget','');click('saveBudget','');
+ assert.equal(d.materials[0].calculated,41);assert.equal(d.materials[0].unitPrice,12.5);
+ assert.equal(d.budget[0].unit,'caja');assert.equal(d.budget[0].quantity,41);assert.equal(d.budget[0].unitPrice,12.5);
+ assert.equal(d.budget.length,d.materials.length);
+ assert.ok(d.budget.every(x=>x.measurementId===m.id));
+ assert.ok(Math.abs(d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0)-d.materials.reduce((n,x)=>n+x.calculated*x.unitPrice,0))<1e-8);
 });
