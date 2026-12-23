@@ -221,8 +221,10 @@ async function sendToCreator(freshVector=false){
   let pdfVectors=null;
   if(original.lqddReadVectors){msg('Leyendo líneas vectoriales del PDF…');try{pdfVectors=await original.lqddReadVectors()}catch(err){console.warn('Geometría vectorial no disponible; se usa reconocimiento visual.',err)}}
   if(original!==base||origin!==key()||!original.isConnected)return;
+  if(original instanceof HTMLCanvasElement&&window.LQDDReadPlanLabels){msg('Completando lectura de letras y superficies…');await window.LQDDReadPlanLabels(original)}
+  if(original!==base||origin!==key()||!original.isConnected)return;
   save(false);
-  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v227':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v228':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;if(reread)reread.disabled=false;button.textContent=originalLabel}
 }
