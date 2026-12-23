@@ -1635,3 +1635,17 @@ dialog.ops{margin:auto}
 .plan-preview-label{display:flex;flex-direction:column;gap:3px;min-width:0}
 .plan-preview-label small{font-size:11px;color:#d9bd81;font-weight:700}
 .plan-preview-link:focus-visible{outline:2px solid #d9bd81;outline-offset:3px}
+
+/* Revisión de huecos numerados, sobre el plano original. */
+#planCreatorMount .pc-editor-drawer[data-panel="review"]{inset:0;max-height:none;border-radius:12px}
+#planCreatorMount .pc-editor-drawer[data-panel="review"] .pc-drawer-body{flex:1}
+.pc-scan-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:stretch}
+.pc-scan-nav button{font-size:22px;min-height:44px}
+.pc-scan-nav select{width:100%;min-width:0;background:#0e1b2b;color:#fff;border:1px solid #536e88;border-radius:8px;padding:8px;font-size:15px;font-weight:700}
+.pc-scan-preview{display:grid;gap:5px}
+#pcScanPreview{display:block;width:100%;height:clamp(145px,28dvh,310px);border:1px solid #64748b;border-radius:8px;background:#fff;cursor:pointer}
+.pc-scan-view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.pc-scan-view button[aria-pressed="true"]{background:#17628a;color:#fff;border-color:#76c2eb}
+#pcScanLegend{font-size:11px;color:#c3d7e8}
+.pc-scan-row strong{font-size:14px}
+.pc-scan-row button{min-height:44px}
