@@ -1660,3 +1660,8 @@ dialog.ops{margin:auto}
 .dxf-layers label,.dxf-import-panel .pc-snap-toggle{display:flex;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere}
 .dxf-layers input{width:18px;height:18px;flex:none}
 .dxf-preview{width:100%;max-height:46dvh;object-fit:contain;background:white;border-radius:8px}
+
+#planCreatorMount .pc-model-zoom{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:6px;flex:none}
+#planCreatorMount .pc-model-zoom button{min-height:44px;font-weight:700}
+#planCreatorMount .pc-model-zoom button:first-child,#planCreatorMount .pc-model-zoom button:last-child{font-size:23px}
+#planCreatorMount [data-pc-panel="model"] #pcModelCanvas{height:clamp(270px,49dvh,600px);flex:1 1 auto;min-height:240px;touch-action:none}
