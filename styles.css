@@ -1566,3 +1566,9 @@ dialog.ops{margin:auto}
 #mc .mc-system-item span{min-width:0;overflow-wrap:anywhere}
 #mc .mc-check .mc-material-thumb{width:40px;height:40px;flex-basis:40px}
 #mc .mc-system-components[open]{padding-bottom:0;border-bottom:0}
+
+/* Borrado del dictado al alcance del pulgar, sin tocar las mediciones guardadas. */
+.measurement-voice-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.measurement-voice-actions button{min-height:46px;white-space:normal;line-height:1.35}
+.measurement-voice-actions .measurement-voice-reset{border:1px solid #a34a42;color:#ffdddd;background:#512927}
+.measurement-voice-actions [data-action="parse-measurement"]{grid-column:1/-1}

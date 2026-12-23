@@ -1166,7 +1166,7 @@ function renderMeasurements(){
  const detail=viewing?'<section class="measurement-detail-card"><div class="panel-heading"><div><h3>'+esc(viewing.name)+'</h3></div><button class="small-button" data-action="close-measurement-detail">Volver a la lista</button></div>'+(needsPlanReview(viewing)?reviewNotice(planReviewLabel(viewing)):'')+'<div class="measurement-detail-grid"><div><small>Resultado</small><strong>'+fmt(viewing.result)+' '+esc(viewing.unit)+'</strong></div><div><small>Tipo de elemento</small><strong>'+esc(viewing.category||'Medición manual')+'</strong></div><div><small>Longitud / perímetro</small><strong>'+fmt(viewing.length)+' m</strong></div><div><small>Superficie</small><strong>'+fmt(viewing.area??(viewing.unit==='m²'?viewing.result:0))+' m²</strong></div><div><small>Perímetro</small><strong>'+fmt(viewing.perimeter??0)+' m</strong></div><div><small>Anchura</small><strong>'+fmt(viewing.width)+' m</strong></div><div><small>Altura / espesor</small><strong>'+fmt(viewing.height)+' m</strong></div><div><small>Repeticiones</small><strong>'+fmt(viewing.quantity)+'</strong></div><div><small>Plano de origen</small><strong>'+esc(viewing.sourcePlan||'No indicado')+'</strong></div><div><small>Última actualización</small><strong>'+esc(viewing.updatedAt?new Date(viewing.updatedAt).toLocaleString('es-ES'):'No disponible')+'</strong></div></div>'+(viewing.calculation?'<p class="field-help">Operación: '+esc(viewing.calculation)+'</p>':'')+(viewing.directTotal?'<p class="field-help">Total compuesto: no representa un único rectángulo.</p>':'')+'<p class="field-help">'+esc(viewing.verifiedDimension||'Revisa las dimensiones y confirma las cotas antes de ejecutar la obra.')+'</p><div class="form-actions">'+(viewing.unit==='ud'&&viewing.elementId&&viewing.sourcePlan?'':'<button class="primary-button" data-action="send-saved-measurement-materials" data-id="'+viewing.id+'">Enviar a materiales</button>')+'<button class="small-button" data-action="edit-measurement" data-id="'+viewing.id+'">'+(viewing.elementId&&viewing.sourcePlan?'Editar en plano':'Editar medición')+'</button><button class="small-button" data-action="import-measurement" data-id="'+viewing.id+'">Presupuestar</button><button class="small-button" data-action="measurement-labour" data-id="'+viewing.id+'">Mano de obra</button><button type="button" class="small-button" data-action="copy-measurement" data-id="'+esc(viewing.id)+'">Guardar en proyecto</button><button class="small-button danger-button" data-action="delete-measurement" data-id="'+viewing.id+'">Eliminar medición</button></div></section>':'';
  if(detail&&!editing)return detail;
  const entryOpen=!!(editing||measurementReviewReady||!d.measurements.length||getDraft(draftKey('measurement')));
- const entry='<details class="module-panel measurement-entry" '+(entryOpen?'open':'')+'><summary><strong>'+(editing?'Editar medición':'Nueva medición')+'</strong></summary><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Escribe o dicta las medidas<textarea name="voiceText" rows="2" placeholder="Ej. Rozas: 1,50 m más 50 cm más 2,86 m"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button" data-action="parse-measurement">Interpretar y calcular</button></div><small class="field-help">Suma tramos con «más» o +. Multiplica con «por» o ×. Para multiplicar la suma completa, di «todo por».</small><details class="measurement-adjustments" '+(editing||measurementReviewReady?'open':'')+'><summary>Introducir medidas manualmente</summary><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><label data-measurement-direct '+(editing?.directTotal?'':'hidden')+'>Total de varias superficies o volúmenes<input name="directTotal" type="number" min="0" step="any" value="'+(editing?.directTotal||'')+'"><small>Borra este total si quieres introducir un largo y un ancho únicos.</small></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="any" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="any" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="any" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="measurement-openings" '+(editing?.elementId?'hidden':'')+'><strong>'+(editing?.elementId?'Huecos vinculados · edítalos en el plano':'Huecos de puertas y ventanas (opcional)')+'</strong><p class="field-help">Añade las medidas y cantidades. Se descontarán de la superficie neta.</p><div class="form-grid"><label>Puertas · cantidad<input name="doorCount" type="number" min="0" step="1" value="'+(editing?.openings?.doors?.count??0)+'"></label><label>Puertas · ancho (m)<input name="doorWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.width??0)+'"></label><label>Puertas · alto (m)<input name="doorHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.height??0)+'"></label><label>Ventanas · cantidad<input name="windowCount" type="number" min="0" step="1" value="'+(editing?.openings?.windows?.count??0)+'"></label><label>Ventanas · ancho (m)<input name="windowWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.width??0)+'"></label><label>Ventanas · alto (m)<input name="windowHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.height??0)+'"></label></div></div></details><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><div id="measurementReview" class="measurement-review" hidden></div><details class="measurement-form-help"><summary>Cómo se calcula</summary><p class="formula-note">Ej. «Rozas 1,50 m más 50 cm más 2,86 m» = 4,86 ml. «Suelo 2 por 3 más 4 por 5» = 26 m². «1,50 más 50 cm todo por 2,50» = 5 m². Superficie = largo × ancho × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones. Para varias mediciones, usa «otra medición» o un salto de línea.</p></details><div class="form-actions"><button class="primary-button" type="'+(editing?'submit':'button')+'" '+(editing?'':'data-action="parse-measurement"')+'>'+(editing?'Guardar cambios':'Interpretar y revisar')+'</button>'+'<button class="small-button" type="button" data-action="clear-measurement-draft">Borrar</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></details>';
+ const entry='<details class="module-panel measurement-entry" '+(entryOpen?'open':'')+'><summary><strong>'+(editing?'Editar medición':'Nueva medición')+'</strong></summary><form id="measurementForm" class="data-form"><input type="hidden" name="id" value="'+esc(editing?.id||'')+'"><label>Escribe o dicta las medidas<textarea name="voiceText" rows="2" placeholder="Ej. Rozas: 1,50 m más 50 cm más 2,86 m"></textarea></label><div class="voice-actions measurement-voice-actions"><button type="button" class="small-button" data-action="voice-measurement">🎙 Dictar medición</button><button type="button" class="small-button measurement-voice-reset" data-action="clear-measurement-draft">Borrar y empezar de nuevo</button><button type="button" class="small-button" data-action="parse-measurement">Interpretar y calcular</button></div><small class="field-help">Suma tramos con «más» o +. Multiplica con «por» o ×. Para multiplicar la suma completa, di «todo por».</small><details class="measurement-adjustments" '+(editing||measurementReviewReady?'open':'')+'><summary>Introducir medidas manualmente</summary><label>Descripción<input name="name" required maxlength="100" value="'+esc(editing?.name||'')+'" placeholder="Ej. Tabique salón"></label><label>Tipo de medición<select name="unit"><option value="m²" '+(editing?.unit==='m²'?'selected':'')+'>m² · Superficie</option><option value="m³" '+(editing?.unit==='m³'?'selected':'')+'>m³ · Volumen</option><option value="ml" '+(editing?.unit==='ml'?'selected':'')+'>ml · Longitud</option><option value="ud" '+(editing?.unit==='ud'?'selected':'')+'>ud · Unidades</option></select></label><label data-measurement-direct '+(editing?.directTotal?'':'hidden')+'>Total de varias superficies o volúmenes<input name="directTotal" type="number" min="0" step="any" value="'+(editing?.directTotal||'')+'"><small>Borra este total si quieres introducir un largo y un ancho únicos.</small></label><div class="form-grid"><label>Longitud (m)<input name="length" type="number" min="0" step="any" value="'+(editing?.length??'')+'" placeholder="0"></label><label>Anchura / segunda dimensión (m)<input name="width" type="number" min="0" step="any" value="'+(editing?.width??'')+'" placeholder="0"></label><label>Altura / espesor (m)<input name="height" type="number" min="0" step="any" value="'+(editing?.height??'')+'" placeholder="0"></label><label>Repeticiones<input name="quantity" type="number" min="0.001" step="0.001" value="'+(editing?.quantity??1)+'" required></label></div><div class="measurement-openings" '+(editing?.elementId?'hidden':'')+'><strong>'+(editing?.elementId?'Huecos vinculados · edítalos en el plano':'Huecos de puertas y ventanas (opcional)')+'</strong><p class="field-help">Añade las medidas y cantidades. Se descontarán de la superficie neta.</p><div class="form-grid"><label>Puertas · cantidad<input name="doorCount" type="number" min="0" step="1" value="'+(editing?.openings?.doors?.count??0)+'"></label><label>Puertas · ancho (m)<input name="doorWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.width??0)+'"></label><label>Puertas · alto (m)<input name="doorHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.doors?.height??0)+'"></label><label>Ventanas · cantidad<input name="windowCount" type="number" min="0" step="1" value="'+(editing?.openings?.windows?.count??0)+'"></label><label>Ventanas · ancho (m)<input name="windowWidth" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.width??0)+'"></label><label>Ventanas · alto (m)<input name="windowHeight" type="number" min="0" step="0.01" value="'+(editing?.openings?.windows?.height??0)+'"></label></div></div></details><div class="live-total" id="measurementLiveTotal">Resultado: pendiente de dimensiones</div><div id="measurementReview" class="measurement-review" hidden></div><details class="measurement-form-help"><summary>Cómo se calcula</summary><p class="formula-note">Ej. «Rozas 1,50 m más 50 cm más 2,86 m» = 4,86 ml. «Suelo 2 por 3 más 4 por 5» = 26 m². «1,50 más 50 cm todo por 2,50» = 5 m². Superficie = largo × ancho × repeticiones. Para paredes, dicta «largo» y «alto». Volumen = largo × ancho × alto. Longitud = largo × repeticiones. Para varias mediciones, usa «otra medición» o un salto de línea.</p></details><div class="form-actions"><button class="primary-button" type="'+(editing?'submit':'button')+'" '+(editing?'':'data-action="parse-measurement"')+'>'+(editing?'Guardar cambios':'Interpretar y revisar')+'</button>'+'<button class="small-button" type="button" data-action="clear-measurement-draft">Borrar</button>'+(editing?'<button class="small-button" type="button" data-action="cancel-edit">Cancelar</button>':'')+'</div></form></details>';
  return entry+'<section class="module-panel measurement-saved"><div class="panel-heading"><div><h3>Mediciones guardadas</h3></div></div>'+(d.measurements.some(needsPlanReview)?reviewNotice(d.measurements.filter(needsPlanReview).length+' medición(es) pendientes de verificar con el plano. Abre la partida para revisarla.'):'')+(rows?'<div class="measurement-record-header"><span>Partida</span><span>Resultado</span></div><div class="measurement-record-list">'+rows+'</div>':'<p class="empty-projects">Todavía no hay mediciones.</p>')+(rows?'<button type="button" class="measurement-export small-button" data-action="export-measurements">Exportar CSV</button>':'')+'</section>';
 }
 const measurementParser=globalThis.LQDDMeasurementParser;
@@ -3882,11 +3882,11 @@ function startVoiceEntry(formId){
   const recognition=new Speech();activeVoiceRecognition=recognition;activeVoiceFormId=formId;voiceFinalText=field.value.trim();
   recognition.lang='es-ES';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
   const button=form.querySelector('[data-action^="voice-"]');
-  const stopButton=form.querySelector('[data-action^="voice-"]');
   if(button){button.textContent='■ Parar y rellenar';button.disabled=false;button.classList.add('recording')}
   field.placeholder='Escuchando… habla con calma. Pulsa «Parar y rellenar» cuando termines.';
   field.dataset.voiceInterim='';
   recognition.onresult=event=>{
+   if(activeVoiceRecognition!==recognition)return;
    let interim='';
    for(let i=event.resultIndex;i<event.results.length;i++){
     const transcript=event.results[i][0].transcript;
@@ -3897,18 +3897,46 @@ function startVoiceEntry(formId){
    field.dataset.voiceInterim=interim;
   };
   recognition.onerror=event=>{
+   if(activeVoiceRecognition!==recognition)return;
    if(event.error==='not-allowed'||event.error==='service-not-allowed')alert('No hay permiso para usar el micrófono. Revisa los permisos del navegador.');
    else if(event.error!=='no-speech'&&event.error!=='aborted')alert('Problema con el reconocimiento de voz: '+event.error);
   };
   recognition.onend=()=>{
    if(activeVoiceRecognition!==recognition)return;
    const finalText=field.value.trim();activeVoiceRecognition=null;activeVoiceFormId=null;
-   if(button){button.textContent='🎙 Dictar con voz';button.classList.remove('recording')}
+   if(button){button.textContent=formId==='measurementForm'?'🎙 Dictar medición':formId==='labourForm'?'🎙 Dictar trabajo':'🎙 Dictar con voz';button.classList.remove('recording')}
    field.placeholder='Puedes dictar una descripción completa y después revisar los campos.';
    if(finalText){field.value=finalText;if(formId==='measurementForm'){measurementReviewReady=true;applyMeasurementSpeech();}else if(formId==='labourForm')applyLabourSpeech();else {applyQuickEntry(formId);if(formId==='materialForm'){const calc=form.querySelector('.material-calculator');if(calc){calc.open=true;calc.scrollIntoView({behavior:'smooth',block:'nearest'})}}}}
   };
   recognition.start();field.focus();
- }catch(error){activeVoiceRecognition=null;activeVoiceFormId=null;field.focus();alert('No se pudo iniciar el micrófono. Comprueba los permisos del navegador.')}
+ }catch(error){activeVoiceRecognition=null;activeVoiceFormId=null;const button=form.querySelector('[data-action^="voice-"]');if(button){button.classList.remove('recording');button.textContent=formId==='measurementForm'?'🎙 Dictar medición':formId==='labourForm'?'🎙 Dictar trabajo':'🎙 Dictar con voz'}field.focus();alert('No se pudo iniciar el micrófono. Comprueba los permisos del navegador.')}
+}
+
+// El reinicio solo descarta el borrador visible. Invalida primero la sesión
+// de voz, porque Android puede entregar resultados finales incluso tras abortar.
+function resetMeasurementDraft(form){
+ if(!form)return;
+ if(activeVoiceFormId==='measurementForm'){
+  const recognition=activeVoiceRecognition;activeVoiceRecognition=null;activeVoiceFormId=null;voiceFinalText='';
+  if(recognition){try{if(typeof recognition.abort==='function')recognition.abort();else recognition.stop()}catch{}}
+ }else if(!activeVoiceRecognition)voiceFinalText='';
+ if(!editingMeasurementId)saveDraft(draftKey('measurement'),null);
+ form.reset();
+ delete form.dataset.order;delete form.dataset.interpreted;delete form.dataset.batch;
+ const set=(name,value)=>{const input=form.elements.namedItem(name);if(input)input.value=value};
+ // Al editar una guardada se vacía el formulario, pero se conserva su ID
+ // y la medición original hasta que se confirmen los cambios.
+ for(const name of ['voiceText','name','length','width','height','directTotal','doorWidth','doorHeight','windowWidth','windowHeight'])set(name,'');
+ for(const name of ['doorCount','windowCount'])set(name,'0');
+ set('id',editingMeasurementId||'');set('quantity','1');set('unit','m²');
+ const field=form.elements.namedItem('voiceText');if(field){field.placeholder='Ej. Rozas: 1,50 m más 50 cm más 2,86 m';if(field.dataset)delete field.dataset.voiceInterim;field.blur?.()}
+ const button=form.querySelector('[data-action="voice-measurement"]');if(button){button.textContent='🎙 Dictar medición';button.disabled=false;button.classList.remove('recording')}
+ const direct=form.querySelector('[data-measurement-direct]');if(direct)direct.hidden=true;
+ const adjustments=form.querySelector('.measurement-adjustments');if(adjustments)adjustments.open=false;
+ measurementReviewReady=false;
+ const review=$('#measurementReview');if(review){review.hidden=true;review.innerHTML=''}
+ const total=$('#measurementLiveTotal');if(total)total.textContent='Resultado: pendiente de dimensiones';
+ form.scrollIntoView?.({behavior:'smooth',block:'start'});button?.focus({preventScroll:true});
 }
 
 function applyQuickEntry(formId){
@@ -4482,18 +4510,7 @@ workspace.addEventListener('click',async event=>{
   }else alert('Guardado en '+project().name);
   return;
  }
- if(action==='clear-measurement-draft'){
-  const form=$('#measurementForm');if(!form)return;
-  if(!editingMeasurementId)saveDraft(draftKey("measurement"),null);form.reset();delete form.dataset.order;delete form.dataset.interpreted;
-  const id=form.elements.namedItem('id');if(id)id.value=editingMeasurementId||'';
-  const quantity=form.elements.namedItem('quantity');if(quantity)quantity.value=1;
-  const unit=form.elements.namedItem('unit');if(unit)unit.value='m²';
-  const direct=form.elements.namedItem('directTotal');if(direct)direct.value='';const directLabel=form.querySelector('[data-measurement-direct]');if(directLabel)directLabel.hidden=true;
-  measurementReviewReady=false;
-  const review=$('#measurementReview');if(review){review.hidden=true;review.innerHTML=''}
-  updateMeasurementTotal();
-  return;
- }
+ if(action==='clear-measurement-draft'){resetMeasurementDraft($('#measurementForm'));return}
  if(action==='cancel-edit'){editingMeasurementId=null;renderModule();return}
  if(action==='send-saved-measurement-materials'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert(planReviewLabel(m));if(m.unit==='ud'&&m.elementId&&m.sourcePlan){alert('Esta pieza se mide por unidades. Usa «Pasar a presupuesto» para indicar su precio por unidad.');return;}openSection('materiales',selectedProjectId);openMaterialMeasurement(m.id);return;}
  if(action==='view-measurement'){openSection('mediciones',selectedProjectId,{measurementId:button.dataset.id});return}
@@ -4585,17 +4602,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=207"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=208"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v207')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v208')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v207');
+   sessionStorage.setItem('lqdd-sw-reloaded','v208');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=207',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=208',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=207'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=208'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

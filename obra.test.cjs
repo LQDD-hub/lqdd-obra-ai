@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=207'));assert.ok(sw.includes(path+'?v=207'));}
- assert.ok(sw.includes('lqdd-obra-ai-v207'));assert.ok(script.includes("register('./sw.js?v=207'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=208'));assert.ok(sw.includes(path+'?v=208'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v208'));assert.ok(script.includes("register('./sw.js?v=208'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1928,4 +1928,34 @@ test('v207 · el dictado rellena el formulario, muestra la operación y no arras
  inputs.voiceText.value='Rozas 1,50 más';a.applyMeasurementSpeech();a.renderMeasurementReview();
  assert.equal(inputs.directTotal.value,'');assert.equal(inputs.quantity.value,'0');assert.match(a.element('#measurementReview').innerHTML,/Revisión pendiente/);
  assert.equal(a.readMeasurementDraft(form).valid,false);
+});
+
+test('v208 · Borrar y empezar de nuevo detiene el dictado, borra el borrador y descarta eventos tardíos',()=>{
+ const a=app(),d=a.dataFor();d.measurements.push({id:'saved',name:'Medición conservada',unit:'ml',length:7,width:0,height:0,quantity:1,result:7});
+ const saved=JSON.stringify(d.measurements);
+ a.openSection('mediciones');const form=a.element('#measurementForm'),button=a.element('[data-action="voice-measurement"]');
+ const inputs={};
+ for(const k of ['id','voiceText','name','unit','length','width','height','quantity','directTotal','doorCount','doorWidth','doorHeight','windowCount','windowWidth','windowHeight']){
+  inputs[k]={value:'',dataset:{},focus(){},blur(){}};Object.defineProperty(form,k,{enumerable:true,configurable:true,get:()=>inputs[k].value});
+ }
+ form.elements={namedItem:k=>inputs[k]||null};form.reset=()=>{for(const input of Object.values(inputs))input.value='';};
+ const nativeQuery=form.querySelector;form.querySelector=k=>k==='[data-action^="voice-"]'||k==='[data-action="voice-measurement"]'?button:nativeQuery(k);
+ const instances=[];
+ a.window.SpeechRecognition=class{constructor(){instances.push(this)}start(){}stop(){this.onend?.()}abort(){this.aborted=true;this.onerror?.({error:'aborted'});this.onend?.()}};
+ const speechEvent=text=>({resultIndex:0,results:[Object.assign([{transcript:text}],{isFinal:true})]});
+ a.startVoiceEntry('measurementForm');const previous=instances[0];
+ previous.onresult(speechEvent('Rozas 1,50 más 50 centímetros'));assert.match(inputs.voiceText.value,/Rozas/);
+ inputs.name.value='Borrador';inputs.length.value='24';inputs.width.value='5';inputs.directTotal.value='7';inputs.doorCount.value='2';
+ form.dataset.order='{}';form.dataset.batch='old';form.dataset.interpreted='old';
+ const draftKey='lqdd-draft:test-project:measurement';a.saveDraft(draftKey,{voiceText:'borrador'});
+ a.resetMeasurementDraft(form);
+ assert.equal(previous.aborted,true);assert.equal(inputs.voiceText.value,'');assert.equal(inputs.length.value,'');assert.equal(inputs.width.value,'');assert.equal(inputs.directTotal.value,'');assert.equal(inputs.doorCount.value,'0');assert.equal(inputs.quantity.value,'1');
+ assert.equal(a.storage.has(draftKey),false);assert.equal(a.element('#measurementReview').hidden,true);assert.equal(form.dataset.batch,undefined);assert.equal(form.dataset.order,undefined);
+ assert.equal(button.textContent,'🎙 Dictar medición');assert.equal(a.element('#measurementLiveTotal').textContent,'Resultado: pendiente de dimensiones');
+ previous.onresult(speechEvent('texto antiguo'));previous.onend();assert.equal(inputs.voiceText.value,'');
+ a.startVoiceEntry('measurementForm');const next=instances[1];
+ next.onresult(speechEvent('Rozas 2 más 50 centímetros'));previous.onresult(speechEvent('texto antiguo'));
+ assert.equal(inputs.voiceText.value,'Rozas 2 más 50 centímetros');next.onend();assert.equal(inputs.length.value,'2.5');assert.equal(inputs.unit.value,'ml');
+ assert.equal(JSON.stringify(d.measurements),saved);
+ const html=a.renderMeasurements();assert.match(html,/data-action="voice-measurement"[^>]*>[^<]+<\/button><button[^>]*data-action="clear-measurement-draft">Borrar y empezar de nuevo/);
 });
