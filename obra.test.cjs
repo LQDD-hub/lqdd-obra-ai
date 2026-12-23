@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=210'));assert.ok(sw.includes(path+'?v=210'));}
- assert.ok(sw.includes('lqdd-obra-ai-v210'));assert.ok(script.includes("register('./sw.js?v=210'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=211'));assert.ok(sw.includes(path+'?v=211'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v211'));assert.ok(script.includes("register('./sw.js?v=211'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2090,4 +2090,30 @@ test('v210 · mobiliario separado y varios: material libre con unidad, precio y 
  assert.ok(d.budget.some(x=>x.name.includes('Espejo antiguo recuperado')&&x.unitPrice===55));
  assert.ok(d.budget.some(x=>x.name.includes('Material a granel')&&x.quantity===3.5&&x.unit==='kg'&&x.unitPrice===2.5));
  assert.equal(a.installationLabourSuggestions(d).length,0);
+});
+
+test('v211 · total final del micrófono calcula y muestra revisión con nombre de electricidad y metros lineales, sin guardar',()=>{
+ const a=app(),d=a.dataFor();a.openSection('mediciones');const form=a.element('#measurementForm'),button=a.element('[data-action="voice-measurement"]');
+ const inputs={};
+ for(const k of ['id','voiceText','name','unit','length','width','height','quantity','directTotal','doorCount','doorWidth','doorHeight','windowCount','windowWidth','windowHeight']){
+  inputs[k]={value:'',dataset:{},focus(){},blur(){}};Object.defineProperty(form,k,{enumerable:true,configurable:true,get:()=>inputs[k].value});
+ }
+ form.elements={namedItem:k=>inputs[k]||null};
+ const query=form.querySelector;form.querySelector=k=>k==='[data-action^="voice-"]'?button:query(k);
+ const instances=[];
+ a.window.SpeechRecognition=class{constructor(){instances.push(this)}start(){}stop(){this.stopped=true;this.onend?.()}};
+ const speechEvent=(text,isFinal)=>({resultIndex:0,results:[Object.assign([{transcript:text}],{isFinal})]});
+ a.startVoiceEntry('measurementForm');const rec=instances[0];
+ rec.onresult(speechEvent('uno con cincuenta más dos con 50 más 3 más 0.50 más 1 más 0,48',true));
+ assert.equal(rec.stopped,undefined);
+ rec.onresult(speechEvent('electricidad casa total',false));assert.equal(rec.stopped,undefined);
+ rec.onresult(speechEvent('electricidad casa total',true));assert.equal(rec.stopped,true);
+ assert.equal(inputs.name.value,'Electricidad - Casa');assert.equal(inputs.length.value,'8.98');
+ assert.equal(inputs.unit.value,'ml');assert.equal(inputs.width.value,'');
+ assert.match(a.element('#measurementReview').innerHTML,/8,98 ml/);
+ assert.equal(d.measurements.length,0);
+ const m=a.readMeasurementDraft(form);assert.equal(m.valid,true);assert.equal(m.result,8.98);
+ a.saveMeasurementToProject(d,m,false);assert.equal(d.measurements[0].name,'Electricidad - Casa');assert.equal(d.measurements[0].unit,'ml');
+ const rows=a.parseBatch('1 más 2 electricidad cuarto total; 1,50 más 50 cm todo por 2,50 total');
+ assert.equal(rows[0].name,'Electricidad - Cuarto');assert.equal(rows[0].result,3);assert.equal(rows[0].unit,'ml');assert.equal(rows[1].result,5);assert.equal(rows[1].unit,'m²');
 });

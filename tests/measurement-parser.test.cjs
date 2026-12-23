@@ -114,3 +114,31 @@ test('una suma incompleta o de unidades incompatibles nunca se guarda como medic
   const p=parser.parseMeasurementSpeech(phrase);assert.equal(p.quantity,0,phrase);assert.ok(p.calculationError,phrase);
  }
 });
+
+test('total o igual cierran una suma de metros lineales y admiten el nombre al final',()=>{
+ for(const phrase of [
+  'uno con cincuenta más dos con 50 más 3 más 0.50 más 1 más 0,48 electricidad casa',
+  'uno con cincuenta más dos con 50 más 3 más 0.50 más 1 más 0,48 electricidad casa total',
+  'uno con cincuenta más dos con 50 más 3 más 0.50 más 1 más 0,48 total electricidad cuarto, total',
+  'Electricidad cuarto 1,50 + 2,50 + 3 + 0,50 + 1 + 0,48 igual',
+  '1,50 + 2,50 + 3 + 0,50 + 1 + 0,48 =',
+  '1,50 + 2,50 + 3 + 0,50 + 1 + 0,48 electricidad cuarto 2 total'
+ ]){
+  const p=parser.parseMeasurementSpeech(phrase);
+  assert.equal(p.length,8.98,phrase);assert.equal(p.unit,'ml',phrase);assert.equal(p.quantity,1,phrase);
+  assert.equal(p.width,0,phrase);assert.equal(p.height,0,phrase);
+  assert.equal(p.calculation,'1,5 + 2,5 + 3 + 0,5 + 1 + 0,48',phrase);
+ }
+ const single=parser.parseMeasurementSpeech('Total fontanería 3,50 igual');
+ assert.equal(single.unit,'ml');assert.equal(single.length,3.5);
+ const units=parser.parseMeasurementSpeech('1,50 más 50 centímetros todo por 2,50 total');
+ assert.equal(units.unit,'m²');assert.equal(units.length,2);assert.equal(units.width,2.5);
+ const area=parser.parseMeasurementSpeech('2 por 3 más 4 por 5 total suelo casa');
+ assert.equal(area.unit,'m²');assert.equal(area.directTotal,26);
+});
+test('el cierre no oculta operaciones incompletas ni cifras sobrantes',()=>{
+ for(const phrase of ['1,5 más total','1+2 total por 3','1+2 igual 7','1+2 menos 3 total','1+2 electricidad casa 8 total','1+2 por total','1+2 total + 4','1 más 2 más electricidad casa total']){
+  const p=parser.parseMeasurementSpeech(phrase);
+  assert.equal(p.quantity,0,phrase);assert.ok(p.calculationError,phrase);
+ }
+});

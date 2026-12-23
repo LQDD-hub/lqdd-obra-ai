@@ -93,7 +93,7 @@ function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4
 // de cada término y la prioridad de las multiplicaciones sobre las sumas.
 function parseMeasurementArithmetic(text,workType){
  const linear=['rodapie','rozas'].includes(workType);
- const arithmetic=/\+|\bmas\b|\(|\)|\b(?:abre|cierra) parentesis\b|\btodo por\b/.test(text);
+ const arithmetic=/\+|\bmas\b|\(|\)|\b(?:abre|cierra) parentesis\b|\btodo por\b|\b(?:total|igual)\b|=/.test(text);
  if(!linear&&!arithmetic)return null;
  const invalid=message=>({length:0,width:0,height:0,quantity:0,unit:linear?'ml':'m²',calculationError:message});
  const explanation='No he podido interpretar toda la operación. Revisa las cifras y los operadores. Para multiplicar una suma completa, di «todo por» o usa paréntesis.';
@@ -105,6 +105,19 @@ function parseMeasurementArithmetic(text,workType){
  const measurement=/(\d+(?:\.\d+)?)(?:\s*(metros?\s+(?:cuadrados?|cubicos?|lineal(?:es)?)|milimetros?|centimetros?|metros?|m²|m³|m2|m3|ml|mm|cm|m|veces|vez)(?![a-z0-9]))?/y;
  const symbol=/(\+|\*|×|\(|\)|\bmas\b|\bpor\b|x)/y;
  const rounded=n=>Number(n.toFixed(9));
+ // Solo se admite texto después de una expresión completa. «Total» e «igual»
+ // cierran la cuenta; un nombre al final no pasa a ser otro factor.
+ function validTail(raw){
+  const hasClose=/\b(?:total|igual)\b|=/.test(raw);
+  let name=raw.replace(/\b(?:total|igual(?:\s+a)?)\b|=/g,' ').replace(/[.,;:!?]+/g,' ').trim();
+  if(!name)return hasClose||/^[\s.,;:!?]+$/.test(raw);
+  // No ocultar operaciones incompletas, unidades desconocidas ni un resultado dictado aparte.
+  if(/[+*×/()\-]/.test(name)||/\b(?:mas|menos|por|todo|x|dividid[a-z]*|multiplic[a-z]*|sumar|restar|parentesis|veces|metros?|milimetros?|centimetros?|ml|mm|cm|m2|m3|m²|m³|unidades?)\b/.test(name))return false;
+  const known=/\b(?:electricidad|electrica|electrico|fontaneria|cableado|cables?|tuberias?|roz[a-z]*|rodapie|canaletas?|tabique|pared|muro|techo|suelo|soleria|alicatado|zanja|pilar|bano|cocina|salon|habitacion|dormitorio|cuarto|comedor|pasillo|casa|vivienda|patio|terraza|garaje|trastero|entrada|fachada)\b/;
+  if(!hasClose&&!known.test(name))return false;
+  name=name.replace(/\b(bano|cocina|salon|habitacion|dormitorio|cuarto|tramo)\s+(?:numero\s+)?\d+\b/g,'$1');
+  return /^[a-z\s]+$/.test(name)&&/[a-z]/.test(name);
+ }
  function tokenise(input){
   let at=0;const tokens=[];
   while(at<input.length){
@@ -113,11 +126,14 @@ function parseMeasurementArithmetic(text,workType){
    if(m){const raw=Number(m[1]),unit=m[2]?.replace(/\s+/g,' '),spec=unit?metric[unit]:null;
     if(!(raw>0)||!Number.isFinite(raw)||unit&&!spec)throw Error(explanation);
     tokens.push({kind:'number',value:raw*(spec?.[0]??1),power:spec?spec[1]:null,plain:!spec});at=measurement.lastIndex;
-   }else{symbol.lastIndex=at;m=symbol.exec(input);if(!m)throw Error(explanation);
+   }else{symbol.lastIndex=at;m=symbol.exec(input);if(!m){
+     if(['number',')'].includes(tokens.at(-1)?.kind)&&validTail(input.slice(at)))return {tokens,expression:input.slice(0,at).trim()};
+     throw Error(explanation);
+    }
     tokens.push({kind:['+','mas'].includes(m[1])?'+':['*','×','x','por'].includes(m[1])?'*':m[1]});at=symbol.lastIndex;}
    if(tokens.length>120)throw Error('La operación es demasiado larga. Divide la medición en tramos.');
   }
-  return tokens;
+  return {tokens,expression:input.trim()};
  }
  function syntax(tokens){
   let i=0;
@@ -160,11 +176,11 @@ function parseMeasurementArithmetic(text,workType){
   const whole=input.match(/^(.*?)\s+todo\s+por\s+(.+)$/);
   if(whole)input='('+whole[1]+') por '+whole[2];
   try{
-   const ast=syntax(tokenise(input)),r=evaluate(ast);
+   const parsed=tokenise(input),ast=syntax(parsed.tokens),r=evaluate(ast);
    if(!(r.value>0&&Number.isFinite(r.value))||r.power===0||linear&&r.power!==1)throw Error('Revisa las unidades y el resultado de la operación.');
    const unit=({1:'ml',2:'m²',3:'m³'})[r.power];
    if(!unit)throw Error(explanation);
-   const calculation=input.replace(/\bmas\b/g,'+').replace(/\bpor\b|[×*]|x/g,' × ').replace(/\s+/g,' ').replace(/(\d)\.(\d)/g,'$1,$2');
+   const calculation=parsed.expression.replace(/\bmas\b/g,'+').replace(/\bpor\b|[×*]|x/g,' × ').replace(/\s+/g,' ').replace(/(\d)\.(\d)/g,'$1,$2');
    const shape=r.axes&&r.axes.length===r.power?r.axes.map(rounded):null;
    if(r.power===1)return {length:r.value,width:0,height:0,quantity:1,unit,calculation};
    if(!shape)return {length:0,width:0,height:0,quantity:1,unit,directTotal:r.value,calculation};
