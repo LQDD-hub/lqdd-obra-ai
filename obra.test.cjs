@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={projectZones,zoneFor,activeZone,setProjectZone,createProjectZone,budgetZoneGroups,draftKey,INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={prepareProfilePhoto,projectZones,zoneFor,activeZone,setProjectZone,createProjectZone,budgetZoneGroups,draftKey,INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=213'));assert.ok(sw.includes(path+'?v=213'));}
- assert.ok(sw.includes('lqdd-obra-ai-v213'));assert.ok(script.includes("register('./sw.js?v=213'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=214'));assert.ok(sw.includes(path+'?v=214'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v214'));assert.ok(script.includes("register('./sw.js?v=214'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2220,4 +2220,19 @@ test('v213 · los registros antiguos de Varios siguen disponibles aunque ya no e
  assert.ok(a.setProjectZone(d,'Varios'));
  assert.match(a.renderMeasurements(),/Pared/);
  assert.equal(d.measurements.length,1);
+});
+
+test('v214 · imágenes de perfil completas, también al guardar una foto rectangular',()=>{
+ const a=app();
+ for(const [w,h,expectedW,expectedH] of [[1200,600,192,96],[600,1200,96,192],[800,800,192,192],[50,30,50,30]]){
+  const img={naturalWidth:w,naturalHeight:h},calls=[];
+  const canvas={getContext:()=>({fillRect(){},drawImage:(...args)=>calls.push(args)}),toDataURL:(type)=>type};
+  assert.equal(a.prepareProfilePhoto(img,canvas),'image/jpeg');
+  assert.equal(canvas.width,expectedW);assert.equal(canvas.height,expectedH);
+  assert.deepEqual(calls,[[img,0,0,expectedW,expectedH]]);
+ }
+ assert.throws(()=>a.prepareProfilePhoto({naturalWidth:0,naturalHeight:20},{}));
+ const css=fs.readFileSync('styles.css','utf8');
+ assert.match(css,/\[data-profile-avatar\] img,\.profile-avatar-preview img\{[^}]*object-fit:contain;[^}]*border-radius:0/);
+ assert.doesNotMatch(css,/\[data-profile-avatar\] img[^}]*object-fit:cover/);
 });

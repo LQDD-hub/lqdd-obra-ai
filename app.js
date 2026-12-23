@@ -218,6 +218,17 @@ function currentProfile(){
  const local=hasAccount()?readUserProfile():{},meta=cloudUser?.user_metadata||{};
  return {fullName:meta.full_name||local.fullName||'',username:meta.username||local.username||'',company:meta.company||local.company||'',phone:meta.phone||local.phone||'',photoUrl:meta.avatar_url??local.photoUrl??''};
 }
+// Reduce el archivo para la cuenta sin recortar los bordes ni deformar el original.
+function prepareProfilePhoto(img,canvas=document.createElement('canvas')){
+ const w=img.naturalWidth,h=img.naturalHeight;
+ if(!(Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0))throw new Error('Imagen sin dimensiones válidas');
+ const scale=Math.min(1,192/Math.max(w,h));
+ canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#0d1b2a';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/jpeg',0.78);
+}
 function refreshProfileIdentity(){
  const profile=currentProfile(),name=profile.fullName||profile.username||cloudUser?.email?.split('@')[0]||'Mi perfil';
  document.querySelectorAll('[data-profile-name]').forEach(el=>el.textContent=cloudUser?name:'Iniciar sesión');
@@ -265,10 +276,7 @@ function openProfileDialog(){
    const url=URL.createObjectURL(file);
    try{
     const img=new Image();img.src=url;await img.decode();
-    const canvas=document.createElement('canvas');canvas.width=192;canvas.height=192;
-    const side=Math.min(img.naturalWidth,img.naturalHeight);
-    canvas.getContext('2d').drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,192,192);
-    const field=$('#profilePhotoUrl');field.value=canvas.toDataURL('image/jpeg',0.65);field.dispatchEvent(new Event('input'));
+    const field=$('#profilePhotoUrl');field.value=prepareProfilePhoto(img);field.dispatchEvent(new Event('input'));
     $('#profileMessage').textContent='Foto preparada. Pulsa Guardar perfil.';
    }catch(error){$('#profileMessage').textContent='No se pudo abrir la imagen. Prueba con JPG o PNG.';}
    finally{URL.revokeObjectURL(url);save.disabled=false;}
@@ -5060,7 +5068,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=213"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=214"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
    if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v211')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
@@ -5068,9 +5076,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=213',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=214',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=213'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=214'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
