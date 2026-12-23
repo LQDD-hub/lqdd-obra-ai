@@ -24,12 +24,47 @@ function pdfTokens(items,viewport){
   const height=Math.abs(Number(i.height)||Math.hypot(c,d)||1),width=Math.abs(Number(i.width)||0);
   const base=viewport.convertToViewportPoint(e,f),top=viewport.convertToViewportPoint(e+c/yn*height,f+d/yn*height);
   const [x,y]=viewport.convertToViewportPoint(e+a/xn*width/2+c/yn*height*.45,f+b/xn*width/2+d/yn*height*.45);
-  return {text:i.str,x,y,height:Math.hypot(top[0]-base[0],top[1]-base[1])||height};
+  const end=viewport.convertToViewportPoint(e+a/xn*width,f+b/xn*width);
+  return {text:i.str,x,y,width:Math.hypot(end[0]-base[0],end[1]-base[1]),height:Math.hypot(top[0]-base[0],top[1]-base[1])||height};
  });
 }
 function ocrTokens(data){
  const words=Array.isArray(data?.words)&&data.words.length?data.words:(data?.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[])));
- return words.filter(w=>w?.bbox&&w.text?.trim()).map(w=>({text:w.text,x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,height:w.bbox.y1-w.bbox.y0}));
+ return words.filter(w=>w?.bbox&&w.text?.trim()).map(w=>({text:w.text,width:w.bbox.x1-w.bbox.x0,x:(w.bbox.x0+w.bbox.x1)/2,y:(w.bbox.y0+w.bbox.y1)/2,height:w.bbox.y1-w.bbox.y0}));
+}
+// Some CAD exports place the area on its own line under the room name.
+// Keep nearby words together, but never join separate labels across the sheet.
+function stackedAreas(tokens,source){
+ const labels=[],values=[];
+ for(const row of groupRows(tokens)){
+  const chunks=[];
+  for(const t of row.tokens){
+   const half=(t.width||t.text.length*t.height*.5)/2,last=chunks.at(-1);
+   if(last&&t.x-half-last.right<Math.max(t.height,row.height)*.85){
+    last.text+=' '+t.text.trim();last.right=t.x+half;
+   }else chunks.push({text:t.text.trim(),left:t.x-half,right:t.x+half,y:row.y,height:t.height});
+  }
+  for(const c of chunks){
+   c.x=(c.left+c.right)/2;
+   const rooms=names(c.text),areas=areaValues(c.text);
+   if(rooms.length===1&&!areas.length&&!totalPattern.test(normalize(c.text)))labels.push({...c,name:rooms[0].name});
+   if(!rooms.length&&areas.length===1&&/^\s*(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value});
+  }
+ }
+ const pairs=[],used=new Set();
+ if(labels.length*values.length>200000)return [];
+ for(const a of values){
+  const candidates=labels.filter(l=>{
+   const h=Math.max(a.height,l.height),dy=a.y-l.y;
+   return Math.min(a.height,l.height)>=.58*h&&dy>.55*h&&dy<1.95*h&&
+    (Math.abs(l.x-a.x)<1.25*h||Math.abs(l.left-a.left)<.55*h);
+  });
+  if(candidates.length!==1)continue;
+  const l=candidates[0];
+  if(used.has(l)){l.ambiguous=true;continue}
+  used.add(l);pairs.push({label:l,area:a.area});
+ }
+ return pairs.filter(p=>!p.label.ambiguous).map(({label:l,area})=>({name:l.name,area,source,x:l.x,y:l.y}));
 }
 function readRows(rows,source){
  const out=[];
@@ -77,6 +112,6 @@ function combineRooms(surfaces,fallback){
  for(const [k,r] of result)if(!r.source&&['salon','comedor'].includes(k)&&result.has('saloncomedor'))result.delete(k);
  return [...result.values()].slice(0,80);
 }
-const api={groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
+const api={stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanSurfaces=api;
 })(typeof window!=='undefined'?window:{});

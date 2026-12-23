@@ -101,7 +101,13 @@ function detect(vector,geometry,raster=[]){
  const {width,height,ratio,sourceRegion}=geometry;if(!vector||!(ratio>0))return {walls:[],curves:[],lines:[]};
  const x=sourceRegion?.x||0,y=sourceRegion?.y||0,inside=p=>p.x>=x-.05&&p.y>=y-.05&&p.x<=x+width+.05&&p.y<=y+height+.05,
  metric=p=>({x:(p.x-x-width/2)*ratio,y:(p.y-y-height/2)*ratio});
- const all=vector.lines.filter(l=>inside(l.a)&&inside(l.b)).map(l=>({a:metric(l.a),b:metric(l.b),width:l.width*ratio})).filter(l=>dist(l.a,l.b)>.045);
+ const strokes=vector.lines.filter(l=>inside(l.a)&&inside(l.b)).map(l=>({a:metric(l.a),b:metric(l.b),width:l.width*ratio}));
+ const all=strokes.filter(l=>dist(l.a,l.b)>.045);
+ const curves=vector.curves.filter(c=>c.every(inside)).map(c=>c.map(metric));
+ const dimensions=tickDimensions(all);
+ const hatch=!vector.limited&&sourceRegion&&hatchedPlan({lines:strokes,curves});
+ if(hatch)return {...hatch,hatched:true,curves,lines:all,dimensions};
+ if(typeof raster==='function')raster=raster();
  const walls=[],pairs=[],add=w=>{if(!walls.some(z=>overlap(w,z)))walls.push(w)};
  // Solid narrow polygons and unusually thick strokes are wall candidates, not confirmed measurements.
  for(const path of vector.polygons){
@@ -127,10 +133,138 @@ function detect(vector,geometry,raster=[]){
  // Isolated outlines could be furniture or dimension symbols. Require a raster match or a junction.
  const joined=(a,b)=>a!==b&&Math.abs((a.x2-a.x1)*(b.y2-b.y1)-(a.y2-a.y1)*(b.x2-b.x1))>.04&&[{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}].some(p=>distanceTo(p,b)<.25);
  for(const p of pairs)if(raster.some(r=>overlap(p,r))||[...pairs,...walls].some(w=>joined(p,w)||joined(w,p)))add(p);
- const curves=vector.curves.filter(c=>c.every(inside)).map(c=>c.map(metric));
- return {walls:walls.slice(0,160),curves,lines:all};
+ return {walls:walls.slice(0,160),curves,lines:all,dimensions};
 }
-function classify(g,geometry){
+// Some plotters export a solid wall as a pack of closely spaced parallel
+// strokes. Treat the whole band as one axis, never pair its individual stripes.
+function hatchBands(lines,vertical){
+ const strokes=[];
+ for(const {a,b,width} of lines){
+  const [u,v,s,t]=vertical?[a.y,b.y,a.x,b.x]:[a.x,b.x,a.y,b.y];
+  if(width>.025||Math.abs(u-v)<.10||Math.abs(s-t)>.015*Math.abs(u-v)+.003)continue;
+  strokes.push({lo:Math.min(u,v),hi:Math.max(u,v),c:(s+t)/2,width});
+ }
+ if(strokes.length>4500)return [];
+ const bands=[],active=[];
+ for(const q of strokes.sort((a,b)=>a.c-b.c)){
+  let best=null,score=Infinity;
+  for(let i=active.length-1;i>=0;i--){
+   const r=active[i],step=q.c-r.last;
+   if(step>.045){active.splice(i,1);continue}
+   if(step<.004||Math.abs(q.width-r.width)>.001||Math.abs(q.lo-r.lo)>.085||Math.abs(q.hi-r.hi)>.085)continue;
+   if(r.n>1&&Math.abs(step-(r.last-r.first)/(r.n-1))>.007)continue;
+   const d=Math.abs(q.lo-r.lo)+Math.abs(q.hi-r.hi);
+   if(d<score){score=d;best=r}
+  }
+  if(best){best.last=q.c;best.lo=q.lo;best.hi=q.hi;best.n++;best.min=Math.min(q.lo,best.min);best.max=Math.max(q.hi,best.max)}
+  else{const r={...q,first:q.c,last:q.c,n:1,min:q.lo,max:q.hi};active.push(r);bands.push(r)}
+ }
+ const out=[];
+ for(const b of bands){
+  if(b.n<4)continue;
+  const step=(b.last-b.first)/(b.n-1),thickness=b.last-b.first+step;
+  if(thickness<.07||thickness>.55)continue;
+  const c=(b.last+b.first)/2;
+  out.push({vertical,c,lo:b.min,hi:b.max,thickness});
+ }
+ return out;
+}
+// CAD dimensions with slash ticks at both ends and two equal leader halves.
+// These values are measured between ticks, not OCR of the printed digits.
+function tickDimensions(lines){
+ const ticks=lines.filter(({a,b})=>{
+  const dx=Math.abs(a.x-b.x),dy=Math.abs(a.y-b.y);
+  return dx>.032&&dx<.14&&Math.abs(dx-dy)<.012;
+ }).map(l=>mid(l.a,l.b));
+ if(ticks.length>600)return [];
+ const result=[];
+ for(const vertical of [false,true]){
+  const u=p=>vertical?p.y:p.x,v=p=>vertical?p.x:p.y;
+  const parts=lines.filter(l=>Math.abs(v(l.a)-v(l.b))<.003&&Math.abs(u(l.a)-u(l.b))>.18)
+   .map(l=>({lo:Math.min(u(l.a),u(l.b)),hi:Math.max(u(l.a),u(l.b)),c:v(l.a)})).sort((a,b)=>a.c-b.c);
+  if(parts.length>3000)continue;
+  for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){
+   if(parts[j].c-parts[i].c>.003)break;
+   const [a,b]=parts[i].lo<parts[j].lo?[parts[i],parts[j]]:[parts[j],parts[i]];
+   const gap=b.lo-a.hi;
+   if(gap<.055||gap>.52||Math.abs(a.hi-a.lo-b.hi+b.lo)>.02)continue;
+   const tick=x=>ticks.find(p=>Math.abs(v(p)-a.c)<.007&&Math.abs(u(p)-x)<.085);
+   const p=tick(a.lo),q=tick(b.hi);
+   if(!p||!q||result.some(r=>dist(r.p,p)<.01&&dist(r.q,q)<.01))continue;
+   result.push({p,q,vertical,meters:Math.round(dist(p,q)*100)/100});
+   if(result.length>=80)return result;
+  }
+ }
+ return result;
+}
+function hatchedPlan(geometry){
+ const {lines,curves}=geometry;
+ if(lines.length>5500||curves.length>1800)return null;
+ const bands=[...hatchBands(lines,false),...hatchBands(lines,true)];
+ if(bands.length<6||bands.length>160||[true,false].some(v=>bands.filter(b=>b.vertical===v&&b.hi-b.lo>.6).length<2))return null;
+ const axes=[],gaps=[];
+ const at=(a,t)=>a.vertical?{x:a.c,y:t}:{x:t,y:a.c};
+ function opening(a,lo,hi){
+  const width=hi-lo;
+  if(width<.45||width>2.65)return null;
+  const g={...wall(at(a,lo),at(a,hi),a.thickness),width,state:'pending',confidence:'pdf-vector-symbol'};
+  g.type=classify(g,geometry,g);
+  if(!g.type){
+   // A plan may omit the swing arc. Require the two sides of an open leaf
+   // of the right length, starting at a jamb, not just a break in the wall.
+   const leaves=lines.filter(l=>Math.abs(dist(l.a,l.b)-width)<.215&&
+    Math.abs(a.vertical?l.a.y-l.b.y:l.a.x-l.b.x)<.015);
+   for(const t of [lo,hi]){
+    const p=at(a,t),near=leaves.map(l=>dist(p,l.a)<dist(p,l.b)?l:{a:l.b,b:l.a})
+     .filter(l=>dist(p,l.a)<.21);
+    if(width<1.35&&near.length<=32&&near.some((l,i)=>near.slice(i+1).some(r=>{
+     const span=dist(l.a,r.a);
+     if(span<.018||span>.06||Math.abs(span-dist(l.b,r.b))>.012)return false;
+     const cap=lines.some(z=>(dist(z.a,l.b)<.008&&dist(z.b,r.b)<.008)||(dist(z.a,r.b)<.008&&dist(z.b,l.b)<.008));
+     const blocked=lines.some(z=>dist(z.a,z.b)>.25&&Math.abs(a.vertical?z.a.x-z.b.x:z.a.y-z.b.y)<.01&&
+      distanceTo(l.b,wall(z.a,z.b,0))<.012);
+     if(!cap||blocked)return false;
+     g.right=t===hi;
+     g.outside=a.vertical?l.b.x>a.c:l.b.y<a.c;
+     return true;
+    }))){g.type='door';break}
+   }
+  }
+  return g.type?g:null;
+ }
+ // Join neighbouring stripes interrupted by columns, or by a verified symbol.
+ for(const b of bands.sort((a,b)=>a.lo-b.lo)){
+  const axis=axes.find(a=>a.vertical===b.vertical&&Math.abs(a.c-b.c)<.065&&b.lo-a.hi<2.66);
+  if(axis){
+   const gap=opening(axis,axis.hi,b.lo);
+   if(b.lo-axis.hi<=.33||gap){
+    if(gap)gaps.push(gap);
+    axis.hi=Math.max(b.hi,axis.hi);axis.thickness=Math.max(b.thickness,axis.thickness);
+    continue;
+   }
+  }
+  axes.push({...b});
+ }
+ // Bring adjacent ends to the same axis. A door can terminate directly at
+ // a perpendicular partition, with no further parallel stripe beyond it.
+ let joins=0;
+ for(const a of axes)for(const end of ['lo','hi']){
+  const cross=axes.filter(b=>b.vertical!==a.vertical&&b.lo-.26<=a.c&&b.hi+.26>=a.c)
+   .sort((b,c)=>Math.abs(a[end]-b.c)-Math.abs(a[end]-c.c))[0];
+  if(!cross)continue;
+  const delta=(cross.c-a[end])*(end==='lo'?-1:1);
+  if(Math.abs(delta)<.26){a[end]=cross.c;joins++}
+  else if(delta>.45&&delta<1.35){
+   const face=cross.c+(end==='lo'?1:-1)*cross.thickness/2;
+   const gap=opening(a,Math.min(a[end],face),Math.max(a[end],face));
+   if(gap?.type==='door'){a[end]=cross.c;gaps.push(gap)}
+  }
+ }
+ if(joins<5||!gaps.length)return null;
+ const walls=axes.filter(a=>a.hi-a.lo>.2).map(a=>wall(at(a,a.lo),at(a,a.hi),a.thickness,'pdf-hatch'));
+ return {walls,gaps};
+}
+function classify(g,geometry,orientation){
  const a={x:g.x1,y:g.y1},b={x:g.x2,y:g.y2},w=g.width;if(!(w>.4))return null;
  const u={x:(b.x-a.x)/w,y:(b.y-a.y)/w},n={x:-u.y,y:u.x};
  // A door arc must follow a quarter-circle about a gap endpoint and meet a perpendicular leaf.
@@ -138,7 +272,17 @@ function classify(g,geometry){
   const other=hinge===a?b:a,leaf={x:hinge.x+n.x*w*side,y:hinge.y+n.y*w*side};
   const arc=geometry.curves.some(c=>{const hits=c.filter(p=>Math.abs(dist(p,hinge)-w)<.11);return hits.length>=Math.max(5,c.length*.75)&&((dist(c[0],other)<.19&&dist(c.at(-1),leaf)<.19)||(dist(c.at(-1),other)<.19&&dist(c[0],leaf)<.19))});
   const line=geometry.lines.some(l=>(dist(l.a,hinge)<.14&&dist(l.b,leaf)<.19)||(dist(l.b,hinge)<.14&&dist(l.a,leaf)<.19));
-  if(arc&&line)return 'door';
+  const door=()=>{if(orientation){orientation.right=hinge===b;orientation.outside=side<0}return 'door'};
+  if(line&&arc)return door();
+  if(line&&geometry.curves.length>=3){
+   // Quarter circles can consist of multiple short Bézier paths.
+   const hits=new Set();
+   for(const c of geometry.curves)for(const p of [c[0],c.at(-1)]){
+    const q=sub(p,hinge),x=dot(q,u)*(hinge===a?1:-1),y=dot(q,n)*side;
+    if(x>=-.04&&y>=-.04&&Math.abs(dist(p,hinge)-w)<.105)hits.add(Math.round(Math.atan2(y,x)*4/Math.PI));
+   }
+   if([0,1,2,3,4].every(n=>hits.has(n)))return door();
+  }
  }
  const offsets=[];
  for(const l of geometry.lines){const p=sub(l.a,a),q=sub(l.b,a),p0=dot(p,u),p1=dot(q,u),v0=dot(p,n),v1=dot(q,n);

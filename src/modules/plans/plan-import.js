@@ -42,6 +42,48 @@ function graphicalScale(labels,pixels,w,h){
  if(found.some(c=>Math.abs(c.ratio-found[0].ratio)/found[0].ratio>.025))return null;
  return {...found[0],meters:4,source:'Escala gráfica 0–4 m'};
 }
+// A printed paper scale is only a proposal. Resized sheets must be calibrated.
+function printedScale(labels,viewport){
+ const denominators=new Set();
+ for(const l of labels){
+  const found=String(l.text).match(/^\s*(?:(?:escala|esc|e)\.?\s*[:=]?\s*)?1\s*[:/]\s*(\d{2,3})\s*$/i);
+  if(found)denominators.add(Number(found[1]));
+ }
+ if(denominators.size!==1)return null;
+ const n=[...denominators][0],m=viewport?.transform,zoom=m&&Math.hypot(m[0],m[1]);
+ if(n<10||n>500||!(zoom>0))return null;
+ return {ratio:.0254*n/(72*zoom),denominator:n,source:'Escala impresa 1:'+n};
+}
+// Expand a group of labelled areas up to the blank gutters around its drawing.
+// A second distribution view and the small site plans are outside these gutters.
+function areaRegion(areas,ratio,pixels,w,h){
+ if(!pixels||!(ratio>0)||areas.length<3||areas.length>100)return null;
+ const xs=areas.map(a=>a.x),ys=areas.map(a=>a.y);
+ let x=Math.floor(Math.min(...xs)),y=Math.floor(Math.min(...ys)),right=Math.ceil(Math.max(...xs)),bottom=Math.ceil(Math.max(...ys));
+ if(x<0||y<0||right>=w||bottom>=h||(right-x)*ratio<1.1||(bottom-y)*ratio<.8)return null;
+ const connected=new Set([areas[0]]);
+ for(const a of connected)for(const b of areas)if(Math.hypot(a.x-b.x,a.y-b.y)*ratio<6.5)connected.add(b);
+ if(connected.size!==areas.length)return null;
+ const margin=Math.max(2,Math.round(.13/ratio));
+ function edge(start,step,limit,horizontal,from,to){
+  let blank=0;
+  for(let i=start;i>=0&&i<limit;i+=step){
+   let ink=false;
+   for(let j=from;j<=to;j++){
+    const k=4*(horizontal?j*w+i:i*w+j);
+    if(pixels[k+3]>100&&pixels[k]+pixels[k+1]+pixels[k+2]<660){ink=true;break}
+   }
+   blank=ink?0:blank+1;
+   if(blank>=margin)return i;
+  }
+  return step>0?limit-1:0;
+ }
+ const topBand=Math.max(0,y-Math.round(2.6/ratio)),lowerBand=Math.min(h-1,bottom+Math.round(2.6/ratio));
+ x=edge(x,-1,w,true,topBand,lowerBand);right=edge(right,1,w,true,topBand,lowerBand);
+ y=edge(y,-1,h,false,x,right);bottom=edge(bottom,1,h,false,x,right);
+ if((right-x)*ratio<2||(bottom-y)*ratio<2||(right-x)*(bottom-y)>.94*w*h)return null;
+ return {x,y,width:right-x+1,height:bottom-y+1,labels:areas.length};
+}
 function dwellingRegion(labels,ratio,w,h,labelType){
  if(!(ratio>0)||typeof labelType!=='function')return null;
  const named=labels.filter(l=>labelType(l.text)&&l.x>=0&&l.y>=0&&l.x<=w&&l.y<=h).slice(0,150);
@@ -67,5 +109,5 @@ function croppedGeometry(data,crop){
  const point=p=>({...p,x:p.x-crop.x,y:p.y-crop.y}),map=r=>({...r,points:r.points.map(point)});
  return {...data,width:crop.width,height:crop.height,labels:(data.labels||[]).filter(inCrop).map(point),rooms:(data.rooms||[]).map(map),objects:(data.objects||[]).map(map),sourceRegion:crop,originalWidth:data.width,originalHeight:data.height};
 }
-const api={textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
+const api={printedScale,areaRegion,textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
 })(typeof window!=='undefined'?window:{});
