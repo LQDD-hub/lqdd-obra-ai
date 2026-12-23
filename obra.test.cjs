@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=195'));assert.ok(sw.includes(path+'?v=195'));}
- assert.ok(sw.includes('lqdd-obra-ai-v195'));assert.ok(script.includes("register('./sw.js?v=195'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=196'));assert.ok(sw.includes(path+'?v=196'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v196'));assert.ok(script.includes("register('./sw.js?v=196'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1506,4 +1506,18 @@ test('v195 · un cálculo erróneo de una versión anterior requiere revisión, 
  assert.equal(a.materialNeedsReview(d,bad),true);assert.equal(a.materialNeedsReview(d,cross),true);assert.equal(a.budgetNeedsReview(d),true);
  bad.mcConfig.tileDimensionUnit='m';
  assert.equal(a.materialNeedsReview(d,bad),false);assert.equal(a.materialNeedsReview(d,cross),false);
+});
+
+test('v196 · las repeticiones dictadas llegan completas a la medición, los materiales y el presupuesto',()=>{
+ const a=app(),d=a.dataFor(),p=a.parseMeasurementSpeech('Alicatado de cocina 2 x 2,5 x4');
+ const result=a.readMeasurementDraft({...draft,name:'Alicatado de cocina',length:p.length,width:p.width,height:p.height,quantity:p.quantity,unit:p.unit,doorCount:0});
+ assert.equal(result.result,20);assert.equal(result.quantity,4);assert.equal(result.valid,true);
+ a.saveMeasurementToProject(d,result,false);
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(result.id);
+ assert.equal(root.mc.snapshot().s.area,20);assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
+ root.events.click[0]({target:{closest:()=>({dataset:{mc:'saveBudget'}})}});
+ assert.ok(d.budget.length>0);assert.ok(d.materials.every(x=>x.workArea===20));
+ const batch=a.parseBatch('Alicatado de cocina 2 x 2,5 x4; Suelo de terraza 3 x 2 x 2');
+ assert.deepEqual(Array.from(batch,m=>m.result),[20,12]);
+ assert.deepEqual(Array.from(batch,m=>m.quantity),[4,2]);
 });
