@@ -2359,10 +2359,11 @@ const blockName=r=>r[0]==='Bloque gris'?pieceTitle(r):masonryLabel(r);
 const options=(pairs,v)=>pairs.map(([id,text])=>'<option value="'+esc(id)+'" '+(String(id)===String(v)?'selected':'')+'>'+esc(text)+'</option>').join('');
 const pairs=values=>values.map(v=>[v,v]);
 const buttons=(s,k,values)=>'<div class="mc-tabs">'+values.map(([id,label])=>btn(k,esc(label),String(s[k])===id?'on':'',id)).join('')+'</div>';
-// Miniaturas orientativas por familia: dos atlas locales, sin dependencias ni marcas.
+// Miniaturas orientativas por familia: atlas locales, sin dependencias ni marcas.
 const masonryPhotoIndex={'Hueco sencillo':0,'Hueco doble':1,'Hueco triple':2,'Supermahón':3,'Perforado':4,'Macizo perforado':5,'Tosco':6,'Gero':7,'Macizo':8,'Rústico':9,'Cara vista':10,'Klinker':11,'Termoarcilla':12,'Bloque liso blanco':17,'Bloque split blanco':18,'Bloque split crema':19,'Bloque split albero':20,'Bloque hidrófugo':21,'Bloque ligero':22,'Bloque tapado':23,'Bloque ciego':24,'Bloque semitapado':25,'Hormigón celular':26,'Refractario':27,'Gran formato':28,'Rasillón':29,'Acústico':4};
 const masonryPhoto=r=>r?['masonry',r[0]==='Bloque gris'?(r[3]<=12?13:r[3]<=16?14:r[3]<=23?15:16):masonryPhotoIndex[r[0]]]:null;
 const supplyPhoto=i=>Number.isInteger(i)?['supplies',i]:null;
+const drywallPhoto=i=>Number.isInteger(i)?['drywall',i]:null;
 const tileFamilyPhoto={blanca:18,roja:19,gres:20,gresExt:22,porcel:21,porcelExt:22};
 function ceramicPhoto(p){
  if(!p)return null;
@@ -2380,7 +2381,7 @@ function choicePhoto(s,key,val){
  if(key==='tileProduct')return ceramicPhoto(tileCatalog[val]);
  if(key==='tileManualFamily')return supplyPhoto(tileFamilyPhoto[val]);
  if(key==='board')return supplyPhoto(val==='fire'?14:['wet','short'].includes(val)?13:12);
- if(key==='profile')return supplyPhoto(15);
+ if(key==='profile')return drywallPhoto(({48:0,70:1,90:2})[val]);
  if(key==='Binder')return val==='none'?null:supplyPhoto(val==='mix'?8:['thin','glue'].includes(val)?28:7);
  if(key==='Sand')return supplyPhoto(2);
  if(key==='glue')return supplyPhoto(28);
@@ -2395,7 +2396,7 @@ function choicePhoto(s,key,val){
  return null;
 }
 function materialThumb(photo){
- if(!photo||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
+ if(!photo||!['masonry','supplies','drywall'].includes(photo[0])||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
  const [sheet,i]=photo;
  return '<span class="mc-material-thumb mc-'+sheet+'" style="--mc-photo-x:'+(i%6*20)+'%;--mc-photo-y:'+(Math.floor(i/6)*25)+'%" aria-hidden="true"></span>';
 }
@@ -2425,17 +2426,53 @@ function materialLinePhoto(x){
  if(/^hormigón (seco|preparado)/.test(n))return supplyPhoto(n.includes('seco')?11:10);
  if(/^mortero cola|^adhesivo|^pegamento/.test(n))return supplyPhoto(28);
  if(/^mortero|^revoco/.test(n))return supplyPhoto(7);
- if(/^yeso |^pasta de juntas|^pasta de agarre|^rejuntado/.test(n))return supplyPhoto(9);
+ if(/^yeso |^pasta de agarre/.test(n))return supplyPhoto(9);
  if(/^placa /.test(n))return supplyPhoto(/fuego/.test(n)?14:/hidrófug|húmed/.test(n)?13:12);
- if(/lana mineral/.test(n))return supplyPhoto(16);
- if(/perfil|montante|canal|maestra/.test(n))return supplyPhoto(15);
- if(/tornillo|cinta de juntas|banda acústica|banda estanca/.test(n))return supplyPhoto(17);
+ // Cada componente del tabique y del techo tiene su propia miniatura; no confundir canal con montante.
+ if(/^perfil t-45/.test(n))return drywallPhoto(5);
+ if(/^clip perimetral t-45/.test(n))return drywallPhoto(6);
+ if(/^horquilla t-45/.test(n))return drywallPhoto(7);
+ if(/^empalme t-45/.test(n))return drywallPhoto(8);
+ if(/^varilla roscada/.test(n))return drywallPhoto(9);
+ if(/^tuerca\b/.test(n))return drywallPhoto(10);
+ if(/^arandela\b/.test(n))return drywallPhoto(11);
+ if(/^anclaje de suspensión/.test(n))return drywallPhoto(12);
+ if(/^fijación de perfil/.test(n))return drywallPhoto(13);
+ if(/^montante\b/.test(n))return drywallPhoto(3);
+ if(/^canal\b/.test(n))return drywallPhoto(4);
+ if(/tornillo.*metal-metal/.test(n))return drywallPhoto(15);
+ if(/tornillo/.test(n))return drywallPhoto(14);
+ if(/cinta de juntas/.test(n))return drywallPhoto(16);
+ if(/^pasta de juntas/.test(n))return drywallPhoto(17);
+ if(/^banda acústica/.test(n))return drywallPhoto(18);
+ if(/^banda estanca/.test(n))return drywallPhoto(19);
+ if(/^sellador/.test(n))return drywallPhoto(20);
+ if(/lana mineral/.test(n))return drywallPhoto(n.includes('40 mm')?21:n.includes('60 mm')?22:23);
+ if(/^rodapié/.test(n))return drywallPhoto(26);
+ if(/^cantonera/.test(n))return drywallPhoto(27);
+ if(/^alicate de nivelación/.test(n))return drywallPhoto(28);
+ if(/^rejuntado/.test(n))return drywallPhoto(29);
+ if(/perfil|maestra/.test(n))return supplyPhoto(15);
  if(/cruceta|calzo|cuña/.test(n))return supplyPhoto(29);
  if(/porcelánico|gres|azulejo|baldosa|cerámica/.test(n)){
   const family=n.includes('porcelánico')?(n.includes('exterior')?'porcelExt':'porcel'):n.includes('pasta roja')?'roja':n.includes('pasta blanca')?'blanca':n.includes('exterior')?'gresExt':'gres';
   return ceramicPhoto({family,tags:['madera','mármol','piedra','cemento','decorativo'].filter(t=>n.includes(t))});
  }
  return null;
+}
+function systemComponents(s){
+ const ceiling=s.job==='ceiling';
+ // Las cantidades y la compra siguen dependiendo exclusivamente del cálculo original.
+ const components=ceiling?[
+  ['Placa de yeso laminado',supplyPhoto(12)],['Perfil T-45',drywallPhoto(5)],['Clip perimetral T-45',drywallPhoto(6)],['Horquilla T-45',drywallPhoto(7)],['Empalme T-45',drywallPhoto(8)],
+  ['Varilla roscada M6',drywallPhoto(9)],['Tuerca M6',drywallPhoto(10)],['Arandela M6',drywallPhoto(11)],['Anclaje de suspensión',drywallPhoto(12)],['Fijación perimetral',drywallPhoto(13)],
+  ['Tornillos de placa',drywallPhoto(14)],['Cinta de juntas',drywallPhoto(16)],['Pasta de juntas',drywallPhoto(17)],['Banda estanca',drywallPhoto(19)],['Sellador perimetral',drywallPhoto(20)],
+  ['Lana mineral de 50 mm'+(s.ceilingInsulate?'':' (opcional)'),drywallPhoto(23)]
+ ]:[
+  ['Placa '+(boards[s.board]?.[0]||'estándar'),choicePhoto(s,'board',s.board)],['Montante C · '+s.profile+' mm',drywallPhoto(3)],['Canal U · '+s.profile+' mm',drywallPhoto(4)],['Tornillos de placa',drywallPhoto(14)],['Tornillos metal-metal',drywallPhoto(15)],
+  ['Cinta de juntas',drywallPhoto(16)],['Pasta de juntas',drywallPhoto(17)],['Banda acústica',drywallPhoto(18)],['Lana mineral de '+(Number(s.profile)===48?'40':'60')+' mm'+(s.insulate?'':' (opcional)'),drywallPhoto(Number(s.profile)===48?21:22)]
+ ];
+ return '<details class="wide mc-system-components" '+(s.systemComponentsOpen?'open':'')+'><summary>Ver componentes del '+(ceiling?'techo':'tabique')+'</summary><div class="mc-system-list">'+components.map(([title,photo])=>'<div class="mc-system-item">'+materialThumb(photo)+'<span>'+esc(title)+'</span></div>').join('')+'</div></details>';
 }
 function fields(s,d){
  const label=(title,body,wide=true)=>'<label class="'+(wide?'wide':'')+'">'+title+body+'</label>';
@@ -2484,12 +2521,12 @@ function fields(s,d){
   if(s.Binder==='mix')more+=select('Mix','Cemento : arena (volumen)',pairs(['1:3','1:4','1:5','1:6']))+(s.Sand!=='bulk'?input('SandDensity','Arena (kg/m³)','',true):'')+input('Litres','Mortero según ficha (l/m²)','Automático por juntas',true);
   else if(s.Binder!=='none')more+=input('BinderRate','Consumo (kg/l)','',true)+input('Override','Consumo según ficha (kg/m²)','Automático por juntas',true);
  }else if(s.job==='ceiling'){
-  body='<div class="wide"><strong>Techo continuo suspendido · T-45 / 400</strong><small>Una placa N de 12,5 mm · interior seco · horquillas y varilla M6 · acabado de juntas Q2.</small></div>'+
+  body='<div class="wide mc-system-heading">'+materialThumb(drywallPhoto(25))+'<div><strong>Techo continuo suspendido · T-45 / 400</strong><small>Una placa N de 12,5 mm · interior seco · horquillas y varilla M6 · acabado de juntas Q2.</small></div></div>'+
    input('ceilingDrop','Descuelgue (cm)','Ej. 20',false)+select('ceilingDirection','Sentido de perfiles',[['length','A lo largo'],['width','A lo ancho']],false)+
-   '<label class="wide mc-check"><input type="checkbox" name="ceilingInsulate" '+(s.ceilingInsulate?'checked':'')+'> Añadir lana mineral de 50 mm</label>'+
+   '<label class="wide mc-check"><input type="checkbox" name="ceilingInsulate" '+(s.ceilingInsulate?'checked':'')+'> '+materialThumb(drywallPhoto(23))+'<span>Añadir lana mineral de 50 mm</span></label>'+systemComponents(s)+
    '<small class="wide">Estimación de compra, no dimensionamiento estructural. Verifica soporte, anclajes, distancias, juntas y cargas antes de ejecutar. Sin clasificación de fuego acreditada; no válido para zonas húmedas o exterior. Precios orientativos editables por unidad de compra. Confirma los envases, la compatibilidad y las fijaciones con el almacén.</small>';
  }else if(s.job==='drywall'){
-  body=select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</label>';
+  body='<div class="wide mc-system-heading">'+materialThumb(drywallPhoto(24))+'<strong>Tabique de yeso laminado</strong></div>'+select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> '+materialThumb(drywallPhoto(Number(s.profile)===48?21:22))+'<span>Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</span></label>'+systemComponents(s);
  }else if(tiles(s)){
   const selected=tileProduct(s),spacing=s.tileSpacing||'none',level=spacing.startsWith('level');
   const check=(key,title)=>'<label class="wide mc-check"><input type="checkbox" name="'+key+'" '+(s[key]?'checked':'')+'> '+title+'</label>';
@@ -2619,12 +2656,12 @@ function mount(){
   if(s.job==='drywall'&&s.mode==='saved')s.height=m.height||m.width||'';
  }
  function refresh(){
-  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['supplies',12],ceiling:['supplies',12],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10]})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
+  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10]})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
   if(form.innerHTML)remember();
   syncTileSelection(s);form.innerHTML=fields(s,d);preview();
  }
  function remember(){
-  s.more=!!q('.mc-more')?.open;const catalog=q('.mc-tile-catalog');if(catalog)s.tileBrowse=!!catalog.open;
+  s.more=!!q('.mc-more')?.open;const catalog=q('.mc-tile-catalog');if(catalog)s.tileBrowse=!!catalog.open;const components=q('.mc-system-components');if(components)s.systemComponentsOpen=!!components.open;
  }
  function total(){
   const bad=bill.items.some(x=>!priceOK(x)),amount=sum(bill.items);
@@ -2654,7 +2691,7 @@ function mount(){
   box.innerHTML='<div class="mc-total"><span>'+fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
    '<p class="mc-help">'+esc(bill.note)+'</p>'+
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar')+'</div>':'')+
-   '<details '+(s.job==='ceiling'||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
+   '<details '+(['ceiling','drywall'].includes(s.job)||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba precio, rendimiento y formato antes de comprar. Se guardan con el cálculo.</p>'+
    (measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
@@ -4533,17 +4570,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=204"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=205"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v204')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v205')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v204');
+   sessionStorage.setItem('lqdd-sw-reloaded','v205');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=204',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=205',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=204'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=205'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

@@ -1555,3 +1555,14 @@ dialog.ops{margin:auto}
 #mc .mc-jobs .mc-material-thumb{width:44px;height:44px;flex-basis:44px}
 @media(min-width:541px){#mc .mc-jobs .mc-material-thumb{flex-basis:auto}}
 #mc .mc-shop-row .mc-material-name{margin:0 0 6px}
+/* Catálogo visual de sistemas de yeso laminado. */
+#mc .mc-material-thumb.mc-drywall{background-image:url('assets/materials-drywall.webp')}
+#mc .mc-system-heading{display:flex;align-items:center;gap:12px;min-width:0}
+#mc .mc-system-heading .mc-material-thumb{width:64px;height:64px;flex-basis:64px}
+#mc .mc-system-heading small{display:block;margin-top:3px}
+#mc .mc-system-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:8px}
+#mc .mc-system-item{display:flex;align-items:center;gap:8px;border:1px solid var(--mc-line);border-radius:8px;background:#0a1727;padding:7px;min-width:0;font-size:12px;line-height:1.35}
+#mc .mc-system-item .mc-material-thumb{width:36px;height:36px;flex-basis:36px}
+#mc .mc-system-item span{min-width:0;overflow-wrap:anywhere}
+#mc .mc-check .mc-material-thumb{width:40px;height:40px;flex-basis:40px}
+#mc .mc-system-components[open]{padding-bottom:0;border-bottom:0}

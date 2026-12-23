@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=204'));assert.ok(sw.includes(path+'?v=204'));}
- assert.ok(sw.includes('lqdd-obra-ai-v204'));assert.ok(script.includes("register('./sw.js?v=204'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=205'));assert.ok(sw.includes(path+'?v=205'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v205'));assert.ok(script.includes("register('./sw.js?v=205'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1847,4 +1847,35 @@ test('v204 · pulsar la miniatura cambia la referencia real, recalcula y rechaza
   const asset=fs.readFileSync(path);assert.equal(asset.toString('ascii',8,12),'WEBP');assert.ok(asset.length<100000);
   assert.ok(sw.includes(path));assert.ok(css.includes(path));
  }
+});
+
+test('v205 · las placas y todos los accesorios del tabique y techo tienen miniaturas, sin cambios de cálculo',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const valid=photo=>photo&&['masonry','supplies','drywall'].includes(photo[0])&&Number.isInteger(photo[1])&&photo[1]>=0&&photo[1]<30;
+ const ceiling={...c.initial(),job:'ceiling',mode:'size',length:5,height:4,waste:5,ceilingInsulate:true};
+ const roof=c.compute(ceiling).items;
+ assert.ok(roof.length>=16);assert.ok(roof.every(x=>valid(c.materialLinePhoto(x))),roof.filter(x=>!valid(c.materialLinePhoto(x))).map(x=>x.name).join(', '));
+ const roofPhotos=roof.map(x=>JSON.stringify(c.materialLinePhoto(x)));
+ assert.equal(new Set(roofPhotos).size,roof.length,'Cada accesorio del techo debe ser reconocible por su foto');
+ assert.match(c.fields(ceiling,d),/Ver componentes del techo/);assert.match(c.fields(ceiling,d),/Horquilla T-45/);
+ for(const profile of [48,70,90]){
+  for(const board of ['normal','long','thick','wet','short','fire']){
+   const state={...c.initial(),job:'drywall',area:24,height:2.5,profile,board,insulate:true};
+   const items=c.compute(state).items;
+   assert.ok(items.every(x=>valid(c.materialLinePhoto(x))),items.filter(x=>!valid(c.materialLinePhoto(x))).map(x=>x.name).join(', '));
+   assert.match(c.fields(state,d),/Ver componentes del tabique/);
+   assert.match(c.fields(state,d),new RegExp('Canal U · '+profile+' mm'));
+   assert.notDeepEqual(c.materialLinePhoto(items.find(x=>x.name.startsWith('Montante'))),c.materialLinePhoto(items.find(x=>x.name.startsWith('Canal'))));
+  }
+ }
+ const profiles=[48,70,90].map(v=>JSON.stringify(c.choicePhoto(c.initial(),'profile',v)));
+ assert.equal(new Set(profiles).size,3);
+ const tiles={...c.initial(),job:'tileFloor',area:20,texture:'60x60',tileManualFamily:'porcel',tileSpacing:'level2',tileWedges:true,tilePliers:true,tileSkirtingLength:10,tileTrimLength:2,tileSealLength:2};
+ const items=c.compute(tiles).items;
+ assert.ok(items.every(x=>valid(c.materialLinePhoto(x))),items.filter(x=>!valid(c.materialLinePhoto(x))).map(x=>x.name).join(', '));
+ const asset='assets/materials-drywall.webp';
+ assert.equal(fs.readFileSync(asset).toString('ascii',8,12),'WEBP');
+ assert.ok(fs.statSync(asset).size<100000);
+ assert.ok(fs.readFileSync('sw.js','utf8').includes(asset));
+ assert.ok(fs.readFileSync('styles.css','utf8').includes(asset));
 });
