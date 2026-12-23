@@ -1515,7 +1515,9 @@ test('v198 · las repeticiones dictadas llegan completas a la medición, los mat
  assert.equal(result.result,20);assert.equal(result.quantity,4);assert.equal(result.valid,true);
  a.saveMeasurementToProject(d,result,false);
  a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(result.id);
- assert.equal(root.mc.snapshot().s.area,20);assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
+ assert.equal(root.mc.snapshot().s.area,20);assert.match(a.element('#mcPreview').innerHTML,/Elige el formato/);
+ a.element('#mcForm').events.change[0]({target:{name:'texture',value:'30x60',tagName:'SELECT'}});
+ assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
  root.events.click[0]({target:{closest:()=>({dataset:{mc:'saveBudget'}})}});
  assert.ok(d.budget.length>0);assert.ok(d.materials.every(x=>x.workArea===20));
  const batch=a.parseBatch('Alicatado de cocina 2 x 2,5 x4; Suelo de terraza 3 x 2 x 2');
@@ -1596,4 +1598,29 @@ test('v198 · al recuperar una cerámica de catálogo anterior se muestra su for
  const s=root.mc.snapshot().s;assert.equal(s.texture,'60x60');assert.equal(s.tileManualFamily,'porcel');
  assert.equal(s.tileProduct,'25073697');assert.match(a.element('#mcPreview').innerHTML,/41 cajas/);
  assert.equal((a.element('#mcForm').innerHTML.match(/name="texture"/g)||[]).length,1);
+});
+
+test('v198 · otra medición de solería inicia un cálculo independiente sin reutilizar formato, dimensiones ni envases',()=>{
+ const a=app(),d=a.dataFor(),c=a.materialsUI;
+ d.measurements.push({id:'s1',name:'Solería salón',unit:'m²',length:11,width:5,result:55,quantity:1},
+  {id:'s2',name:'Solería dormitorio',unit:'m²',length:4,width:3,result:12,quantity:1},
+  {id:'s3',name:'Solería cocina',unit:'m²',length:3,width:2,result:6,quantity:1});
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load('s1');
+ const form=a.element('#mcForm'),change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{}}}));
+ const click=(mc,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ change('tileManualFamily','porcel');change('texture','custom');input('tw','0,20');input('th','1,20');input('pack','5');input('tileManualName','Porcelánico propio');
+ // Al entrar directamente al formato personalizado se conservan centímetros, no se confunden con metros.
+ change('tileDimensionUnit','m');input('tw','0,20');input('th','1,20');
+ assert.match(a.element('#mcPreview').innerHTML,/55 m² netos/);click('save','');
+ const first=d.materials[0],saved=JSON.stringify(d.materials);assert.equal(first.measurementId,'s1');assert.equal(first.mcConfig.texture,'custom');
+ root.mc.load('s2');let state=root.mc.snapshot();
+ assert.equal(state.editing,'');assert.equal(state.submitted,'');assert.equal(state.s.measurement,'s2');assert.equal(state.s.area,12);assert.equal(state.s.length,4);assert.equal(state.s.height,3);
+ assert.equal(state.s.texture,'');assert.equal(state.s.tw,'');assert.equal(state.s.th,'');assert.equal(state.s.pack,'');assert.equal(state.s.tileManualFamily,'');assert.equal(state.s.tileManualName,'');assert.match(a.element('#mcPreview').innerHTML,/Elige el formato/);
+ change('tileManualFamily','gres');change('texture','60x60');assert.match(a.element('#mcPreview').innerHTML,/12 m² netos/);
+ change('measurement','s3');state=root.mc.snapshot();
+ assert.equal(state.s.area,6);assert.equal(state.s.length,3);assert.equal(state.s.height,2);assert.equal(state.s.texture,'');assert.equal(state.s.tileManualFamily,'');
+ assert.equal(JSON.stringify(d.materials),saved);
+ click('edit',first.calculationGroupId);state=root.mc.snapshot();assert.equal(state.s.measurement,'s1');assert.equal(state.s.texture,'custom');assert.equal(state.s.pack,'5');assert.equal(state.s.tileManualFamily,'porcel');
+ assert.match(a.element('#mcPreview').innerHTML,/55 m² netos/);
 });
