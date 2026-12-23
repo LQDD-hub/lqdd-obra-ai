@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=223'));assert.ok(sw.includes(path+'?v=223'));}
- assert.ok(sw.includes('lqdd-obra-ai-v223'));assert.ok(script.includes("register('./sw.js?v=223'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=224'));assert.ok(sw.includes(path+'?v=224'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v224'));assert.ok(script.includes("register('./sw.js?v=224'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2363,4 +2363,17 @@ test('v221 · huecos numerados sin renumerar al revisar; selección en plano y a
  assert.match(source,/Sin clasificar/);assert.match(source,/No se descartan sugerencias automáticamente/);assert.match(source,/scanGapNumber:number/);
  assert.doesNotMatch(source,/filter\(g=>g.state==='pending'\)\.forEach\(g=>g.state='ignored'\)/);
  const a=app(true);a.target('A');a.openSection('mediciones','A');a.showView('inicio');assert.equal(a.element('#plansHomeShortcut').hidden,false);assert.equal(a.element('#plansComingSoon').hidden,true);
+});
+
+test('v224 · Atrás del móvil cierra 3D y editor antes de abandonar Planos; conserva la ruta',()=>{
+ const a=app(true);a.target('A');a.openSection('planos','A');
+ const original=a.routeState().activeRoute,key=original.key;let levels=['editor','3D'];
+ a.window.LQDDPlanBack=()=>{if(!levels.length)return false;levels.pop();return true};
+ a.history.back();assert.deepEqual(levels,['editor']);assert.equal(a.routeState().activeWorkTab,'planos');assert.equal(a.history.state.key,key);
+ a.history.back();assert.deepEqual(levels,[]);assert.equal(a.routeState().activeWorkTab,'planos');assert.equal(a.history.state.key,key);
+ a.history.back();assert.equal(a.routeState().currentView,'inicio');
+ a.openSection('planos','A');levels=['editor','3D'];a.backToPrevious();assert.deepEqual(levels,['editor']);assert.equal(a.routeState().activeWorkTab,'planos');
+ a.backToPrevious();assert.deepEqual(levels,[]);assert.equal(a.routeState().activeWorkTab,'planos');a.backToPrevious();assert.equal(a.routeState().currentView,'inicio');
+ const creator=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
+ assert.match(creator,/window\.LQDDPlanBack=/);assert.match(creator,/closeEditorDrawer\(\);draw\(\);return true/);assert.match(creator,/checkpoint\(true\)/);
 });
