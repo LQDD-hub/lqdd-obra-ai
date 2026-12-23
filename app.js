@@ -1728,7 +1728,7 @@ function masonryBill(s,area,waste){
  items[0].basis+=' · '+fmt(litres)+(specified?' l según ficha':' l de juntas completas')+' antes de merma';
  return items;
 }
-const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Pladur',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón'};
+const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Pladur · tabique',ceiling:'Pladur · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón'};
 const boards={
  normal:['Estándar 250×120×1,3',2.5,6.36],long:['Estándar 300×120×1,3',3,9.24],
  thick:['Estándar 250×120×1,5',2.5,17.17],wet:['Hidrófuga 250×120×1,3',2.5,13.63],
@@ -1743,7 +1743,7 @@ function pieceTitle(r){
  return masonryLabel(r);
 }
 const isMason=s=>['brick','block'].includes(s.job);
-const floor=s=>['tileFloor','concrete'].includes(s.job);
+const floor=s=>['tileFloor','concrete','ceiling'].includes(s.job);
 const tiles=s=>s.job==='tileFloor'||s.job==='tileWall';
 const keyFor=x=>String(x.ref||x.name)+'|'+x.materialUnit;
 const qty=x=>num(x.calculated??x.quantity);
@@ -1756,7 +1756,7 @@ function initial(){
  return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,provider:'',title:'',
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
-  sides:1,profile:48,spacing:60,board:'normal',insulate:false,texture:'30x60',tw:30,th:60,pack:'',glue:'C2',glueRate:4,grout:.5,
+  sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,pack:'',glue:'C2',glueRate:4,grout:.5,
   renderDepth:1.5,renderRate:18,gypsumDepth:1,gypsumRate:8.5,concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,prices:{}};
 }
 function setPiece(s,code){
@@ -1788,13 +1788,53 @@ function cutAdvice(s,w,h,faces=1){
  return ' Despiece orientativo por franjas · '+fmt(100*(rotate?h:w))+' cm en horizontal · '+r.reused*faces+' piezas reutilizando tiras frente a '+r.grid*faces+' sin aprovechar cortes. Sin juntas, merma ni espesor de corte. Revisa la orientación. No cambia la compra.';
 }
 
+// Estimación de compra para una estancia rectangular: Pladur T-45/400 1x12,5 N MW.
+// Ficha de sistema 421110400: ejes 400 mm, separación máxima de cuelgues 1,10 m,
+// fijación perimetral cada 600 mm. Materiales y precios son un presupuesto, no un replanteo.
+// https://selector-de-sistemas.pladur.com/Sistemas/Detalle/421110400
+function ceilingBill(s,read,gross,push){
+ if(!['size','direct','saved'].includes(s.mode))throw new RangeError('ceilingWidth');
+ const length=read('length',.2,100),width=s.mode==='size'?read('height',.2,100):gross/length;
+ if(!(width>=.2&&width<=100))throw new RangeError('ceilingWidth');
+ const drop=read('ceilingDrop',5,90);
+ const along=s.ceilingDirection==='width'?width:length,across=s.ceilingDirection==='width'?length:width;
+ const perimeter=2*(length+width);
+ // Contabiliza una línea próxima a cada borde; nunca aumenta la modulación en los extremos.
+ const rows=Math.max(1,ceil((across-.20)/.4)+1);
+ const hangersPerRow=Math.max(1,ceil((along-.40)/1)+1);
+ const hangers=rows*hangersPerRow,segments=ceil(along/3);
+ const profiles=rows*segments,joins=rows*(segments-1);
+ const clips=2*(ceil(length/3)+ceil(width/3));
+ const wallFix=2*(ceil(length/.6)+ceil(width/.6)+2);
+ const rodLength=(drop+5)/100; // reserva de regulación; la longitud real depende del anclaje
+ const rods=ceil(hangers/Math.max(1,Math.floor(1/(rodLength+.002)+1e-8)));
+ // Placas de 2,50 x 1,20: 2,40 m de largo modular aprovechable en el presupuesto;
+ // cantidad por superficie + merma, no representa un plano de corte.
+ push('Placa Pladur N 250×120×1,25 cm',gross/(2.4*1.2),'ud',6.36,10043054);
+ push('Perfil T-45 · 3 m',profiles,'ud',3.24);
+ push('Clip perimetral T-45 · 3 m',clips,'ud',2.03);
+ push('Horquilla T-45',hangers,'ud',.65);
+ push('Empalme T-45',joins,'ud',.55);
+ push('Varilla roscada M6 · 1 m',rods,'ud',.23);
+ push('Tuerca M6 (previsión)',hangers*2,'ud',.05);
+ push('Arandela M6 (previsión)',hangers*2,'ud',.04);
+ push('Anclaje de suspensión al forjado (según soporte)',hangers,'ud',.65);
+ push('Fijación de perfil perimetral (según soporte)',wallFix,'ud',.18);
+ push('Tornillos 3,5×25 · caja 500 ud',Math.max(gross*20,(rows+2)*(ceil(along/.17)+1)+2*(ceil(across/.17)+1))/500,'ud',2.95);
+ push('Cinta de juntas 50 mm · rollo 150 m',gross*1.3/150,'ud',3.60);
+ push('Pasta de juntas · saco 20 kg',gross*.35/20,'saco',11.96);
+ push('Banda estanca perimetral · rollo 30 m',perimeter/30,'ud',4.21);
+ push('Sellador perimetral compatible · cartucho (previsión)',perimeter/10,'ud',1.57);
+ if(s.ceilingInsulate)push('Lana mineral 50 mm',gross,'m²',4.5);
+ return 'Estancia rectangular de '+fmt(length,3)+' × '+fmt(width,3)+' m = '+fmt(gross,4)+' m². Perímetro '+fmt(perimeter,3)+' m. '+rows+' líneas de T-45 ('+fmt(rows*along,2)+' m), '+hangers+' cuelgues y '+fmt(hangers*rodLength,2)+' m de varilla antes de merma. Barras estimadas por tramo sin reutilizar recortes. Placas, juntas, sellador y accesorios: rendimientos orientativos. No incluye huecos especiales, refuerzos, luminarias ni otros sistemas.';
+}
 function compute(s){
  const read=(k,min=0,max=1e6)=>{
   const v=number(s[k]);if(!Number.isFinite(v)||v<min||v>max)throw new RangeError(k);
   return v;
  };
  const measured=s.mode==='saved',dimensions=['size','perimeter'].includes(s.mode);
- const waste=read('waste',0,30),opening=measured?0:read('open');
+ const waste=read('waste',0,30),opening=measured||s.job==='ceiling'?0:read('open');
  const gross=dimensions?read('length',.001)*read('height',.001):read('area',.0001);
  const area=Number((gross-opening).toFixed(8));
  if(area<=0)throw new RangeError('open');
@@ -1815,6 +1855,8 @@ function compute(s){
   if(!items?.length)throw new RangeError('format');
   note=items[0].basis;
   if(s.Binder!=='none'&&items.length===1)throw new RangeError('joints');
+ }else if(s.job==='ceiling'){
+  note=ceilingBill(s,read,gross,push);
  }else if(s.job==='drywall'){
   const [board,bh,price]=boards[s.board],sides=read('sides',1,2);
   const height=read('height',.1,3),length=dimensions?read('length',.01):(gross+(measured?num(s.structuralOpen):0))/height;
@@ -1869,6 +1911,7 @@ const iconPaths={
  brick:'M2 5h20v14H2zM2 12h20M12 5v7M7 12v7M17 12v7',
  block:'M2 8l12-5 8 4v9l-12 5-8-4zM2 8l8 4 12-5M10 12v9M7 8l2-1M13 6l2-1',
  drywall:'M4 20V4h12v16zM8 8v.2M12 8v.2M8 16v.2M12 16v.2M20 6v12',
+ ceiling:'M2 4h20M6 4v9M12 4v9M18 4v9M2 13h20v4H2zM5 19h14',
  tileWall:'M3 3h18v18H3zM3 12h18M12 3v18',
  tileFloor:'M12 3l10 9-10 9-10-9zM7 7.5l10 9M7 16.5l10-9',
  render:'M3 13l15-8 3 12-18 2zM8 10l-2-5 5-2 2 4',
@@ -1887,7 +1930,7 @@ function fields(s,d){
  const select=(key,title,values,wide=true)=>label(title,'<select name="'+key+'">'+options(values,s[key])+'</select>',wide);
  const settings=(body,summary='Ajustes avanzados')=>'<details class="wide mc-more" '+(s.more?'open':'')+'><summary>'+summary+'</summary><div class="mc-grid">'+body+'</div></details>';
  const saved=measurements(d),isFloor=floor(s);
- const modes=[['direct','m² directos'],['size',isFloor?'Largo × ancho':'Largo × alto'],['saved','Medición']];
+ const modes=s.job==='ceiling'?[['size','Largo × ancho'],['direct','m² + lado'],['saved','Medición']]:[['direct','m² directos'],['size',isFloor?'Largo × ancho':'Largo × alto'],['saved','Medición']];
  if(!isFloor&&!tiles(s))modes.push(['perimeter','Perímetro']);
  let dims='';
  if(s.mode==='saved'){
@@ -1896,7 +1939,11 @@ function fields(s,d){
  }else{
   dims=s.mode==='direct'?input('area','Superficie (m²)','Ej. 11,33',true):
    input('length',s.mode==='perimeter'?'Perímetro (m)':'Largo (m)','4,50')+input('height',isFloor?'Ancho (m)':'Alto (m)','2,50');
-  dims+=input('open',isFloor?'Descontar (m²)':'Huecos (m²)','0');
+  if(s.job!=='ceiling')dims+=input('open',isFloor?'Descontar (m²)':'Huecos (m²)','0');
+ }
+ if(s.job==='ceiling'){
+  if(s.mode!=='size')dims+=input('length','Largo real de la estancia (m)','Ej. 4,50',true)+'<small class="wide">Se obtiene el ancho a partir de los m² y el largo. Solo para un techo rectangular. Divide las formas irregulares en tramos y revisa sus perímetros.</small>';
+  else dims+='<small class="wide">Mide el largo y ancho de una sola estancia rectangular; la altura de la habitación no interviene en la superficie.</small>';
  }
  if(s.job==='drywall'&&['direct','saved'].includes(s.mode))dims+=input('height','Alto (m)','2,50');
  dims+=input('waste','Merma (%)','0 a 30');
@@ -1923,6 +1970,11 @@ function fields(s,d){
    input('JointH','Junta horizontal (mm)')+input('JointV','Junta vertical (mm)');
   if(s.Binder==='mix')more+=select('Mix','Cemento : arena (volumen)',pairs(['1:3','1:4','1:5','1:6']))+(s.Sand!=='bulk'?input('SandDensity','Arena (kg/m³)','',true):'')+input('Litres','Mortero según ficha (l/m²)','Automático por juntas',true);
   else if(s.Binder!=='none')more+=input('BinderRate','Consumo (kg/l)','',true)+input('Override','Consumo según ficha (kg/m²)','Automático por juntas',true);
+ }else if(s.job==='ceiling'){
+  body='<div class="wide"><strong>Techo continuo suspendido · T-45 / 400</strong><small>Una placa N de 12,5 mm · interior seco · horquillas y varilla M6 · acabado de juntas Q2.</small></div>'+
+   input('ceilingDrop','Descuelgue (cm)','Ej. 20',false)+select('ceilingDirection','Sentido de perfiles',[['length','A lo largo'],['width','A lo ancho']],false)+
+   '<label class="wide mc-check"><input type="checkbox" name="ceilingInsulate" '+(s.ceilingInsulate?'checked':'')+'> Añadir lana mineral de 50 mm</label>'+
+   '<small class="wide"><a href="https://selector-de-sistemas.pladur.com/Sistemas/Detalle/421110400" target="_blank" rel="noopener">Ficha técnica Pladur T-45/400</a> · Estimación de compra, no dimensionamiento estructural. Verifica soporte, anclajes, distancias, juntas y cargas antes de ejecutar. Sin clasificación de fuego acreditada; no válido para zonas húmedas o exterior. Precios editables: perfil según tarifa peninsular Pladur noviembre 2026; restantes son previsiones editables, no ofertas verificadas. Confirma los envases, la compatibilidad y las fijaciones con el almacén.</small>';
  }else if(s.job==='drywall'){
   body=select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> Añadir lana mineral</label>';
  }else if(tiles(s)){
@@ -1973,7 +2025,7 @@ function detail(x,i,edit=false){
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(x.name)+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+(x.provider?' · '+esc(x.provider):'')+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -1986,6 +2038,12 @@ function mount(){
   const m=measure(id);s.measurement=id;s.mode='saved';s.area='';s.open=0;
   if(!m)return;
   s.structuralOpen=m.openingArea||0;s.area=m.unit==='m²'?m.result:'';
+  if(s.job==='ceiling'){
+   // Una superficie procedente de un plano puede tener longitud = perímetro; no inventar lado.
+   s.length=!m.sourcePlan&&num(m.quantity||1)===1&&num(m.length)>0&&num(m.width)>0&&Math.abs(num(m.length)*num(m.width)-num(m.result))<.005?m.length:'';
+   s.height='';
+   return;
+  }
   s.length=m.length||'';s.height=m.height||m.width||'';
   if(m.sourcePlan&&m.unit==='m²'&&m.category!=='wall'&&!floor(s)&&s.job!=='tileWall'){s.mode='perimeter';s.length=m.perimeter||(m.length&&m.width?2*(num(m.length)+num(m.width)):'');s.height=m.height||'';s.open=m.openingArea||0}
   else if(m.unit==='ml'||m.unit==='m'){s.mode='size';s.length=m.result;s.height=m.height||'';s.open=m.openingArea||0}
@@ -2015,6 +2073,10 @@ function mount(){
   const box=q('#mcPreview');bill=null;
   try{
    if(s.mode==='saved'&&measure(s.measurement)?.unit!=='m²')throw new RangeError('saved');
+   if(s.job==='ceiling'&&s.mode==='saved'){
+    const m=measure(s.measurement);
+    if(num(m.quantity||1)!==1||num(m.openingArea)>0||m.category==='wall')throw new RangeError('ceilingSaved');
+   }
    bill=quote(s,d,compute(s));
   }catch(e){
    if(!(e instanceof RangeError))throw e;
@@ -2024,7 +2086,7 @@ function mount(){
   box.innerHTML='<div class="mc-total"><span>'+fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
    '<p class="mc-help">'+esc(bill.note)+'</p>'+
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar')+'</div>':'')+
-   '<details '+(bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
+   '<details '+(s.job==='ceiling'||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba tarifa, rendimiento y formato con tu proveedor. Se guardan con el cálculo.</p>'+
    (measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
@@ -2190,7 +2252,7 @@ function mount(){
    const parsed=parseMeasurementSpeech(text),normalized=normalizeConstructionSpeech(text);
    const one=normalized.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:m²|m2|metros cuadrados)?[.]?\s*$/i);
    if(parsed.length>0&&parsed.width>0){s.mode='size';s.length=parsed.length;s.height=parsed.width}
-   else if(one&&num(one[1])>0){s.mode='direct';s.area=one[1]}
+   else if(one&&num(one[1])>0){s.mode='direct';s.area=one[1];if(s.job==='ceiling')s.length=s.height=''}
    else{q('#mcVoice').textContent='Prueba «4,50 por 2,50»';return}
    s.measurement='';s.open=0;submitted='';refresh();q('#mcVoice').textContent='Revisa las medidas dictadas';
   };
@@ -2298,10 +2360,12 @@ function mount(){
   }else if(a==='piece')setPiece(s,k);
   else if(a==='job'){
    if(k===s.job)return;
-   const wasFloor=floor(s);s.job=k;
+   const wasFloor=floor(s),wasCeiling=s.job==='ceiling';s.job=k;
+   if(k==='ceiling'&&!s.measurement){s.mode='size';s.length=s.height=s.area='';s.open=0;}
+   if(wasCeiling&&k!=='ceiling'&&!s.measurement){s.mode='direct';s.length=s.height=s.area='';s.open=0;}
    if(isMason(s))setPiece(s,k==='block'?10568285:10455564);
    if(s.mode==='perimeter'&&(floor(s)||tiles(s))){s.mode='direct';s.area=s.length=s.height='';s.open=0}
-   if(s.measurement&&(wasFloor!==floor(s)||measure(s.measurement)?.sourcePlan))fromMeasurement(s.measurement);
+   if(s.measurement&&(wasCeiling||k==='ceiling'||wasFloor!==floor(s)||measure(s.measurement)?.sourcePlan))fromMeasurement(s.measurement);
    if(k==='drywall'&&!s.height&&s.mode!=='size')s.height=2.5;
   }else if(a==='mode'){
    if(s.mode===k)return;
@@ -2318,7 +2382,7 @@ function mount(){
   const m=measure(id);
   if(m){
    const name=String(m.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-   const job=/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null;
+   const job=/techo|falso techo/.test(name)&&/pladur|carton yeso|yeso laminado/.test(name)?'ceiling':/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null;
    if(job){
     s.job=job;
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
@@ -3696,17 +3760,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=185"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=189"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v185')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v189')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v185');
+   sessionStorage.setItem('lqdd-sw-reloaded','v189');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=188',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=189',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=185'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=189'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
