@@ -498,11 +498,11 @@ test('Colocación, arrastre, inspector, duplicado, borrado y guardado independie
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  const nodes=new Map(),storage=new Map();const get=k=>{if(!nodes.has(k))nodes.set(k,{style:{},dataset:{},value:'',classList:{toggle(){}},setAttribute(){},getBoundingClientRect:()=>({width:400,height:400,left:0,top:0})});return nodes.get(k)};
  const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},confirm:()=>true,getNode:get};
- vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={onDown,onMove,onUp,applyElement,duplicateElement,removeSelected,persist,keepBeforeSwitch,historyStep,setup:p=>{current=p;root={querySelector:s=>getNode(s),querySelectorAll:()=>[]};catalogKind="bed";tool="element";scale=100;draw=()=>{};render=()=>{};renderSelection=()=>{};renderSaved=()=>{};status=()=>{}},state:()=>({current,selected,plans,undo:undoStack.length})};})();'),context);
+ vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={onDown,onMove,onUp,applyElement,duplicateElement,removeSelected,persist,keepBeforeSwitch,historyStep,setTool,setup:p=>{current=p;root={querySelector:s=>getNode(s),querySelectorAll:()=>[]};catalogKind="bed";tool="element";scale=100;draw=()=>{};render=()=>{};renderSelection=()=>{};renderSaved=()=>{};status=()=>{}},state:()=>({current,selected,plans,undo:undoStack.length})};})();'),context);
  const api=context.api,plan={id:'p',name:'Plano de prueba',walls:[],openings:[],elements:[]};api.setup(plan);
  const pointer=(x,y)=>({clientX:x,clientY:y,pointerId:1,currentTarget:{setPointerCapture(){}}});
  api.onDown(pointer(300,300));assert.equal(plan.elements.length,1);const o=plan.elements[0];assert.equal(o.x,1);assert.equal(o.y,1);
- api.onDown(pointer(300,300));api.onMove(pointer(320,330));api.onUp(pointer(320,330));assert.ok(Math.abs(o.x-1.2)<1e-8);assert.ok(Math.abs(o.y-1.3)<1e-8);
+ api.setTool('select');api.onDown(pointer(300,300));api.onMove(pointer(320,330));api.onUp(pointer(320,330));assert.ok(Math.abs(o.x-1.2)<1e-8);assert.ok(Math.abs(o.y-1.3)<1e-8);
  for(const [key,value] of Object.entries({pcElementName:'Cama principal',pcObjectWidth:'1,60',pcObjectDepth:'2.10',pcObjectHeight:'.60',pcObjectAngle:'90',pcObjectX:'2',pcObjectY:'3'}))get('#'+key).value=value;
  api.applyElement();assert.equal(o.name,'Cama principal');assert.equal(o.width,1.6);assert.equal(o.angle,90);
  get('#pcObjectWidth').value='0';api.applyElement();assert.equal(o.width,1.6);
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=224'));assert.ok(sw.includes(path+'?v=224'));}
- assert.ok(sw.includes('lqdd-obra-ai-v224'));assert.ok(script.includes("register('./sw.js?v=224'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=225'));assert.ok(sw.includes(path+'?v=225'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v225'));assert.ok(script.includes("register('./sw.js?v=225'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2376,4 +2376,31 @@ test('v224 · Atrás del móvil cierra 3D y editor antes de abandonar Planos; co
  a.backToPrevious();assert.deepEqual(levels,[]);assert.equal(a.routeState().activeWorkTab,'planos');a.backToPrevious();assert.equal(a.routeState().currentView,'inicio');
  const creator=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  assert.match(creator,/window\.LQDDPlanBack=/);assert.match(creator,/closeEditorDrawer\(\);draw\(\);return true/);assert.match(creator,/checkpoint\(true\)/);
+});
+
+test('v225 · herramientas persistentes: tramos repetidos, huecos, mobiliario, borrar y desactivar',()=>{
+ const source=fs.readFileSync('src/modules/plans/plan-creator.js','utf8'),nodes=new Map();
+ function get(k){if(!nodes.has(k))nodes.set(k,{style:{},dataset:{},value:'',classList:{toggle(){}},setAttribute(){},getBoundingClientRect:()=>({width:400,height:400,left:0,top:0,right:400,bottom:400})});return nodes.get(k)}
+ const ctx={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{},confirm:()=>true,getNode:get};
+ vm.runInNewContext(source.replace(/\}\)\(\);\s*$/,'globalThis.api={onDown,onUp,onMove,toggleDrawingTool,startTemplate,setup:p=>{current=p;root={querySelector:s=>getNode(s),querySelectorAll:()=>[]};catalogKind="bed";tool="select";scale=100;draw=()=>{};renderSelection=()=>{};status=()=>{}},mode:()=>tool};})();'),ctx);
+ const a=ctx.api,p={id:'p',walls:[],openings:[],elements:[]};a.setup(p);
+ const pointer=(x,y,id=1,extra={})=>({clientX:x,clientY:y,pointerId:id,currentTarget:{setPointerCapture(){}},...extra});
+ get('#pcThickness').value='.15';get('#pcDefaultHeight').value='2.5';get('#pcDoorWidth').value='.6';get('#pcDefaultDoorHeight').value='2.1';
+ const tap=(x,y)=>a.onDown(pointer(x,y));
+ assert.equal(a.toggleDrawingTool('wall'),'wall');assert.equal(p.walls.length,0);
+ tap(100,200);assert.equal(p.walls.length,0);tap(300,200);assert.equal(p.walls.length,1);assert.equal(a.mode(),'wall');
+ tap(300,200);tap(300,100);assert.equal(p.walls.length,2);assert.equal(a.mode(),'wall');
+ // Pressing the same tool ends its operation; changing to another tool is explicit.
+ assert.equal(a.toggleDrawingTool('wall'),'select');assert.equal(a.toggleDrawingTool('partition'),'partition');
+ tap(100,300);tap(300,300);assert.equal(p.walls.at(-1).kind,'partition');assert.equal(a.mode(),'partition');
+ assert.equal(a.toggleDrawingTool('door'),'door');tap(200,200);tap(200,300);assert.equal(p.openings.length,2);assert.equal(a.mode(),'door');
+ assert.equal(a.toggleDrawingTool('element'),'element');tap(60,60);tap(60,340);assert.equal(p.elements.length,2);assert.equal(a.mode(),'element');
+ a.toggleDrawingTool('delete');const before=p.elements.length;
+ // A second finger cancels the queued destructive tap; a lone tap commits on release.
+ a.onDown(pointer(60,60,1,{pointerType:'touch',isPrimary:true}));a.onDown(pointer(65,65,2,{pointerType:'touch',isPrimary:false}));a.onUp(pointer(60,60,1,{pointerType:'touch',isPrimary:true,type:'pointerup'}));assert.equal(p.elements.length,before);
+ a.onDown(pointer(60,60,1,{pointerType:'touch',isPrimary:true}));assert.equal(p.elements.length,before);
+ a.onUp(pointer(60,60,1,{pointerType:'touch',isPrimary:true,type:'pointerup'}));assert.equal(p.elements.length,before-1);assert.equal(a.mode(),'delete');
+ tap(60,340);assert.equal(p.elements.length,0);assert.equal(a.mode(),'delete');
+ assert.equal(a.toggleDrawingTool('delete'),'select');
+ a.startTemplate('rect');assert.equal(a.mode(),'template');tap(320,240);tap(380,310);assert.equal(a.mode(),'template');a.startTemplate('rect');assert.equal(a.mode(),'select');
 });
