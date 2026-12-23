@@ -1670,3 +1670,6 @@ dialog.ops{margin:auto}
 #planCreatorMount [data-pc-place-element].active,
 #planCreatorMount [data-pc-trace].active,
 #planCreatorMount [data-pc-trace-kind].active{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+
+#planCreatorMount #pcWallQuick [data-pc-wall-links][aria-pressed="true"]{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
+#planCreatorMount #pcWallQuick button{min-width:0;white-space:normal;flex:1 1 0}
