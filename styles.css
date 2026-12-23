@@ -1649,3 +1649,14 @@ dialog.ops{margin:auto}
 #pcScanLegend{font-size:11px;color:#c3d7e8}
 .pc-scan-row strong{font-size:14px}
 .pc-scan-row button{min-height:44px}
+
+.dxf-upload{margin-top:8px}
+.dxf-import-panel{display:grid;gap:12px;padding:12px;border:1px solid #536e88;border-radius:12px;background:#102234;margin:12px 0}
+.dxf-import-panel[hidden]{display:none}
+.dxf-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dxf-import-panel label{display:grid;gap:5px;color:#d4e5f6}
+.dxf-import-panel select{width:100%;padding:10px;border:1px solid #536e88;border-radius:8px;background:#0e1b2b;color:#fff}
+.dxf-layers{max-height:180px;overflow:auto;display:grid;gap:6px;padding:4px}
+.dxf-layers label,.dxf-import-panel .pc-snap-toggle{display:flex;align-items:center;gap:8px;font-size:13px;overflow-wrap:anywhere}
+.dxf-layers input{width:18px;height:18px;flex:none}
+.dxf-preview{width:100%;max-height:46dvh;object-fit:contain;background:white;border-radius:8px}
