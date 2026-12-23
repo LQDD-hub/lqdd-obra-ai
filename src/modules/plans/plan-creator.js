@@ -2461,6 +2461,17 @@ function openEditorDrawer(kind){
  $('.pc-drawer-body',drawer).scrollTop=0;
  const body=$('.pc-drawer-body',drawer);body.querySelectorAll('details[open]').forEach(d=>{if(kind==='model'&&d.id==='pcModelPanel')drawModel();if(kind==='more'&&d.id==='pcTechnical')drawTechnical()});
 }
+// Atrás cierra únicamente el panel superior; conserva el plano, la selección y el borrador.
+window.LQDDPlanBack=()=>{
+ const panel=$('#planCreatorPanel');
+ if(!root?.isConnected||!current||!panel?.open||projectId!==window.LQDDPlanCreatorProjectId?.())return false;
+ const drawer=$('#pcEditorDrawer',root);
+ if(drawer&&!drawer.hidden){modelGesture=null;closeEditorDrawer();draw();return true}
+ if(!checkpoint(true)){status('No se pudo proteger el borrador. Guarda el plano antes de salir.',true);return true}
+ drag=null;pending=null;modelGesture=null;setTool('select');
+ root.classList.remove('pc-expanded');updateFullscreenButton();panel.open=false;
+ const list=$('#pcSavedOverview');(list||panel).scrollIntoView?.({block:'start'});return true;
+};
 function setRoomOverlay(on){
  roomOverlay=!!on;
  const checkbox=$('#pcRoomLabels',root),button=$('[data-pc-room-overlay]',root);
@@ -2604,7 +2615,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v223</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v224</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="design" aria-expanded="false">Diseñador</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

@@ -27,5 +27,5 @@ test('DXF detecta huecos en ejes sin decidir por el usuario si son puertas o ven
 });
 test('DXF accesible en Planos, archivo local y módulos coherentes en PWA',()=>{
  const app=fs.readFileSync('app.js','utf8'),html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
- assert.match(app,/id="projectDxfFile"/);assert.match(html,/plan-dxf\.js\?v=223/);assert.match(sw,/plan-dxf\.js\?v=223/);
+ assert.match(app,/id="projectDxfFile"/);assert.match(html,/plan-dxf\.js\?v=224/);assert.match(sw,/plan-dxf\.js\?v=224/);
 });
