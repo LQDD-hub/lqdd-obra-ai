@@ -60,7 +60,7 @@ function translatePlan(data){
   }
  }
  for(const r of rooms)add(r.points,true,r.height);
- plan.sourceRoomLabels=[...(data.labels||[]).filter(l=>typeof l.text==='string'&&(!window.LQDDPlanDesigner||window.LQDDPlanDesigner.labelType(l.text))&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({...metric(l),text:l.text.slice(0,100)})),...rooms.filter(r=>r.name&&r.points?.length).map(r=>({...metric(roomCenter(r.points)),text:r.name}))];
+ plan.sourceRoomLabels=[...(data.labels||[]).filter(l=>typeof l.text==='string'&&(!window.LQDDPlanDesigner||window.LQDDPlanDesigner.labelType(l.text))&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({...metric(l),text:l.text.slice(0,100),...(l.pdfArea>0?{pdfArea:l.pdfArea}:{})})),...rooms.filter(r=>r.name&&r.points?.length).map(r=>({...metric(roomCenter(r.points)),text:r.name}))];
  for(const o of objects)if(o.type==='wall')add(o.points,false,o.height);
  for(const o of objects.filter(o=>['door','window'].includes(o.type))){
   if(o.points.length<2){skipped++;continue}
@@ -112,13 +112,20 @@ async function importDrawing(data){
    if(region){const r=region.sourceRegion;ctx.drawImage(original.base,r.x,r.y,r.width,r.height,0,0,canvas.width,canvas.height)}else ctx.drawImage(data.base,0,0,canvas.width,canvas.height);
    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
    if(!blob)throw Error('No se pudo preparar el fondo.');
-   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source,scaleConfirmed:data.scaleConfirmed!==false,graphicalScale:!!data.graphicalScale,...(data.dxf&&data.dxfWalls?.length?{dxfAxes:true}:{}),...(data.sourceRegion?{crop:data.sourceRegion,originalWidth:data.originalWidth,originalHeight:data.originalHeight}:{})};
+   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source,scaleConfirmed:data.scaleConfirmed!==false,graphicalScale:!!data.graphicalScale,scaleDenominator:data.scaleDenominator,...(data.dxf&&data.dxfWalls?.length?{dxfAxes:true}:{}),...(data.sourceRegion?{crop:data.sourceRegion,originalWidth:data.originalWidth,originalHeight:data.originalHeight}:{})};
    await backgroundFile(ref.id,blob);next.background=ref;
    try{
-    const detected=data.dxf&&data.dxfWalls?.length?{walls:[],gaps:dxfAxisGaps(next.walls)}:analyzeRasterCanvas(canvas,ref);
+    let detected=data.dxf&&data.dxfWalls?.length?{walls:[],gaps:dxfAxisGaps(next.walls)}:null;
     if(data.pdfVectors&&window.LQDDPlanPdfVector)try{
-     const result=window.LQDDPlanPdfVector.detect(data.pdfVectors,data,detected.walls);
-     if(result.walls.length){
+     const result=window.LQDDPlanPdfVector.detect(data.pdfVectors,data,()=>{
+      detected??=analyzeRasterCanvas(canvas,ref);
+      return detected.walls;
+     });
+     if(result.hatched){
+      // A dense CAD hatch already represents a complete band. Adding the
+      // raster edges here would duplicate walls and close real openings.
+      detected={walls:result.walls,gaps:result.gaps};ref.pdfVectorWalls=result.walls.length;
+     }else if(result.walls.length){
       const combined=[...result.walls,...detected.walls.filter(w=>!result.walls.some(v=>scanWallOverlap(v,w)))];
       const gaps=scanGaps(combined);
       for(const gap of detected.gaps){const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.25);if(match){if(gap.type)match.type=gap.type}else gaps.push(gap)}
@@ -129,10 +136,18 @@ async function importDrawing(data){
       for(const g of detected.gaps){const type=window.LQDDPlanPdfVector.classify(g,result);if(type){g.type=type;g.confidence='pdf-vector-symbol'}}
      }
     }catch(error){console.warn('Se conserva el reconocimiento visual del PDF.',error)}
-    mergeScan(next,detected);
+    mergeScan(next,detected||analyzeRasterCanvas(canvas,ref));
     if(data.dxf&&data.dxfWalls?.length){next.scanReview.pending=true;next.scanReview.walls=next.walls.length;}
     if(next.scanReview?.walls)ref.opacity=.36;
-    if(window.LQDDPlanDesigner){const found=window.LQDDPlanDesigner.identify(next,enclosures(next.walls));next.roomNames??={};for(const r of found)if(r.source==='Texto del PDF / anotación')next.roomNames[r.key]=r.name;}
+    if(window.LQDDPlanDesigner){
+     const found=window.LQDDPlanDesigner.identify(next,enclosures(next.walls));
+     next.roomNames??={};
+     for(const r of found)if(r.source==='Texto del PDF / anotación'){
+      next.roomNames[r.key]=r.name;
+      const labels=next.sourceRoomLabels.filter(l=>l.pdfArea>0&&l.text===r.name);
+      if(labels.length===1){next.pdfAreas??={};next.pdfAreas[r.key]=labels[0].pdfArea}
+     }
+    }
    }catch{next.scanReview={pending:true,walls:0,gaps:[],error:'No se pudo analizar esta imagen; el fondo sigue disponible para calcar.'}}
   }
   if(root!==mountPoint||!root.isConnected||id!==projectId||id!==window.LQDDPlanCreatorProjectId?.())return;
@@ -425,6 +440,10 @@ function scanOpeningGeometry(plan,g,type){
  const base={id:uid(),type,width:g.width,height,sill,source:'scan-suggestion',...(door?{swingAngle:90}:{})};
  if(wall){
   if(plan.openings.some(o=>o.wallId===wall.w.id&&Math.abs(o.t-wall.t)*wall.len<(o.width+base.width)/2-.001))return null;
+  if(door&&g.right!==undefined){
+   const reversed=(wall.w.x2-wall.w.x1)*(g.x2-g.x1)+(wall.w.y2-wall.w.y1)*(g.y2-g.y1)<0;
+   base.right=!!g.right!==reversed;base.outside=!!g.outside!==reversed;
+  }
   return {opening:{...base,t:wall.t,wallId:wall.w.id}};
  }
  const gap=gapAtPoint(p,plan.walls,.15);
@@ -1383,10 +1402,10 @@ function planRooms(){
  const rooms=enclosures(current.walls),inside=rooms.map(r=>roomInterior(r,current.walls));
  el.textContent=rooms.length?rooms.length+' estancia(s) · '+fmt(rooms.reduce((s,r)=>s+r.area,0))+' m² entre ejes'+(inside.every(Boolean)?' · '+fmt(inside.reduce((s,r)=>s+r.area,0))+' m² interiores estimados':''):'Cierra el contorno uniendo los extremos para medir el suelo.';
  if(!list)return;
- const signature=JSON.stringify(rooms.map((r,i)=>[r.key,fmt(r.area),fmt(r.perimeter),roomName(r,i),inside[i]?.area,inside[i]?.perimeter,current.roomFinishes?.[r.key]]));
+ const signature=JSON.stringify(rooms.map((r,i)=>[r.key,fmt(r.area),fmt(r.perimeter),roomName(r,i),inside[i]?.area,inside[i]?.perimeter,current.roomFinishes?.[r.key],current.pdfAreas?.[r.key]]));
  if(list.dataset.signature===signature)return;
  list.dataset.signature=signature;
- list.innerHTML=rooms.length?rooms.map((r,i)=>'<div class="pc-room-row"><label>Estancia '+(i+1)+'<input type="text" data-pc-room-name="'+safe(r.key)+'" maxlength="60" value="'+safe(roomName(r,i))+'"></label><strong>'+fmt(r.area)+' m²</strong><small>Entre ejes · Perímetro '+fmt(r.perimeter)+' m</small><small>'+ (inside[i]?'Interior estimado: '+fmt(inside[i].area)+' m² · '+fmt(inside[i].perimeter)+' m de perímetro':'Interior no calculable con seguridad: revisa el contorno y mide manualmente.')+'</small><label class="pc-room-finish">Pavimento (vista 3D)<select data-pc-room-finish="'+safe(r.key)+'">'+Object.entries(floorFinishes).map(([k,f])=>'<option value="'+k+'" '+((current.roomFinishes?.[r.key]||'none')===k?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label></div>').join(''):'<p class="field-help">Une los muros para detectar estancias y calcular su superficie entre ejes.</p>';
+ list.innerHTML=rooms.length?rooms.map((r,i)=>'<div class="pc-room-row"><label>Estancia '+(i+1)+'<input type="text" data-pc-room-name="'+safe(r.key)+'" maxlength="60" value="'+safe(roomName(r,i))+'"></label><strong>'+fmt(r.area)+' m²</strong><small>Entre ejes · Perímetro '+fmt(r.perimeter)+' m</small>'+(current.pdfAreas?.[r.key]?'<small>PDF original · '+fmt(current.pdfAreas[r.key])+' m²</small>':'')+'<small>'+ (inside[i]?'Interior estimado: '+fmt(inside[i].area)+' m² · '+fmt(inside[i].perimeter)+' m de perímetro':'Interior no calculable con seguridad: revisa el contorno y mide manualmente.')+'</small><label class="pc-room-finish">Pavimento (vista 3D)<select data-pc-room-finish="'+safe(r.key)+'">'+Object.entries(floorFinishes).map(([k,f])=>'<option value="'+k+'" '+((current.roomFinishes?.[r.key]||'none')===k?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label></div>').join(''):'<p class="field-help">Une los muros para detectar estancias y calcular su superficie entre ejes.</p>';
 }
 function roomCenter(points){return {x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length}}
 function roomLabelPlacement(r,width,height,items,plan=current){
@@ -2620,10 +2639,10 @@ function organizeWorkspace(){
  const first=$('#pcObjectQuick',root);first.before(contextTools);contextTools.append(first,$('#pcWallQuick',root),$('#pcGroupQuick',root));contextTools.insertAdjacentHTML('beforeend','<div id="pcDoorPresetQuick" class="pc-door-presets" hidden>'+doorPresetButtons()+'</div><div id="pcScanQuick" class="pc-smart-tools" hidden><button type="button" class="small-button" data-pc-drawer="review" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-background-toggle>Original</button></div><span id="pcContextHint">Toca una pieza para ajustarla</span>');
  if(!calibrated()){
   const badge=document.createElement('div');badge.className='pc-draft-state pc-calibration-banner';
-  badge.innerHTML='<span>Escala provisional</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
+  badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v226</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v227</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="design" aria-expanded="false">Diseñador</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -2666,8 +2685,8 @@ function onClick(e){
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-pc-calibrate'))return startCalibration();
  if(b.hasAttribute('data-pc-confirm-scale')){
-  if(!current.background?.graphicalScale||!confirm('¿Confirmas que la escala gráfica detectada coincide con la del documento? Si tienes dudas, calibra una distancia conocida.'))return;
-  snapshot();current.background.scaleConfirmed=true;current.background.graphicalScale=false;render();draw();status('Escala gráfica confirmada. Revisa las medidas en obra.');return;
+  if(!current.background?.graphicalScale||!confirm('¿Has comprobado la escala detectada con una cota conocida del plano? Si tienes dudas, calibra una distancia conocida.'))return;
+  snapshot();current.background.scaleConfirmed=true;current.background.graphicalScale=false;render();draw();status('Escala confirmada. Revisa las medidas en obra.');return;
  }
  if(b.dataset.pcDrawer)return openEditorDrawer(b.dataset.pcDrawer);
  if(b.hasAttribute('data-pc-design-generate'))return generateDesigner();

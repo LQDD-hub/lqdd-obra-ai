@@ -104,14 +104,14 @@ function currentDimension(){
 function focusedDoor(){const key=currentDimension();return key?.startsWith('o:')&&objects[Number(key.slice(2))]?.type==='door'?objects[Number(key.slice(2))]:null}
 function suggestedRegion(ratio=scale||base?.lqddGraphicalScale?.ratio){
  const reader=window.LQDDPlanImport,designer=window.LQDDPlanDesigner;if(!base||!reader||!designer||!ratio)return null;
- return reader.dwellingRegion(base.lqddRoomLabels||[],ratio,base.naturalWidth||base.width,base.naturalHeight||base.height,designer.labelType);
+ return base.lqddAreaRegion||reader.dwellingRegion(base.lqddRoomLabels||[],ratio,base.naturalWidth||base.width,base.naturalHeight||base.height,designer.labelType);
 }
 function advancedOpen(){return !!$('#lqddAdvanced')?.open}
 function syncViewerControls(){
  const advanced=advancedOpen(),calibrating=mode==='calibrate';
  const bar=$('#lqddDimensionBar');if(bar)bar.hidden=!advanced;
  layer?.classList?.toggle('is-reference',!advanced&&!calibrating);
- const badge=$('#lqddScaleState'),proposal=base?.lqddGraphicalScale;if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':proposal?'Escala gráfica detectada · 0–4 m':'Escala sin calibrar';
+ const badge=$('#lqddScaleState'),proposal=base?.lqddGraphicalScale;if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':proposal?proposal.source+' · confirmar':'Escala sin calibrar';
  const hint=$('#lqddImportScope');if(hint){const r=suggestedRegion();hint.hidden=!r;if(r)$('#lqddScopeLabel').textContent='Usar solo la zona de vivienda ('+r.labels+' rótulos detectados)'}
  const cancel=$('#lqddCalibrationCancel');if(cancel)cancel.hidden=!(calibrating||!$('#lqddScaleForm')?.hidden);
 }
@@ -222,7 +222,7 @@ async function sendToCreator(freshVector=false){
   if(original.lqddReadVectors){msg('Leyendo líneas vectoriales del PDF…');try{pdfVectors=await original.lqddReadVectors()}catch(err){console.warn('Geometría vectorial no disponible; se usa reconocimiento visual.',err)}}
   if(original!==base||origin!==key()||!original.isConnected)return;
   save(false);
-  const imported=await window.LQDDImportDrawing({base,width,height,ratio,pdfVectors,scaleConfirmed,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v223':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v227':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;if(reread)reread.disabled=false;button.textContent=originalLabel}
 }
@@ -276,7 +276,7 @@ function askScale(forCopy=false){
  layer.classList.remove('is-editing');layer.style.touchAction='pan-x pan-y pinch-zoom';
  $('#lqddMove')?.classList.remove('is-active');
  for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
- $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value=base?.lqddGraphicalScale?'4':'';
+ $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value=base?.lqddGraphicalScale?.meters?'4':'';
  paint();msg(forCopy?'Para convertir el plano original a piezas editables, introduce una distancia real conocida. Después detectaremos los muros y posibles huecos.':'Introduce la distancia real de una cota visible.');
  $('#lqddScaleForm').scrollIntoView({block:'nearest'});
 }
@@ -444,7 +444,7 @@ function mount(){
  if(base instanceof HTMLImageElement&&!base.complete)base.addEventListener('load',()=>{if(base===baseElement())fit()},{once:true});
  layer.classList.toggle('is-editing',mode!=='idle');layer.style.touchAction=mode!=='idle'?'none':'pan-x pan-y pinch-zoom';
  ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;const reread=$('#lqddVectorReread');if(reread)reread.hidden=!base.lqddReadVectors;list();
- if(newDocument){$('#lqddUseRegion').checked=true;msg(scale?'Escala guardada. Puedes abrir el editor profesional.':base.lqddGraphicalScale?'Escala gráfica detectada. Confírmala dentro del editor.':'Abre el editor único. Allí puedes calibrar una distancia conocida.')}
+ if(newDocument){$('#lqddUseRegion').checked=true;msg(scale?'Escala guardada. Puedes abrir el editor profesional.':base.lqddGraphicalScale?base.lqddGraphicalScale.source+'. Confírmala dentro del editor.':'Abre el editor único. Allí puedes calibrar una distancia conocida.')}
 }
 
 function open(){

@@ -68,11 +68,13 @@ test('Muros y huecos quedan editables inmediatamente; tocar fuera no altera geom
  root={querySelector:s=>s==='#pcCanvas'?canvas:{value:s==='#pcThickness'?'.15':s==='#pcDoorWidth'?'.82':s==='#pcDefaultDoorHeight'?'2.1':'2.5'},querySelectorAll:()=>[]};
  status=renderSelection=draw=updateHistoryButtons=closeEditorDrawer=()=>{};setTool=v=>tool=v;},
  mode:v=>tool=v,state:()=>({tool,selected,pending,history:undoStack.length})};})();`),context);
- const a=context.api,p={walls:[],openings:[],elements:[]};a.setup(p);a.startPiece('wall');assert.equal(p.walls.length,1);assert.equal(a.state().tool,'select');assert.equal(a.state().pending,null);assert.equal(a.state().selected.id,p.walls[0].id);
+ const a=context.api,p={walls:[],openings:[],elements:[]};a.setup(p);
  const tap=(x,y)=>a.onDown({clientX:x,clientY:y,pointerId:1,currentTarget:{},button:0});
- tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,1);
- a.mode('door');tap(200,200);assert.equal(p.openings.length,1);assert.equal(a.state().selected.id,p.openings[0].id);assert.equal(a.state().tool,'select');assert.equal(a.state().pending,null);
- tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,2);
+ a.startPiece('wall');tap(100,200);tap(300,200);
+ assert.equal(p.walls.length,1);assert.equal(a.state().tool,'wall');assert.equal(a.state().pending,null);assert.equal(a.state().selected.id,p.walls[0].id);
+ a.startPiece('wall');assert.equal(a.state().tool,'select');tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,1);
+ a.startPiece('door');tap(200,200);assert.equal(p.openings.length,1);assert.equal(a.state().selected.id,p.openings[0].id);assert.equal(a.state().tool,'door');assert.equal(a.state().pending,null);
+ a.startPiece('door');assert.equal(a.state().tool,'select');tap(350,350);assert.equal(a.state().selected,null);assert.equal(a.state().history,2);
 });
 test('Vista inicial limpia, m² opcional y sin botón de terminar; controles secundarios se conservan',()=>{
  assert.match(source,/let roomOverlay=false/);assert.match(source,/\(roomOverlay\|\|clean\)&&!drag/);
@@ -87,12 +89,17 @@ function groupAPI(){
  const canvas={getBoundingClientRect:()=>({width:400,height:400,left:0,top:0})};
  root={querySelector:s=>s==='#pcCanvas'?canvas:{value:s==='#pcThickness'?'.15':'2.5'},querySelectorAll:()=>[]};
  status=renderSelection=draw=updateHistoryButtons=closeEditorDrawer=fitPlan=()=>{};setTool=v=>tool=v;},
- state:()=>({selected,tool,history:undoStack.length,drag}), filter:f=>pickFilter=f, select:(kind,id)=>selected={kind,id},snap:v=>snapEnabled=v};})();`),context);
+ moveTool:()=>setTool('select'),state:()=>({selected,tool,history:undoStack.length,drag}), filter:f=>pickFilter=f, select:(kind,id)=>selected={kind,id},snap:v=>snapEnabled=v};})();`),context);
  return context.api;
 }
 const evt=(x,y)=>({clientX:x,clientY:y,pointerId:1,currentTarget:{},button:0});
-test('Plantilla de un toque: selecciona todo, arrastra desde dentro, deselecciona fuera y vuelve a seleccionar todo',()=>{
- const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);a.startTemplate('rect');
+// Las herramientas permanecen activas hasta que el usuario elige Mover.
+function placeTemplate(a,kind){
+ a.startTemplate(kind);a.onDown(evt(100,125));a.onDown(evt(300,275));
+ assert.equal(a.state().tool,'template');a.moveTool();
+}
+test('Plantilla de dos esquinas: selecciona todo, arrastra desde dentro, deselecciona fuera y vuelve a seleccionar todo',()=>{
+ const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);placeTemplate(a,'rect');
  assert.equal(p.walls.length,4);const group=p.walls[0].groupId;assert.ok(group);assert.ok(p.walls.every(w=>w.groupId===group));assert.equal(a.state().selected.kind,'group');assert.equal(a.state().history,1);
  let b=a.groupBounds(p.walls);near(b.width,4);near(b.height,3);
  a.onDown(evt(200,200));a.onMove(evt(250,225));a.onUp(evt(250,225));b=a.groupBounds(p.walls);near(b.x,1);near(b.y,.5);near(b.width,4);near(a.enclosures(p.walls)[0].area,12);
@@ -101,31 +108,31 @@ test('Plantilla de un toque: selecciona todo, arrastra desde dentro, deseleccion
  a.filter('walls');const w=p.walls[0];assert.equal(a.pickPiece({x:(w.x1+w.x2)/2,y:w.y1}).kind,'wall');
 });
 test('Redimensionar cuadrado con una esquina anclada: mantiene cuatro muros y lados iguales; L y dos habitaciones mantienen su estructura',()=>{
- const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);a.startTemplate('square');
+ const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);placeTemplate(a,'square');
  const old=a.groupBounds(p.walls),ids=p.walls.map(w=>w.id);const start=evt(200+old.right*50,200+old.bottom*50);
  a.onDown(start);assert.equal(a.state().drag.kind,'group-resize');a.onMove(evt(start.clientX+50,start.clientY+25));a.onUp(evt(start.clientX+50,start.clientY+25));
  const b=a.groupBounds(p.walls);near(b.width,old.width+1);near(b.height,b.width);near(b.left,old.left);near(b.top,old.top);assert.deepEqual(p.walls.map(w=>w.id),ids);
  for(const [kind,count,rooms] of [['l',6,1],['split',5,2]]){
-  const q={walls:[],openings:[],elements:[]};a.setup(q);a.startTemplate(kind);const z=a.groupBounds(q.walls),moved=a.groupResize(q.walls,z,'nw',-.5,-1,false);
+  const q={walls:[],openings:[],elements:[]};a.setup(q);placeTemplate(a,kind);const z=a.groupBounds(q.walls),moved=a.groupResize(q.walls,z,'nw',-.5,-1,false);
   assert.equal(moved.length,count);assert.equal(a.enclosures(moved).length,rooms);near(a.groupBounds(moved).width,z.width+.5);near(a.groupBounds(moved).height,z.height+1);
  }
 });
 test('Puertas y ventanas conservan id, ancho y pared al mover o girar y bloquean reducciones incompatibles',()=>{
- const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);a.startTemplate('rect');const w=p.walls[0],opening={id:'door',wallId:w.id,type:'door',t:.5,width:.9,height:2.1,sill:0};p.openings.push(opening);
+ const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);placeTemplate(a,'rect');const w=p.walls[0],opening={id:'door',wallId:w.id,type:'door',t:.5,width:.9,height:2.1,sill:0};p.openings.push(opening);
  const before=JSON.stringify(opening);a.onDown(evt(200,200));a.onMove(evt(250,250));a.onUp(evt(250,250));assert.equal(JSON.stringify(p.openings[0]),before);
  a.rotateGroup(90);assert.equal(JSON.stringify(p.openings[0]),before);near(a.groupBounds(p.walls).width,3);near(a.groupBounds(p.walls).height,4);
  const b=a.groupBounds(p.walls),tooSmall=a.groupResize(p.walls,b,'se',-b.width,-b.height,false);assert.equal(a.groupGeometryValid(tooSmall,[]),false);
  a.duplicateGroup();assert.equal(p.walls.length,8);assert.equal(p.openings.length,2);assert.notEqual(p.openings[1].wallId,opening.wallId);near(p.openings[1].width,.9);
 });
 test('Encaje magnético conserva el conjunto rígido y evita muros parcialmente superpuestos',()=>{
- const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);a.startTemplate('rect');a.snap(true);
+ const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);placeTemplate(a,'rect');a.snap(true);
  const b=a.groupBounds(p.walls),other=wall('other',b.right+1,b.top-2,b.right+1,b.top);
  const d=a.groupTranslation(p.walls,.88,.04,[other],.3);near(d.x,1);near(d.y,0);
  assert.equal(a.collinearOverlap(wall('1',0,0,4,0),wall('2',3,0,6,0)),true);
  assert.equal(a.collinearOverlap(wall('1',0,0,4,0),wall('2',4,0,6,0)),false);
 });
 test('Editar un muro del conjunto continúa uniendo sus esquinas y tabique en T, y permite agrupar una plantilla antigua sin adivinarla',()=>{
- const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);a.startTemplate('split');const w=p.walls[0],lines=a.connectedGroupEdit(p.walls,{...w,y1:w.y1-1,y2:w.y2-1});
+ const a=groupAPI(),p={walls:[],openings:[],elements:[]};a.setup(p);placeTemplate(a,'split');const w=p.walls[0],lines=a.connectedGroupEdit(p.walls,{...w,y1:w.y1-1,y2:w.y2-1});
  assert.equal(a.enclosures(lines).length,2);const tab=lines.find(z=>z.kind==='partition');near(tab.y1,w.y1-1);assert.equal(a.groupGeometryValid(lines,[]),true);
  const old={walls:a.templateSegments('l',{x:0,y:0},{x:4,y:3}).map((z,i)=>({...z,id:'old'+i,height:2.5,thickness:.15})),openings:[],elements:[]};a.setup(old);assert.equal(a.pickPiece({x:1,y:0}).kind,'wall');
  a.select('wall','old0');a.groupOldContour();assert.ok(old.walls.every(w=>w.groupId===old.walls[0].groupId));assert.equal(a.state().selected.kind,'group');assert.equal(a.enclosures(old.walls).length,1);
