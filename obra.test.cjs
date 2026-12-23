@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=205'));assert.ok(sw.includes(path+'?v=205'));}
- assert.ok(sw.includes('lqdd-obra-ai-v205'));assert.ok(script.includes("register('./sw.js?v=205'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=206'));assert.ok(sw.includes(path+'?v=206'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v206'));assert.ok(script.includes("register('./sw.js?v=206'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1878,4 +1878,16 @@ test('v205 · las placas y todos los accesorios del tabique y techo tienen minia
  assert.ok(fs.statSync(asset).size<100000);
  assert.ok(fs.readFileSync('sw.js','utf8').includes(asset));
  assert.ok(fs.readFileSync('styles.css','utf8').includes(asset));
+});
+
+test('v206 · el lado del techo se explica claramente y el cálculo de 31,45 m² conserva sus dimensiones',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const state={...c.initial(),job:'ceiling',mode:'direct',area:31.45,length:3.7,waste:5};
+ const html=c.fields(state,d);
+ assert.match(html,/Medida de uno de los lados del techo \(m\)/);
+ assert.match(html,/Mide de pared a pared \(no la altura\)/);
+ assert.doesNotMatch(html,/Largo real de la estancia/);
+ const calculated=c.compute(state),rectangle=c.compute({...state,mode:'size',height:8.5});
+ assert.deepEqual(calculated.items.map(x=>[x.name,x.calculated,x.referencePrice]),rectangle.items.map(x=>[x.name,x.calculated,x.referencePrice]));
+ assert.ok(calculated.items.every((x,i)=>Math.abs(x.quantity-rectangle.items[i].quantity)<1e-8));
 });

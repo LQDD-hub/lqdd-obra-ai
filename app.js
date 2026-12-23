@@ -2492,7 +2492,7 @@ function fields(s,d){
   if(s.job!=='ceiling')dims+=input('open',isFloor?'Descontar (m²)':'Huecos (m²)','0');
  }
  if(s.job==='ceiling'){
-  if(s.mode!=='size')dims+=input('length','Largo real de la estancia (m)','Ej. 4,50',true)+'<small class="wide">Se obtiene el ancho a partir de los m² y el largo. Solo para un techo rectangular. Divide las formas irregulares en tramos y revisa sus perímetros.</small>';
+  if(s.mode!=='size')dims+=input('length','Medida de uno de los lados del techo (m)','Ej. 4,50',true)+'<small class="wide">Mide de pared a pared (no la altura). La aplicación calcula el otro lado a partir de los m². Solo para techos rectangulares. Divide las formas irregulares en tramos y revisa sus perímetros.</small>';
   else dims+='<small class="wide">Mide el largo y ancho de una sola estancia rectangular; la altura de la habitación no interviene en la superficie.</small>';
  }
  if(s.job==='drywall'&&['direct','saved'].includes(s.mode))dims+=input('height','Alto (m)','2,50');
@@ -4570,17 +4570,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=205"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=206"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v205')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v206')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v205');
+   sessionStorage.setItem('lqdd-sw-reloaded','v206');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=205',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=206',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=205'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=206'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
