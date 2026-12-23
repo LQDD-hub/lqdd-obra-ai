@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=200'));assert.ok(sw.includes(path+'?v=200'));}
- assert.ok(sw.includes('lqdd-obra-ai-v200'));assert.ok(script.includes("register('./sw.js?v=200'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=201'));assert.ok(sw.includes(path+'?v=201'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v201'));assert.ok(script.includes("register('./sw.js?v=201'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -633,22 +633,22 @@ test('Control · material necesario incluso con stock, precio de compra, persona
  d.materials=[tile,glue];
  d.inventory={[a.supply(tile,d).key]:{stock:'45',price:'16,00'},[a.supply(glue,d).key]:{stock:'6'}};
  d.budgetQuote={vatRate:21,uplift:10,discountRate:0};
- d.budget=[{id:'m1',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:30,unitPrice:15},{id:'m2',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:6,unitPrice:11},{id:'job',type:'labor',quantity:3,unitPrice:120,costUnitPrice:120},{id:'l1',source:'labour',sourceId:'job',quantity:3,unitPrice:120},{id:'transport',quantity:1,unitPrice:25}];
+ d.budget=[{id:'m1',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:30,unitPrice:15},{id:'m2',source:'materials-calculation',sourceId:'g',calculationGroupId:'g',quantity:6,unitPrice:11},{id:'job',type:'labor',quantity:3,unitPrice:120,costUnitPrice:120},{id:'l1',source:'labour',sourceId:'job',quantity:3,unitPrice:120},{id:'transport',name:'Transporte',quantity:1,unitPrice:25}];
  d.journal=[{kind:'Materiales',units:1,rate:300},{kind:'Jornada',units:8,rate:15},{kind:'Transporte',units:1,rate:30},{kind:'Cobro',units:1,rate:200},{kind:'Materiales',units:1,rate:999,removed:true},{kind:'Antes',units:1,rate:999}];
  let c=a.costs(d);
  assert.equal(c.value.required,546);assert.equal(c.value.covered,546);assert.equal(c.value.purchase,0);
- assert.equal(c.planned.materials,546);assert.equal(c.planned.labour,360);assert.equal(c.planned.other,25);assert.equal(c.unsentMaterials,0);assert.equal(c.unsentJobs,0);
+ assert.equal(c.planned.materials,546);assert.equal(c.planned.labour,360);assert.equal(c.planned.transport,25);assert.equal(c.planned.other,0);assert.equal(c.unsentMaterials,0);assert.equal(c.unsentJobs,0);
  assert.equal(c.spent,450);assert.equal(c.journal.labour,120);assert.equal(c.paid,200);
  assert.equal(c.costTotal,936);assert.equal(c.q.base,991.1);assert.equal(c.margin,55.1);
- assert.match(a.renderControl(d),/Beneficio previsto/);assert.match(a.renderControl(d),/Materiales/);assert.match(a.renderControl(d),/Personal contratado/);
+ assert.match(a.renderControl(d),/Beneficio previsto/);assert.match(a.renderControl(d),/Materiales/);assert.match(a.renderControl(d),/>Personal<\/button>/);
  // Actual supera la previsión de materiales; no se suman los dos importes.
  d.journal[0].rate=600;c=a.costs(d);assert.equal(c.forecast.materials,600);assert.equal(c.costTotal,990);assert.equal(c.margin,1.1);
  // Un cierre antiguo no revisado nunca elimina costes. Los definitivos se confirman por categoría.
  d.costsComplete=true;c=a.costs(d);assert.equal(c.costTotal,990);assert.equal(c.complete,false);assert.equal(c.needsCloseReview,true);
- d.costClosure={basis:c.basis,amounts:{materials:600,labour:120,other:30}};
+ d.costClosure={basis:c.basis,amounts:{materials:600,labour:120,transport:30,other:0}};
  c=a.costs(d);assert.equal(c.costTotal,750);assert.equal(c.margin,241.1);assert.match(a.renderControl(d),/Resultado con costes cerrados/);
- assert.equal(a.closedCostAmounts({materials:599,labour:120,other:30},c.journal),null);
- assert.equal(a.closedCostAmounts({materials:600,labour:'',other:30},c.journal),null);
+ assert.equal(a.closedCostAmounts({materials:599,labour:120,transport:30,other:0},c.journal),null);
+ assert.equal(a.closedCostAmounts({materials:600,labour:'',transport:30,other:0},c.journal),null);
  d.journal.push({kind:'Jornada',units:1,rate:20});c=a.costs(d);assert.equal(c.complete,false);assert.equal(c.needsCloseReview,true);assert.equal(c.costTotal,990);
  assert.equal(d.budget.length,5);assert.equal(d.budget[0].unitPrice,15);
 });
@@ -678,7 +678,7 @@ test('Control · captura de Juan: cerrar no omite los 977,24 € de material ni 
  d.budgetQuote={vatRate:21};d.journal=[{kind:'Jornada',units:8,rate:21}];
  let c=a.costs(d);assert.equal(c.costTotal,1962.07);assert.equal(c.q.base,1728.98);assert.equal(c.margin,-233.09);
  d.costsComplete=true;c=a.costs(d);assert.equal(c.margin,-233.09);assert.equal(c.complete,false);
- d.costClosure={basis:c.basis,amounts:{materials:977.24,labour:484.83,other:500}};
+ d.costClosure={basis:c.basis,amounts:{materials:977.24,labour:484.83,transport:0,other:500}};
  c=a.costs(d);assert.equal(c.complete,true);assert.equal(c.margin,-233.09);
  const html=a.renderControl(d);assert.match(html,/data-label="Definitivo"/);assert.match(html,/data-label="Previsto"/);assert.match(html,/data-label="Anotado"/);
  d.journal.push({kind:'Cobro',units:1,rate:100});assert.equal(a.costs(d).complete,true);
@@ -793,7 +793,7 @@ test('Cierre · cero gastos: no se pide rellenar campos y se confirma resultado 
  const a=app(),d=a.dataFor();d.budget=[{type:'labor',id:'j',name:'Trabajo propio',quantity:1,unitPrice:270,costUnitPrice:0},{id:'v',source:'labour',sourceId:'j',quantity:1,unitPrice:270}];d.budgetQuote={vatRate:21,uplift:20};
  const c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),[]);assert.equal(c.margin,324);
  const amounts=a.readClosingAmounts(s.visible,()=>{throw Error('No debe leer ningún campo')},c.journal);
- assert.equal(JSON.stringify(amounts),JSON.stringify({materials:0,labour:0,other:0}));
+ assert.equal(JSON.stringify(amounts),JSON.stringify({materials:0,labour:0,transport:0,other:0}));
  d.costsComplete=true;d.costClosure={basis:c.basis,amounts};assert.equal(a.costs(d).complete,true);assert.equal(a.costs(d).margin,324);
 });
 test('Cierre · solo aparecen costes positivos autocompletados, y los ocultos computan cero',()=>{
@@ -808,9 +808,9 @@ test('Cierre · solo aparecen costes positivos autocompletados, y los ocultos co
  assert.equal(a.readClosingAmounts([...s.visible,'other'],k=>k==='other'?12:s.defaults[k],c.journal).other,12);
 });
 test('Cierre · al reabrir se conservan gastos definitivos introducidos manualmente',()=>{
- const a=app(),d=a.dataFor();const before=a.costs(d);d.costClosure={basis:before.basis,amounts:{materials:0,labour:0,other:55}};
- let c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),['other']);assert.equal(s.defaults.other,55);
- d.journal=[{kind:'Transporte',units:1,rate:60}];c=a.costs(d);s=a.closeCostSelection(d,c);assert.equal(s.defaults.other,60);
+ const a=app(),d=a.dataFor();const before=a.costs(d);d.costClosure={basis:before.basis,amounts:{materials:0,labour:0,transport:55,other:0}};
+ let c=a.costs(d),s=a.closeCostSelection(d,c);assert.deepEqual(Array.from(s.visible),['transport']);assert.equal(s.defaults.transport,55);
+ d.journal=[{kind:'Transporte',units:1,rate:60}];c=a.costs(d);s=a.closeCostSelection(d,c);assert.equal(s.defaults.transport,60);assert.equal(s.defaults.other,0);
 });
 
 test('Navegación por apartados: Ir a conserva la obra y Atrás conserva la procedencia; medición al presupuesto sin duplicar',async()=>{
@@ -1714,4 +1714,43 @@ test('v200 · elegir, editar precio, guardar, enviar al presupuesto y abrir otra
  const key=d.materials[0].calculationGroupId;
  a.openSection('materiales');root.isConnected=true;click('edit',key);let state=root.mc.snapshot().s;assert.equal(state.renderType,'site');assert.equal(state.renderSandFormat,'small');
  root.mc.load('r2');state=root.mc.snapshot().s;assert.equal(state.measurement,'r2');assert.equal(state.renderType,'standard');assert.equal(root.mc.snapshot().editing,'');assert.equal(d.materials.length,2);
+});
+
+test('v201 · Conceptos de gastos unificados, categorías y precios del ejemplo real',async()=>{
+ const a=app(true);a.target('Obra');a.openSection('control','Obra');const d=a.dataFor('Obra'),root=a.element('#projectWorkspace');
+ d.materials=[{id:'mat',name:'Material de obra',calculated:1,materialUnit:'ud',unitPrice:816.02}];
+ d.journal=[{id:'p',kind:'Jornada',name:'Manuel',date:'2026-12-23',units:1,hours:8,rate:50,paymentBasis:'day',description:'Tabique',memo:'Muy flojo'},{id:'t',kind:'Transporte',name:'Ibiza',date:'2026-12-23',units:1,rate:150,memo:'Gasolina',photo:'data:image/jpeg;base64,abc'},{id:'n',kind:'Antes',name:'Foto de antes',rate:999,units:1,photo:'data:image/jpeg;base64,def'},{id:'c',kind:'Cobro',name:'Anticipo',units:1,rate:100}];
+ let c=a.costs(d);assert.equal(c.costTotal,1016.02);assert.equal(c.spent,200);assert.equal(c.journal.transport,150);assert.equal(c.journal.other,0);assert.equal(c.journal.labour,50);assert.equal(c.paid,100);
+ let html=a.renderControl(d);
+ const options=html.match(/<select name="kind">([\s\S]*?)<\/select>/)[1];
+ assert.equal(options,'<option value="Jornada">Personal</option><option value="Transporte">Transporte</option><option value="Otros gastos">Otros gastos</option>');
+ assert.match(html,/Conceptos y gastos/);assert.doesNotMatch(html,/<h3>Por trabajador|<h3>Diario/);
+ assert.equal((html.match(/data:image\/jpeg;base64,abc/g)||[]).length,1);
+ assert.match(html,/id="ops-category-transport" hidden><td colspan="4"><details class="ops-expense"><summary><span>Ibiza<\/span><strong>150 €/);
+ assert.match(html,/Gasolina/);assert.match(html,/Tabique/);assert.match(html,/Foto de antes/);assert.match(html,/Registrar o consultar cobros/);
+ const click=root.events.click.find(fn=>fn.toString().includes("op==='toggle-category'")),invoke=async(ops,key)=>{const b={dataset:{ops,key},setAttribute(k,v){this[k]=v}};await click({target:{closest:()=>b}});return b};
+ const opened=await invoke('toggle-category','transport');assert.equal(opened['aria-expanded'],'true');assert.equal(a.element('#ops-category-transport').hidden,false);
+ const closed=await invoke('toggle-category','transport');assert.equal(closed['aria-expanded'],'false');assert.equal(a.element('#ops-category-transport').hidden,true);
+ const submit=root.events.submit.find(fn=>fn.toString().includes("f.id!=='opsEntry'")),button={disabled:false},form={id:'opsEntry',kind:'Transporte',date:'2026-12-23',concept:'Peaje',rate:'20',memo:'Autopista',isConnected:true,querySelector:()=>button};
+ await submit({target:form,preventDefault(){}});c=a.costs(d);assert.equal(c.journal.transport,170);assert.equal(c.journal.other,0);assert.equal(c.costTotal,1036.02);
+ html=a.renderControl(d);assert.match(html,/id="ops-category-transport"><td/);assert.equal((html.match(/<span>Peaje<\/span>/g)||[]).length,1);
+ await invoke('trash','t');assert.equal(a.costs(d).journal.transport,20);await invoke('restore','t');assert.equal(a.costs(d).journal.transport,170);
+ form.kind='Otros gastos';form.concept='Herramientas';form.rate='12';await submit({target:form,preventDefault(){}});assert.equal(a.costs(d).journal.other,12);
+ form.id='opsPayment';form.concept='Segundo pago';form.rate='200';await submit({target:form,preventDefault(){}});assert.equal(a.costs(d).paid,300);assert.equal(a.costs(d).spent,232);
+ assert.match(a.renderControl(d),/Segundo pago/);
+});
+
+test('v201 · cierre antiguo: no duplica el importe combinado de transporte y otros',()=>{
+ const a=app(),d=a.dataFor();
+ d.journal=[{kind:'Otros gastos',units:1,rate:15}];
+ d.costsComplete=true;d.costClosure={basis:JSON.stringify([[0,0,0],[0,0,15],0,0,0]),amounts:{materials:0,labour:0,other:40}};
+ let c=a.costs(d);assert.equal(c.complete,true);assert.equal(c.costTotal,40);
+ d.journal.push({kind:'Transporte',units:1,rate:150});
+ d.costClosure={basis:JSON.stringify([[0,0,0],[0,0,165],0,0,0]),amounts:{materials:0,labour:0,other:180}};
+ c=a.costs(d);assert.equal(c.complete,false);assert.equal(c.needsCloseReview,true);
+ const s=a.closeCostSelection(d,c);assert.equal(s.defaults.transport,150);assert.equal(s.defaults.other,30);
+ assert.equal(s.defaults.transport+s.defaults.other,180);
+ assert.equal(d.costClosure.amounts.other,180);assert.equal(d.costClosure.amounts.transport,undefined);
+ d.costClosure={basis:c.basis,amounts:a.readClosingAmounts(s.visible,k=>s.defaults[k],c.journal)};
+ assert.equal(a.costs(d).complete,true);assert.equal(a.costs(d).costTotal,180);
 });

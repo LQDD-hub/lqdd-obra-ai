@@ -1475,3 +1475,36 @@ dialog.ops{margin:auto}
 .ops [data-ops-labour-plan]>button{width:100%}
 .ops article p,.ops-worker-days p{white-space:pre-wrap}
 @media(max-width:360px){.ops [data-ops-labour-plan]{grid-template-columns:1fr}}
+
+/* Conceptos de obra: el propio resumen abre los gastos y sus justificantes. */
+.ops .ops-category-toggle{width:100%;display:flex;align-items:center;gap:7px;min-height:44px;padding:4px 0;background:transparent;color:#193447;font:inherit;font-weight:750;text-align:left;border-radius:4px}
+.ops-category-toggle::before{content:'▸';flex:none;color:#056653;font-size:1.05em}
+.ops-category-toggle[aria-expanded="true"]::before{content:'▾'}
+.ops-cost-table .ops-category-content[hidden]{display:none!important}
+.ops-cost-table .ops-category-content td{white-space:normal;text-align:left;color:#193447;padding:4px 10px 12px;background:#f2f7fa}
+.ops-cost-table .ops-category-content td::before{content:none}
+.ops .ops-expense{display:block;margin:5px 0;padding:0;border:1px solid #d5e0e9;background:white;border-radius:8px;overflow:hidden;font-size:.88rem}
+.ops .ops-expense>summary{display:flex;gap:8px;align-items:center;padding:11px 9px;min-height:44px;cursor:pointer;list-style:none;color:#193447}
+.ops .ops-expense>summary::-webkit-details-marker{display:none}
+.ops .ops-expense>summary::before{content:'▸';color:#056653;flex:none}
+.ops .ops-expense[open]>summary::before{content:'▾'}
+.ops .ops-expense>summary>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:650}
+.ops .ops-expense>summary strong{flex:none;color:#056653;font-size:inherit;white-space:nowrap}
+.ops .ops-expense>summary small{display:block;font-weight:400}
+.ops .ops-expense-detail{display:grid;gap:7px;border-top:1px solid #dbe5ed;padding:9px}
+.ops .ops-expense-detail p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:inherit}
+.ops .ops-expense-detail img{display:block;max-width:100%;max-height:360px;object-fit:contain;border-radius:8px}
+.ops .ops-expense-detail>button{justify-self:end}
+.ops .ops-expense-detail>small{overflow-wrap:anywhere}
+.ops .ops-empty{font-size:.85rem;color:#536b7d}
+.ops .ops-entry-panel,.ops .ops-payment-panel{display:block;border:0;margin:10px 0;padding:0}
+.ops .ops-entry-panel>summary,.ops .ops-payment-panel>summary{padding:12px 14px;min-height:44px;border-radius:10px;background:#e5eff6;color:#153755;font-weight:700;cursor:pointer}
+.ops .ops-entry-panel>summary{background:#056653;color:white}
+.ops .ops-entry-panel form,.ops .ops-payment-panel form{padding:10px 0;margin:0;border:0}
+.ops .ops-fields label[hidden]{display:none!important}
+@media(max-width:680px){
+ .ops-cost-table .ops-category-content:not([hidden]){display:block;padding:0}
+ .ops-cost-table .ops-category-content td{display:block;padding:6px 8px}
+ .ops-cost-table th:first-child{padding-bottom:0}
+ .ops .ops-category-toggle{min-height:40px}
+}
