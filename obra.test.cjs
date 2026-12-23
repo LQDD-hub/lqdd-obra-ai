@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=192'));assert.ok(sw.includes(path+'?v=192'));}
- assert.ok(sw.includes('lqdd-obra-ai-v192'));assert.ok(script.includes("register('./sw.js?v=192'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=193'));assert.ok(sw.includes(path+'?v=193'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v193'));assert.ok(script.includes("register('./sw.js?v=193'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1248,7 +1248,7 @@ test('Solería desde mediciones: guarda accesorios y precios y envía el coste u
  a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(m.id);
  const state=root.mc.snapshot();
  root.mc.restore({...state,s:{...state.s,tileProduct:'25073697',tileSpacing:'level3',tileWedges:false,tileSkirtingLength:12}});
- assert.match(a.element('#mcForm').innerHTML,/Separación y nivelación/);
+ assert.match(a.element('#mcForm').innerHTML,/Crucetas o calzos de nivelación/);
  assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
  assert.match(a.element('#mcPreview').innerHTML,/caja 1,44 m²/);
  const click=mc=>root.events.click[0]({target:{closest:()=>({dataset:{mc}})}});
@@ -1366,4 +1366,41 @@ test('Buscar, elegir y presupuestar una referencia del catálogo desde los 55 m�
  assert.equal(d.budget.length,d.materials.length);
  assert.ok(d.budget.every(x=>x.measurementId===m.id));
  assert.ok(Math.abs(d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0)-d.materials.reduce((n,x)=>n+x.calculated*x.unitPrice,0))<1e-8);
+});
+
+test('Calzos de 2 y 3 mm y cuñas independientes: la cuña nunca se compra por defecto',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),s={...c.initial(),job:'tileFloor',area:55,texture:'60x60',waste:5};
+ assert.equal(s.tileWedges,false);
+ const bill=options=>c.quote({...s,...options},d,c.compute({...s,...options})).items;
+ const two=bill({tileSpacing:'level2'}),three=bill({tileSpacing:'level3'});
+ assert.ok(two.some(x=>x.ref===10922814));assert.ok(!two.some(x=>x.ref===10922821||x.ref===25100809));
+ assert.ok(three.some(x=>x.ref===10922821));assert.ok(!three.some(x=>x.ref===10922814||x.ref===25100809));
+ const wedges=bill({tileSpacing:'none',tileWedges:true,tileWorkArea:5});
+ assert.equal(wedges.find(x=>x.ref===25100809).calculated,1);assert.equal(wedges.find(x=>x.ref===25100809).unitPrice,17.36);
+ assert.ok(!wedges.some(x=>x.name.startsWith('Calzos')));
+ const combined=bill({tileSpacing:'level3',tileWedges:true,tileWorkArea:5});
+ assert.equal(combined.find(x=>x.ref===25100809).calculated,1);
+ assert.ok(combined.some(x=>x.ref===10922821));
+ assert.equal(bill({tileSpacing:'level3',tileWedges:false,tileWorkArea:5}).some(x=>x.ref===25100809),false);
+ a.openSection('materiales');const root=a.element('#mc');root.mc.restore({tab:'calc',s:{...s,tileSpacing:'level2'}});
+ const form=a.element('#mcForm').innerHTML;
+ assert.match(form,/Calzos de nivelación 2 mm/);assert.match(form,/Calzos de nivelación 3 mm/);
+ assert.match(form,/Cuñas \(opcional\)/);assert.doesNotMatch(form,/calzos y cuñas/);
+ assert.doesNotMatch(form,/name="tileWedges" checked/);
+ root.mc.restore({tab:'calc',s:{...s,tileSpacing:'none'}});
+ assert.match(a.element('#mcForm').innerHTML,/name="tileWedges"/);
+});
+
+test('Migración: cantidades de cuñas guardadas se conservan; no reaparecen en cálculos sin nivelación',()=>{
+ const a=app(),c=a.materialsUI;
+ a.openSection('materiales');const root=a.element('#mc');
+ const prior={...c.initial(),job:'tileFloor',area:10,tileSpacing:'cross2',tileWedges:true};
+ delete prior.tileWedgeChoiceVersion;
+ root.mc.restore({s:prior,tab:'calc'});
+ assert.equal(root.mc.snapshot().s.tileWedges,false);
+ root.mc.restore({s:{...prior,tileSpacing:'level2'},tab:'calc'});
+ assert.equal(root.mc.snapshot().s.tileWedges,true);
+ assert.ok(c.compute(root.mc.snapshot().s).items.some(x=>x.ref===25100809));
+ root.mc.restore({s:{...prior,tileSpacing:'none',tileWedgeChoiceVersion:1},tab:'calc'});
+ assert.equal(root.mc.snapshot().s.tileWedges,true);
 });
