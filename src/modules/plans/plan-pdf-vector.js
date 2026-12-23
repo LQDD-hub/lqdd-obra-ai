@@ -14,7 +14,7 @@ function darkness(args){
  return Math.min(...values)<(Math.max(...values)<=1?.73:185)
 }
 function extract(list,viewport,OPS){
- const names=new Map(Object.entries(OPS||{}).map(([k,v])=>[v,k])),lines=[],curves=[],polygons=[],stack=[];
+ const names=new Map(Object.entries(OPS||{}).map(([k,v])=>[v,k])),lines=[],curves=[],polygons=[],rectangles=[],stack=[];
  let state={m:Array.from(viewport.transform),width:1,strokeDark:true,fillDark:true,strokeAlpha:1,fillAlpha:1,dashed:false},paths=[],path=null,clipping=false,annotation=0,limited=false,count=0;
  const save=()=>stack.push({...state,m:[...state.m]});
  const restore=()=>{if(stack.length)state=stack.pop()};
@@ -51,9 +51,9 @@ function extract(list,viewport,OPS){
      if(s.points)curves.push(s.points);else lines.push({...s,width:sw});
     }
    }
-   if(fill&&state.fillDark&&state.fillAlpha>.1&&p.segments.length>=3&&p.segments.length<=4&&p.segments.every(s=>!s.points)){
+   if(fill&&state.fillAlpha>.9&&p.segments.length>=3&&p.segments.length<=4&&p.segments.every(s=>!s.points)){
     const points=[p.start,...p.segments.map(s=>s.b)];if(dist(points[0],points.at(-1))<.01)points.pop();
-    if(points.length===4&&points.every(within)){if(++count>LIMIT){limited=true;break}polygons.push(points)}
+    if(points.length===4&&points.every(within)){if(++count>LIMIT){limited=true;break}rectangles.push({points,dark:state.fillDark});if(state.fillDark)polygons.push(points)}
    }
   }
   clear();
@@ -85,7 +85,7 @@ function extract(list,viewport,OPS){
    if(name.startsWith('close'))close();paint(/stroke/i.test(name),/fill/i.test(name))
   }
  }
- return {lines,curves,polygons,limited};
+ return {lines,curves,polygons,rectangles,limited};
 }
 function distanceTo(p,w){
  const a={x:w.x1,y:w.y1},b={x:w.x2,y:w.y2},v=sub(b,a),len=dot(v,v);if(!len)return dist(p,a);
@@ -97,13 +97,50 @@ function overlap(a,b){
  const u={x:v.x/l,y:v.y/l},n={x:-u.y,y:u.x},ar=sub(r,p),as=sub(s,p),pr=dot(ar,u),ps=dot(as,u);
  return Math.max(Math.abs(dot(ar,n)),Math.abs(dot(as,n)))<Math.max(.05,Math.min(.2,(a.thickness+b.thickness)*.50))&&Math.min(l,Math.max(pr,ps))-Math.max(0,Math.min(pr,ps))>.6*Math.min(l,k)
 }
-function detect(vector,geometry,raster=[]){
- const {width,height,ratio,sourceRegion}=geometry;if(!vector||!(ratio>0))return {walls:[],curves:[],lines:[]};
+// A white rectangle painted over a solid wall is an opening, not empty sheet.
+// Use its actual PDF path and a nearby measured label; preserve both repeated labels and coordinates.
+function openingLabels(labels){
+ const result=[],used=new Set();
+ const read=t=>String(t.text||'').trim().match(/^(P(?:UERTA)?|V(?:ENTANA)?)\s*(?:[:=]\s*)?(\d{1,2}[.,]\d{1,3})\s*(?:m)?$/i);
+ for(const t of labels||[]){const m=read(t);if(m){const width=Number(m[2].replace(',','.'));if(width>=.35&&width<=5)result.push({...t,type:m[1][0].toUpperCase()==='P'?'door':'window',width});used.add(t)}}
+ for(const t of labels||[]){if(used.has(t)||!/^[PV]$/i.test(t.text.trim()))continue;const q=(labels||[]).filter(q=>!used.has(q)&&/^\d{1,2}[.,]\d{1,3}$/.test(q.text.trim())&&q.x>t.x&&Math.abs(q.y-t.y)<Math.max(t.height,q.height)*.6&&q.x-t.x<Math.max(t.height,q.height)*4).sort((a,b)=>a.x-b.x)[0];if(q){const width=Number(q.text.replace(',','.'));if(width>=.35&&width<=5){result.push({...t,x:(t.x+q.x)/2,type:t.text.toUpperCase()==='P'?'door':'window',width});used.add(q)}}}
+ return result;
+}
+function filledMaskPlan(vector,geometry,metric,inside,curves,lines){
+ if(vector.limited||!geometry.labels?.length||!vector.rectangles?.length)return null;
+ const box=p=>({left:Math.min(...p.map(q=>q.x)),right:Math.max(...p.map(q=>q.x)),top:Math.min(...p.map(q=>q.y)),bottom:Math.max(...p.map(q=>q.y))});
+ const rects=vector.rectangles.filter(r=>r.points.every(inside)).map(r=>{const points=r.points.map(metric),b=box(points);return {...b,dark:r.dark,w:b.right-b.left,h:b.bottom-b.top,axis:points.every(p=>(Math.abs(p.x-b.left)<.003||Math.abs(p.x-b.right)<.003)&&(Math.abs(p.y-b.top)<.003||Math.abs(p.y-b.bottom)<.003))}}).filter(r=>r.axis);
+ const frames=[];
+ for(let i=0;i<rects.length;i++){const a=rects[i];if(!a.dark||a.w<2||a.h<2)continue;for(let j=i+1;j<rects.length;j++){const b=rects[j];if(b.dark)continue;const t=[b.left-a.left,a.right-b.right,b.top-a.top,a.bottom-b.bottom],h=t.reduce((s,n)=>s+n,0)/4;if(h>=.075&&h<=.55&&t.every(n=>Math.abs(n-h)<.025)){frames.push({a,b,h,i,j});break}}}
+ if(frames.length!==1)return null;
+ const {a,b,h,j}=frames[0],x=a.left+h/2,X=a.right-h/2,y=a.top+h/2,Y=a.bottom-h/2;
+ const walls=[wall({x,y},{x:X,y},h),wall({x:X,y},{x:X,y:Y},h),wall({x,y:Y},{x:X,y:Y},h),wall({x,y},{x,y:Y},h)];
+ for(const r of rects.slice(j+1)){if(!r.dark||r.left<b.left-.03||r.right>b.right+.03||r.top<b.top-.03||r.bottom>b.bottom+.03)continue;const v=r.h>r.w,t=Math.min(r.w,r.h),l=Math.max(r.w,r.h);if(t<.07||t>.5||l<.55||l<3*t)continue;const c=v?(r.left+r.right)/2:(r.top+r.bottom)/2;walls.push(v?wall({x:c,y:r.top},{x:c,y:r.bottom},t):wall({x:r.left,y:c},{x:r.right,y:c},t))}
+ // Connect partition ends to adjacent centre lines; no coordinate changes beyond half wall thickness.
+ for(const w of walls.slice(4))for(const e of [1,2]){const v=Math.abs(w.x2-w.x1)<.01,p={x:w['x'+e],y:w['y'+e]};const target=walls.filter(z=>z!==w&&(Math.abs(z.x2-z.x1)<.01)!==v).map(z=>({z,d:distanceTo(p,z)})).filter(q=>q.d<=q.z.thickness/2+.025).sort((a,b)=>a.d-b.d)[0];if(target){if(v)w['y'+e]=target.z.y1;else w['x'+e]=target.z.x1}}
+ const labels=openingLabels(geometry.labels).map(t=>({...t,x:(t.x-geometry.width/2)*geometry.ratio,y:(t.y-geometry.height/2)*geometry.ratio})),candidates=[];
+ for(const r of rects.slice(j+1)){if(r.dark)continue;const vertical=r.h>r.w,width=Math.max(r.w,r.h),thickness=Math.min(r.w,r.h);if(width<.35||width>5||thickness<.065||thickness>.55)continue;const center={x:(r.left+r.right)/2,y:(r.top+r.bottom)/2};const host=walls.find(w=>(Math.abs(w.x1-w.x2)<.01)===vertical&&distanceTo(center,w)<.025&&Math.abs(w.thickness-thickness)<.04);if(!host)continue;
+ const g=vertical?{x1:center.x,y1:r.top,x2:center.x,y2:r.bottom}:{x1:r.left,y1:center.y,x2:r.right,y2:center.y};
+ const near=labels.filter(t=>Math.abs(width-t.width)<Math.max(.055,t.width*.05)&&dist(t,center)<1.15).map(t=>({t,d:dist(t,center)})).sort((a,b)=>a.d-b.d);if(!near.length)continue;
+ candidates.push({g:{...g,width,thickness,state:'pending',confidence:'pdf-vector-text'},center,near});
+ }
+ const gaps=[],used=new Set();for(const c of candidates.sort((a,b)=>a.near[0].d-b.near[0].d)){const hit=c.near.find(n=>!used.has(n.t));if(!hit)continue;used.add(hit.t);const g=c.g;g.width=hit.t.width;g.type=hit.t.type;
+ // Recover the hinge from the actual curved path and leaf, allowing half wall thickness offset.
+ if(g.type==='door'){const A={x:g.x1,y:g.y1},B={x:g.x2,y:g.y2},vertical=Math.abs(A.x-B.x)<.01;let best=null;for(const hinge of [A,B])for(const l of lines){const len=dist(l.a,l.b);if(Math.abs(len-g.width)>.05||Math.abs(vertical?l.a.y-l.b.y:l.a.x-l.b.x)>.02)continue;const near=dist(l.a,hinge)<dist(l.b,hinge)?l.a:l.b,far=near===l.a?l.b:l.a;if(dist(near,hinge)>g.thickness/2+.07)continue;const arc=curves.some(c=>dist(c[0],far)<.08||dist(c.at(-1),far)<.08);if(!arc)continue;const d=dist(near,hinge);if(!best||d<best.d)best={hinge,far,d}}if(best){g.right=best.hinge===B;g.outside=vertical?best.far.x>best.hinge.x:best.far.y<best.hinge.y}}
+ gaps.push(g)}
+ // Only take over the entire vector plan when all labelled openings are accounted for.
+ if(!gaps.length||used.size!==labels.length)return null;
+ return {walls,gaps,masked:true};
+}
+function detect(vector,geometry,raster=[],maskedOnly=false){
+ const {width,height,ratio,sourceRegion}=geometry;if(maskedOnly&&(!vector?.rectangles?.length||!geometry.labels?.length))return null;if(!vector||!(ratio>0))return {walls:[],curves:[],lines:[]};
  const x=sourceRegion?.x||0,y=sourceRegion?.y||0,inside=p=>p.x>=x-.05&&p.y>=y-.05&&p.x<=x+width+.05&&p.y<=y+height+.05,
  metric=p=>({x:(p.x-x-width/2)*ratio,y:(p.y-y-height/2)*ratio});
  const strokes=vector.lines.filter(l=>inside(l.a)&&inside(l.b)).map(l=>({a:metric(l.a),b:metric(l.b),width:l.width*ratio}));
  const all=strokes.filter(l=>dist(l.a,l.b)>.045);
  const curves=vector.curves.filter(c=>c.every(inside)).map(c=>c.map(metric));
+ const masked=filledMaskPlan(vector,geometry,metric,inside,curves,all);if(masked)return {...masked,curves,lines:all,dimensions:tickDimensions(all)};
+ if(maskedOnly)return null;
  const dimensions=tickDimensions(all);
  const hatch=!vector.limited&&sourceRegion&&hatchedPlan({lines:strokes,curves});
  if(hatch)return {...hatch,hatched:true,curves,lines:all,dimensions};
@@ -291,5 +328,5 @@ function classify(g,geometry,orientation){
  if(offsets.some((v,i)=>offsets.slice(i+1).some(q=>Math.abs(q-v)>.03&&Math.abs(q-v)<.24)))return 'window';
  return null;
 }
-return {extract,detect,classify,overlap};
+return {extract,detect,classify,overlap,openingLabels};
 });
