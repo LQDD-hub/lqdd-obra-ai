@@ -127,7 +127,7 @@ test('total o igual cierran una suma de metros lineales y admiten el nombre al f
   const p=parser.parseMeasurementSpeech(phrase);
   assert.equal(p.length,8.98,phrase);assert.equal(p.unit,'ml',phrase);assert.equal(p.quantity,1,phrase);
   assert.equal(p.width,0,phrase);assert.equal(p.height,0,phrase);
-  assert.equal(p.calculation,'1,5 + 2,5 + 3 + 0,5 + 1 + 0,48',phrase);
+  assert.equal(p.calculation,'1,50 + 2,50 + 3 + 0,50 + 1 + 0,48',phrase);
  }
  const single=parser.parseMeasurementSpeech('Total fontanería 3,50 igual');
  assert.equal(single.unit,'ml');assert.equal(single.length,3.5);
@@ -141,4 +141,34 @@ test('el cierre no oculta operaciones incompletas ni cifras sobrantes',()=>{
   const p=parser.parseMeasurementSpeech(phrase);
   assert.equal(p.quantity,0,phrase);assert.ok(p.calculationError,phrase);
  }
+});
+
+test('v215 · letras, dígitos, comas, puntos y ceros fraccionarios producen el mismo texto y resultado',()=>{
+ for(const phrase of ['dos con veinticinco','2 con 25','dos coma 25','2 punto veinticinco','2,25','2.25','2, 25','dos, veinticinco','dos 25']){
+  assert.equal(parser.formatMeasurementTranscript(phrase+' más 1 total'),'2,25 más 1 total',phrase);
+  const p=parser.parseMeasurementSpeech(phrase+' más 1 total');
+  assert.equal(p.length,3.25,phrase);assert.equal(p.unit,'ml');assert.equal(p.calculation,'2,25 + 1');
+ }
+ for(const phrase of ['dos con cero cinco','2 con 05','2 coma 0 5','2,05','dos punto cero cinco']){
+  assert.equal(parser.formatMeasurementTranscript(phrase+' igual'),'2,05 igual',phrase);
+  assert.equal(parser.parseMeasurementSpeech(phrase+' igual').length,2.05,phrase);
+ }
+ assert.equal(parser.parseMeasurementSpeech('dos coma cero cero cinco total').length,2.005);
+ assert.equal(parser.formatMeasurementTranscript('2.5 por 2,50'),'2,50 por 2,50');
+ assert.equal(parser.formatMeasurementTranscript('Baño dos: uno con cincuenta\nCocina: 2 con 25'),'Baño 2: 1,50\nCocina: 2,25');
+});
+test('v215 · convierte medidas compuestas y conserva las operaciones completas',()=>{
+ for(const [phrase,total] of [
+  ['dos metros con cinco centímetros más un metro igual',3.05],
+  ['un metro cincuenta centímetros más medio metro total',2],
+  ['ciento veinticinco centímetros más 750 milímetros igual',2],
+  ['dos con veinticinco más 50 centímetros total',2.75]
+ ]){
+  const p=parser.parseMeasurementSpeech(phrase);assert.equal(p.unit,'ml',phrase);assert.equal(p.length,total,phrase);
+ }
+ const p=parser.parseMeasurementSpeech('dos con veinticinco más 50 centímetros todo por 2 con 25 total');
+ assert.equal(p.unit,'m²');assert.equal(p.length,2.75);assert.equal(p.width,2.25);
+ const q=parser.parseMeasurementSpeech('2 con 25 por tres más 1 por 2 igual');
+ assert.equal(q.unit,'m²');assert.equal(q.directTotal,8.75);
+ assert.ok(parser.parseMeasurementSpeech('dos con veinticinco más total').calculationError);
 });

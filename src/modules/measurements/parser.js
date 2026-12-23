@@ -1,72 +1,97 @@
 /* LQDD OBRA AI · Parser independiente de mediciones por voz y texto */
 (()=>{'use strict';
+const foldSpeech=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const UNITS={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20};
+const TENS={treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+const HUNDREDS={cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900};
 function parseSpanishConstructionNumber(phrase){
- const units={cero:0,un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20};
- const tens={treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
- const hundreds={cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900};
- const tokens=String(phrase).toLowerCase().split(/\s+/).filter(x=>x&&x!=='y');
- if(tokens.length===1&&/^\d+(?:[.,]\d+)?$/.test(tokens[0]))return Number(tokens[0].replace(',','.'));
+ const text=foldSpeech(phrase).trim();
+ if(!text)return null;
+ if(/^\d+(?:[.,]\d+)?$/.test(text))return Number(text.replace(',','.'));
+ const tokens=text.split(/\s+/).filter(x=>x&&x!=='y');
  let total=0,current=0;
  for(const token of tokens){
   if(/^\d+$/.test(token)){current+=Number(token);continue}
-  if(units[token]!==undefined){current+=units[token];continue}
-  if(tens[token]!==undefined){current+=tens[token];continue}
-  if(hundreds[token]!==undefined){current+=hundreds[token];continue}
-  if(token.startsWith('veinti')){const tail=token.slice(6);current+=20+(units[tail]||0);continue}
+  if(Object.hasOwn(UNITS,token)){current+=UNITS[token];continue}
+  if(Object.hasOwn(TENS,token)){current+=TENS[token];continue}
+  if(Object.hasOwn(HUNDREDS,token)){current+=HUNDREDS[token];continue}
+  if(token.startsWith('veinti')){const tail=token.slice(6);if(!Object.hasOwn(UNITS,tail)||UNITS[tail]<1||UNITS[tail]>9)return null;current+=20+UNITS[tail];continue}
   if(token==='mil'){total+=(current||1)*1000;current=0;continue}
   return null;
  }
  return total+current;
 }
-function normalizeConstructionSpeech(value){
- let t=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
- // En obra, «tres, cincuenta» o «tres cincuenta» significa 3,50 m.
- t=t.replace(/\b(cero|uno|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\s*[, ]\s*(\d{1,2})\b/g,(whole,left,right)=>{
-  const values={cero:0,uno:1,un:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9};
-  return String(values[left])+'.'+right.padStart(2,'0');
- });
- t=t.replace(/,/g,'.').trim();
- const atom=String.raw`(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|veinti[a-z]+|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|\d+(?:\.\d+)?)`;
- const sequence=atom+String.raw`(?:\s+y\s+`+atom+')*';
- // En obra también se dictan decimales sin decir «con»: «por dos cincuenta y ocho»
- // significa la segunda dimensión 2,58. Solo se aplica tras «por/x» para no
- // confundir operaciones como «cinco por cuarenta y dos» (5 × 42).
- const compactPair=new RegExp(String.raw`\b(por|x|×)\s+(uno|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9])\s+(veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?:\s+y\s+(uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?\b`,'g');
- t=t.replace(compactPair,(whole,operator,left,tens,units)=>{
-  const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(tens+(units?' y '+units:''));
-  return a===null||b===null?whole:operator+' '+a+'.'+String(Math.round(b)).padStart(2,'0');
- });
- // Decimales hablados: «dos con veintiuno», «dos con uno»,
- // «seis coma setenta y ocho» o «dos con cero cinco».
- const decimal=new RegExp(String.raw`\b(${sequence})\s+(?:coma|punto|con)\s+(${sequence})\b`,'g');
- t=t.replace(decimal,(whole,left,right,offset,source)=>{
-  if(/(?:por|x|×|\*)\s*$/i.test(source.slice(0,offset))&&/\bcon\b/.test(whole)&&/^\s*(?:cm|mm|centimetros?|milimetros?)\s*(?:de\s+)?(?:espesor|grueso|grosor)\b/.test(source.slice(offset+whole.length)))return whole;
-  const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(right);
-  if(a===null||b===null)return whole;
-  const fraction=/^cero(?:\s|$)/.test(right)?String(Math.round(b)).padStart(2,'0'):String(Math.round(b));
-  return String(a)+'.'+fraction;
- });
- // Medidas con unidad explícita: «tres metros con veinte» y «tres metros y medio».
- const withUnit=new RegExp(String.raw`\b(${sequence})\s+(?:metros?|m)\s+(?:con|y)\s+(${sequence}|medio|media)(?:\s*(centimetros?|cm|milimetros?|mm))?\b`,'g');
- t=t.replace(withUnit,(whole,left,right,centimeters)=>{
-  const a=parseSpanishConstructionNumber(left);
-  if(a===null)return whole;
-  if(right==='medio'||right==='media')return String(a+.5)+' m';
-  const b=parseSpanishConstructionNumber(right);
-  if(b===null||b<0)return whole;
-  // «1 metro con cinco» son cinco centímetros; «dos con cinco» sin unidad conserva 2,5.
-  return String(a+b/(centimeters==='mm'||centimeters?.startsWith('milimetro')?1000:100))+' m';
- });
- // El reconocimiento del móvil suele escribir «1 m 50 cm», sin decir «con».
- t=t.replace(/\b(\d+(?:\.\d+)?)\s*(?:metros?|m)\s+(\d+(?:\.\d+)?)\s*(?:centimetros?|cm)\b/g,(_whole,a,b)=>String(Number(a)+Number(b)/100)+' m');
- // Convertir el resto de números escritos con palabras sin alterar cifras.
- const words=new RegExp(String.raw`\b(${sequence})\b`,'g');
- t=t.replace(words,whole=>{
-  const n=parseSpanishConstructionNumber(whole);
-  return n===null?whole:String(n);
- });
- return t.replace(/\s+/g,' ');
+// Una sola normalización para voz, teclado y cálculos; conserva las cifras fraccionarias.
+const digitWord='(?:cero|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)';
+const digit='(?:'+digitWord+'|[0-9])';
+const teens='(?:diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinti(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))';
+const tens='(?:veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|[2-9]0)';
+const hundreds='(?:cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos)';
+const small='(?:'+tens+'(?:\\s+y\\s+'+digit+')?|'+teens+'|'+digitWord+'|\\d+)';
+const subThousand='(?:'+hundreds+'(?:\\s+'+small+')?|'+small+')';
+const sequence='(?:(?:'+subThousand+'\\s+)?mil(?:\\s+'+subThousand+')?|'+subThousand+')';
+const fraction='(?:(?:'+digit+'\\s+)+'+digit+'|(?:(?:cero|0)\\s+)+'+sequence+'|'+sequence+')';
+function fractionDigits(raw){
+ const value=foldSpeech(raw).trim();
+ if(/^\d+$/.test(value))return value; // «05» no es «5».
+ const tokens=value.split(/\s+/);
+ if(tokens.length>1&&tokens.every(x=>/^[0-9]$/.test(x)||Object.hasOwn(UNITS,x)&&UNITS[x]<10))return tokens.map(x=>/^\d$/.test(x)?x:String(UNITS[x])).join('');
+ const leading=value.match(/^(?:(?:cero|0)\s+)+/)?.[0]||'';
+ const n=parseSpanishConstructionNumber(value.slice(leading.length));
+ return n===null||!Number.isInteger(n)||n<0?null:'0'.repeat(leading.trim()?leading.trim().split(/\s+/).length:0)+String(n);
 }
+function rewriteConstructionNumbers(value,display=false){
+ let t=String(value??'').normalize('NFC');
+ if(!display)t=foldSpeech(t);
+ // Match on folded Spanish, replace only number spans in the original (keeps names/accents).
+ function change(regex,fn){
+  const folded=foldSpeech(t);
+  if(folded.length!==t.length){if(display)return;t=folded}
+  let out='',at=0;
+  for(const m of folded.matchAll(regex)){const replacement=fn(m,folded);out+=t.slice(at,m.index)+(replacement==null?t.slice(m.index,m.index+m[0].length):replacement);at=m.index+m[0].length}
+  t=out+t.slice(at);
+ }
+ // Reconocedores de voz pueden separar la coma o el punto del decimal.
+ change(/(\d)\s*[,.]\s*(\d)/g,m=>m[1]+'.'+m[2]);
+ // Medidas con unidad expresa: «2 metros con cinco» = 2,05 m, no 2,5.
+ change(new RegExp('\\b('+sequence+')\\s+(?:metros?|m)\\s+(?:con|y)\\s+('+fraction+'|medio|media)(?:\\s*(centimetros?|cm|milimetros?|mm))?\\b','g'),m=>{
+  const a=parseSpanishConstructionNumber(m[1]);if(a===null)return null;
+  if(m[2]==='medio'||m[2]==='media')return String(a+.5)+' m';
+  const b=parseSpanishConstructionNumber(m[2]);if(b===null||b<0)return null;
+  return String(Number((a+b/(m[3]==='mm'||m[3]?.startsWith('milimetro')?1000:100)).toFixed(9)))+' m';
+ });
+ change(/\b(?:un\s+)?metro\s+y\s+medio\b/g,()=> '1.5 m');
+ change(/\bmedio\s+metro\b/g,()=> '0.5 m');
+ // Decimales con palabras, dígitos o ambos: «dos con 25», «2 coma cero cinco».
+ const decimal=new RegExp('(?<![\\d.])\\b('+sequence+')(?:(?:\\s+(?:coma|punto|con)\\s+)|(?:\\s*,\\s*))('+fraction+')\\b(?![.][0-9])','g');
+ change(decimal,(m,source)=>{
+  if(/\bcon\b/.test(m[0])){
+   const after=source.slice(m.index+m[0].length);
+   if(/^\s*(?:puertas?|ventanas?)\b/.test(after))return null;
+   if(/(?:por|x|×|\*)\s*$/i.test(source.slice(0,m.index))&&/^\s*(?:cm|mm|centimetros?|milimetros?)\s*(?:de\s+)?(?:espesor|grueso|grosor)\b/.test(after))return null;
+  }
+  const a=parseSpanishConstructionNumber(m[1]),b=fractionDigits(m[2]);return a===null||b===null?null:a+'.'+b;
+ });
+ // Atajo oral de obra: «por dos cincuenta y ocho», «más 2 25».
+ const compact=new RegExp('(^|(?:\\b(?:por|mas|x)\\b|[+×*])\\s+)('+digit+')\\s+((?:'+tens+'(?:\\s+y\\s+'+digit+')?|'+teens+'|\\d{1,2}))\\b(?![.]\\d)','g');
+ change(compact,m=>{const a=parseSpanishConstructionNumber(m[2]),b=fractionDigits(m[3]);return a===null||b===null?null:t.slice(m.index,m.index+m[1].length)+a+'.'+b.padStart(2,'0')});
+ // Variante habitual del reconocimiento: «dos 50», sin operador hablado.
+ change(new RegExp('\\b('+digitWord+')\\s+(\\d{1,2})\\b(?![.]\\d)','g'),m=>String(parseSpanishConstructionNumber(m[1]))+'.'+m[2].padStart(2,'0'));
+ // Los números enteros compuestos se convierten sin romper números ya decimales.
+ change(new RegExp('(?<![\\d.])\\b('+sequence+')\\b(?![.]\\d)','g'),m=>{
+  if(/^\d+$/.test(m[0]))return null;
+  const n=parseSpanishConstructionNumber(m[0]);return n===null?null:String(n);
+ });
+ // «1 m 50 cm», «un metro cincuenta centímetros», «2 m 5 mm».
+ change(/\b(\d+(?:\.\d+)?)\s*(?:metros?|m)\s+(\d+(?:\.\d+)?)\s*(centimetros?|cm|milimetros?|mm)\b/g,m=>String(Number((Number(m[1])+Number(m[2])/(m[3]==='mm'||m[3].startsWith('milimetro')?1000:100)).toFixed(9)))+' m');
+ if(display){
+  // La persona revisa siempre con coma y dos decimales como mínimo, sin perder mm.
+  return t.replace(/\b(\d+)\.(\d+)\b/g,(_,a,b)=>a+','+b.replace(/0+$/,'').padEnd(2,'0')).trim();
+ }
+ return t.replace(/,/g,'.').replace(/\s+/g,' ').trim();
+}
+function normalizeConstructionSpeech(value){return rewriteConstructionNumbers(value)}
+function formatMeasurementTranscript(value){return String(value??'').split(/\r?\n/).map(line=>rewriteConstructionNumbers(line,true)).join('\n').trim()}
 function voiceDimension(text,labels,defaultUnit='m',takeLast=false){
  const pattern='(?:'+labels+')',matches=[];
  const number=String.raw`(\d+(?:\.\d+)?)`;
@@ -180,7 +205,7 @@ function parseMeasurementArithmetic(text,workType){
    if(!(r.value>0&&Number.isFinite(r.value))||r.power===0||linear&&r.power!==1)throw Error('Revisa las unidades y el resultado de la operación.');
    const unit=({1:'ml',2:'m²',3:'m³'})[r.power];
    if(!unit)throw Error(explanation);
-   const calculation=parsed.expression.replace(/\bmas\b/g,'+').replace(/\bpor\b|[×*]|x/g,' × ').replace(/\s+/g,' ').replace(/(\d)\.(\d)/g,'$1,$2');
+   const calculation=parsed.expression.replace(/\bmas\b/g,'+').replace(/\bpor\b|[×*]|x/g,' × ').replace(/\s+/g,' ').replace(/\b(\d+)\.(\d+)\b/g,(_,a,b)=>a+','+b.replace(/0+$/,'').padEnd(2,'0'));
    const shape=r.axes&&r.axes.length===r.power?r.axes.map(rounded):null;
    if(r.power===1)return {length:r.value,width:0,height:0,quantity:1,unit,calculation};
    if(!shape)return {length:0,width:0,height:0,quantity:1,unit,directTotal:r.value,calculation};
@@ -255,6 +280,6 @@ function parseMeasurementSpeech(value){
  return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
 }
 
-globalThis.LQDDMeasurementParser=Object.freeze({parseSpanishConstructionNumber,normalizeConstructionSpeech,voiceDimension,estimateMasonryMaterials,parseMeasurementSpeech});
+globalThis.LQDDMeasurementParser=Object.freeze({parseSpanishConstructionNumber,normalizeConstructionSpeech,formatMeasurementTranscript,voiceDimension,estimateMasonryMaterials,parseMeasurementSpeech});
 })();
 

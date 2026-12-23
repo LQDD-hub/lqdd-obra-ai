@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=214'));assert.ok(sw.includes(path+'?v=214'));}
- assert.ok(sw.includes('lqdd-obra-ai-v214'));assert.ok(script.includes("register('./sw.js?v=214'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=215'));assert.ok(sw.includes(path+'?v=215'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v215'));assert.ok(script.includes("register('./sw.js?v=215'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2105,6 +2105,7 @@ test('v211 · total final del micrófono calcula y muestra revisión con nombre 
  const speechEvent=(text,isFinal)=>({resultIndex:0,results:[Object.assign([{transcript:text}],{isFinal})]});
  a.startVoiceEntry('measurementForm');const rec=instances[0];
  rec.onresult(speechEvent('uno con cincuenta más dos con 50 más 3 más 0.50 más 1 más 0,48',true));
+ assert.equal(inputs.voiceText.value,'1,50 más 2,50 más 3 más 0,50 más 1 más 0,48');
  assert.equal(rec.stopped,undefined);
  rec.onresult(speechEvent('electricidad casa total',false));assert.equal(rec.stopped,undefined);
  rec.onresult(speechEvent('electricidad casa total',true));assert.equal(rec.stopped,true);
