@@ -59,7 +59,7 @@ function cloudStatus(message,kind='info'){
  if(el){el.hidden=kind!=='error';el.textContent=kind==='error'?message:'';}
  const button=$('#cloudConflictCopy');if(button)button.hidden=kind!=='error'||!conflictProjectId;
 }
-let authMode='login',authBusy=false;
+let authMode='login',authBusy=false,authBound=false,authSubscribed=false,authEventSequence=0,restoreTask=null,restoreScreenActive=false,restoreRetry=false,restoreTimer=null;
 function gateMessage(message='',error=false){const node=$('#authMessage');if(node){node.textContent=message;node.dataset.kind=error?'error':'info'}}
 function updateAuthForm(mode='login'){
  authMode=mode;
@@ -76,12 +76,37 @@ function updateAuthForm(mode='login'){
  $('#authCancelRecovery').hidden=!recovery;
 }
 function setAuthBusy(busy){authBusy=busy;for(const id of ['authSubmit','authGoogle','authMode','authRecover','authCancelRecovery']){const el=$('#'+id);if(el)el.disabled=busy}}
+function hideSessionScreen(){
+ clearTimeout(restoreTimer);restoreScreenActive=false;restoreRetry=false;
+ const restore=$('#authRestore');if(restore){restore.hidden=true;restore.inert=true}
+}
+function showSessionScreen(message='Recuperando tu sesión…',retry=false){
+ clearTimeout(restoreTimer);restoreScreenActive=true;restoreRetry=retry;
+ const shell=$('.app-shell'),gate=$('#authGate'),restore=$('#authRestore');
+ if(shell){shell.hidden=true;shell.inert=true}if(gate){gate.hidden=true;gate.inert=true}
+ if(restore){restore.hidden=false;restore.inert=false}
+ $('#authRestoreMessage').textContent=message;$('#authRetry').hidden=!retry;
+ if(!retry)restoreTimer=setTimeout(()=>{
+  if(!restoreScreenActive||restoreRetry)return;
+  $('#authRestoreMessage').textContent='La conexión está tardando más de lo normal. Puedes volver a intentarlo sin borrar tu sesión.';
+  $('#authRetry').hidden=false;
+ },12000);
+}
 function showAuthGate(message='',error=false){
- const shell=$('.app-shell'),gate=$('#authGate');if(shell){shell.hidden=true;shell.inert=true}if(gate)gate.hidden=false;
+ // Navigation without a verified account must not flash the login form during restoration.
+ if(restoreScreenActive)return;
+ const shell=$('.app-shell'),gate=$('#authGate');if(shell){shell.hidden=true;shell.inert=true}if(gate){gate.hidden=false;gate.inert=false}
  if(message)gateMessage(message,error);
 }
 function openCloudDialog(){if(hasAccount())return openProfileDialog();showAuthGate();$('#authEmail')?.focus?.()}
-async function ensureCloud(){if(cloudClient)return true;if(!window.supabase?.createClient){gateMessage('No se pudo conectar. Comprueba tu conexión y recarga.',true);return false}cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);return true}
+async function ensureCloud(){if(cloudClient)return true;if(!window.supabase?.createClient){gateMessage('No se pudo conectar. Comprueba tu conexión y recarga.',true);return false}cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});return true}
+function sessionInvalid(error){
+ return error?.name==='AuthSessionMissingError'||[401,403].includes(error?.status)||['session_not_found','session_expired','refresh_token_not_found','refresh_token_already_used','user_not_found','bad_jwt'].includes(error?.code);
+}
+function sessionRestoreError(error){
+ if(sessionInvalid(error)){lockAccount('Tu sesión ya no es válida. Inicia sesión de nuevo.',true);return}
+ showSessionScreen('No hemos podido comprobar tu sesión. Comprueba la conexión y vuelve a intentarlo.',true);
+}
 async function startGoogleLogin(){
  if(authBusy||!(await ensureCloud()))return;
  setAuthBusy(true);gateMessage('Abriendo Google…');
@@ -117,6 +142,11 @@ async function submitAuth(event){
  }finally{setAuthBusy(false)}
 }
 function bindAuthForm(){
+ if(authBound)return;authBound=true;
+ $('#authRetry')?.addEventListener('click',()=>{
+  if(restoreTask||verifying||hasAccount()||(!window.supabase?.createClient&&!cloudClient)){window.location.reload();return}
+  initCloud();
+ });
  $('#authForm')?.addEventListener('submit',submitAuth);
  $('#authGoogle')?.addEventListener('click',startGoogleLogin);
  $('#authMode')?.addEventListener('click',()=>{updateAuthForm(authMode==='login'?'signup':'login');gateMessage()});
@@ -132,7 +162,7 @@ function lockAccount(message='',error=false){
  projects=[];projectData={};deletedProjectIds=[];knownDeletedProjects=new Set();dirtyProjects=new Set();cloudBases={};conflictProjectId=null;cloudStatus('');selectedProjectId=null;
  routeUI.clear();routeScroll.clear();editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;advancedMaterialDraft=null;pendingPlanMeasurement=null;laborDraft=null;labourEditingId=null;labourNotice='';labourNextDefaults=null;activeRoute=null;currentView='inicio';activeWorkTab='resumen';workspace.innerHTML='';workspace.hidden=true;
  for(const d of $$('dialog[open]'))d.close();
- closeAccountDropdown();refreshProfileIdentity();showAuthGate(message,error);
+ closeAccountDropdown();refreshProfileIdentity();hideSessionScreen();gateMessage();showAuthGate(message,error);
  updateAuthForm(recoveryMode?'recovery':'login');setAuthBusy(false);window.scrollTo(0,0);
 }
 function loadAccount(user){
@@ -147,26 +177,32 @@ function loadAccount(user){
 }
 let verifying=null;
 async function verifySession(session){
+ if(recoveryMode)return false;
  if(!session?.user?.id){lockAccount();return false}
- if(hasAccount()&&cloudUser.id===session.user.id)return true;
- if(verifying?.id===session.user.id)return verifying.promise;
+ const id=session.user.id;
+ if(verifying?.id===id&&verifying.epoch===authEpoch)return verifying.promise;
+ if(hasAccount()&&cloudUser.id===id)return true;
+ if(accountReady||verifying&&verifying.epoch===authEpoch)lockAccount();
  const epoch=authEpoch;
  const promise=(async()=>{
-  showAuthGate('Verificando tu cuenta…');
-  const {data,error}=await cloudClient.auth.getUser();
+  showSessionScreen('Verificando tu cuenta…');
+  let result;
+  try{result=await cloudClient.auth.getUser()}catch(error){if(epoch===authEpoch&&!recoveryMode)sessionRestoreError(error);return false}
   if(epoch!==authEpoch||recoveryMode)return false;
-  if(error||data.user?.id!==session.user.id||data.user.is_anonymous){lockAccount('No se pudo verificar tu sesión. Inicia sesión de nuevo.',true);return false}
-  if(accountReady)lockAccount();
+  const {data,error}=result;
+  if(error){sessionRestoreError(error);return false}
+  if(data?.user?.id!==id||data.user.is_anonymous){lockAccount('No se pudo verificar tu sesión. Inicia sesión de nuevo.',true);return false}
   loadAccount(data.user);
-  // Before exposing the workspace, load only rows belonging to the verified account.
+  // Only restore cached projects after the server verifies the account.
   const owner=cloudUser.id,currentEpoch=authEpoch;
+  showSessionScreen('Cargando tus proyectos…');
   try{await syncCloudFromRemote()}catch(error){console.warn('No se pudo sincronizar al iniciar sesión',error)}
   if(!sameAccount(owner,currentEpoch))return false;
   try{purgeOrphanedActiveData();Promise.all([cleanupOrphanedFiles(),cleanupHistory()]).catch(console.warn)}catch(error){console.warn('Limpieza de datos pendiente',error)}
   refreshProfileIdentity();keepAppHistory();showView('inicio',{replace:true,force:true});
-  const shell=$('.app-shell');shell.hidden=false;shell.inert=false;$('#authGate').hidden=true;gateMessage();return true;
+  const shell=$('.app-shell');shell.hidden=false;shell.inert=false;hideSessionScreen();$('#authGate').hidden=true;$('#authGate').inert=true;gateMessage();return true;
  })();
- verifying={id:session.user.id,promise};try{return await promise}finally{if(verifying?.promise===promise)verifying=null}
+ verifying={id,epoch,promise};try{return await promise}finally{if(verifying?.promise===promise)verifying=null}
 }
 async function signOutAccount(){
  if(!cloudClient){lockAccount();return true}
@@ -435,21 +471,37 @@ async function preserveConflictCopy(){
 $('#cloudConflictCopy')?.addEventListener('click',()=>preserveConflictCopy());
 function scheduleCloudSync(){if(!hasAccount()||!cloudClient)return;const epoch=authEpoch;clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(epoch!==authEpoch||!hasAccount())return;if(cloudSyncBusy){scheduleCloudSync();return}syncCloudToRemote()},900)}
 async function initCloud(){
- bindAuthForm();updateAuthForm('login');setAuthBusy(true);showAuthGate('Comprobando sesión…');
- try{
-  if(!(await ensureCloud()))return;
-  cloudClient.auth.onAuthStateChange((event,session)=>{
-   if(event==='PASSWORD_RECOVERY'){recoveryMode=true;lockAccount('Introduce tu nueva contraseña.');return}
-   if(event==='SIGNED_OUT'){recoveryMode=false;lockAccount();return}
-   if((event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED')&&session&&!recoveryMode){
-    setTimeout(()=>verifySession(session).catch(()=>lockAccount('No se pudo verificar la sesión.',true)),0);
+ bindAuthForm();
+ if(recoveryMode||hasAccount())return;
+ if(restoreTask)return restoreTask;
+ updateAuthForm('login');setAuthBusy(true);showSessionScreen();
+ const epoch=authEpoch;
+ const task=(async()=>{
+  try{
+   if(!(await ensureCloud())){showSessionScreen('No se pudo cargar la conexión. Comprueba Internet y vuelve a intentarlo.',true);return false}
+   if(!authSubscribed){
+    cloudClient.auth.onAuthStateChange((event,session)=>{
+     if(event==='PASSWORD_RECOVERY'){recoveryMode=true;lockAccount('Introduce tu nueva contraseña.');return}
+     if(event==='SIGNED_OUT'){recoveryMode=false;lockAccount();return}
+     // getSession below handles INITIAL_SESSION. Never await Supabase methods inside this callback.
+     if((event==='SIGNED_IN'||event==='TOKEN_REFRESHED')&&session&&!recoveryMode){
+      const eventEpoch=authEpoch,sequence=++authEventSequence;
+      setTimeout(()=>{if(sequence===authEventSequence&&eventEpoch===authEpoch&&!recoveryMode)verifySession(session).catch(error=>{if(eventEpoch===authEpoch&&!recoveryMode)sessionRestoreError(error)})},0);
+     }
+    });
+    authSubscribed=true;
    }
-  });
-  const {data,error}=await cloudClient.auth.getSession();if(error)throw error;
-  if(recoveryMode)return;
-  if(data.session)await verifySession(data.session);else{showAuthGate();gateMessage()}
- }catch(err){lockAccount('No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.',true)}
- finally{setAuthBusy(false)}
+   const sequence=authEventSequence;
+   const {data,error}=await cloudClient.auth.getSession();
+   if(sequence!==authEventSequence||epoch!==authEpoch||recoveryMode)return false;
+   if(error){sessionRestoreError(error);return false}
+   if(data?.session)return await verifySession(data.session);
+   if(!hasAccount()&&!verifying){hideSessionScreen();showAuthGate();gateMessage()}
+   return false;
+  }catch(error){if(epoch===authEpoch&&!recoveryMode)sessionRestoreError(error);return false}
+  finally{setAuthBusy(false)}
+ })();
+ restoreTask=task;try{return await task}finally{if(restoreTask===task)restoreTask=null}
 }
 let projectData={};
 function persistDirty(){if(!hasAccount())return;try{for(const id of dirtyProjects)if(!isProjectActive(id))dirtyProjects.delete(id);localStorage.setItem(accountKey(STORAGE_DIRTY),JSON.stringify([...dirtyProjects]))}catch{}}
@@ -4025,17 +4077,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=193"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=194"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v193')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v194')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v193');
+   sessionStorage.setItem('lqdd-sw-reloaded','v194');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=193',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=194',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=193'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=194'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
@@ -4063,9 +4115,9 @@ document.addEventListener('click',event=>{if(!event.target.closest('.account-men
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAccountDropdown()});
 $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
-showAuthGate();
+showSessionScreen();
 initCloud();
-window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})});
+window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)});else if(restoreRetry&&!recoveryMode)initCloud()});
 
 
 
