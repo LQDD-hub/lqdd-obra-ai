@@ -2359,10 +2359,88 @@ const blockName=r=>r[0]==='Bloque gris'?pieceTitle(r):masonryLabel(r);
 const options=(pairs,v)=>pairs.map(([id,text])=>'<option value="'+esc(id)+'" '+(String(id)===String(v)?'selected':'')+'>'+esc(text)+'</option>').join('');
 const pairs=values=>values.map(v=>[v,v]);
 const buttons=(s,k,values)=>'<div class="mc-tabs">'+values.map(([id,label])=>btn(k,esc(label),String(s[k])===id?'on':'',id)).join('')+'</div>';
+// Miniaturas orientativas por familia: dos atlas locales, sin dependencias ni marcas.
+const masonryPhotoIndex={'Hueco sencillo':0,'Hueco doble':1,'Hueco triple':2,'Supermahón':3,'Perforado':4,'Macizo perforado':5,'Tosco':6,'Gero':7,'Macizo':8,'Rústico':9,'Cara vista':10,'Klinker':11,'Termoarcilla':12,'Bloque liso blanco':17,'Bloque split blanco':18,'Bloque split crema':19,'Bloque split albero':20,'Bloque hidrófugo':21,'Bloque ligero':22,'Bloque tapado':23,'Bloque ciego':24,'Bloque semitapado':25,'Hormigón celular':26,'Refractario':27,'Gran formato':28,'Rasillón':29,'Acústico':4};
+const masonryPhoto=r=>r?['masonry',r[0]==='Bloque gris'?(r[3]<=12?13:r[3]<=16?14:r[3]<=23?15:16):masonryPhotoIndex[r[0]]]:null;
+const supplyPhoto=i=>Number.isInteger(i)?['supplies',i]:null;
+const tileFamilyPhoto={blanca:18,roja:19,gres:20,gresExt:22,porcel:21,porcelExt:22};
+function ceramicPhoto(p){
+ if(!p)return null;
+ const tags=p.tags||[];
+ // Las imágenes de acabados no representan el modelo exacto del almacén.
+ return supplyPhoto(tags.includes('madera')?24:tags.includes('mármol')?23:tags.includes('piedra')?25:tags.includes('cemento')?26:(tags.includes('decorativo')||tags.includes('hidráulico'))?27:tileFamilyPhoto[p.family]);
+}
+const materialPhotoKeys=new Set(['family','Format','Binder','Sand','board','profile','tileManualFamily','tileProduct','glue','tileSpacing','renderType','gypsumType','concreteType','renderCementType','concreteCementType','renderSandGrade','concreteSandGrade','concreteGravelGrade','concreteMixedGrade']);
+function choicePhoto(s,key,val){
+ if(key==='family'){
+  const selected=masonryFormats.find(r=>String(r[5])===String(s.Format)&&family(r)===val);
+  return masonryPhoto(selected||masonryFormats.find(r=>family(r)===val));
+ }
+ if(key==='Format')return masonryPhoto(masonryFormats.find(r=>String(r[5])===String(val)));
+ if(key==='tileProduct')return ceramicPhoto(tileCatalog[val]);
+ if(key==='tileManualFamily')return supplyPhoto(tileFamilyPhoto[val]);
+ if(key==='board')return supplyPhoto(val==='fire'?14:['wet','short'].includes(val)?13:12);
+ if(key==='profile')return supplyPhoto(15);
+ if(key==='Binder')return val==='none'?null:supplyPhoto(val==='mix'?8:['thin','glue'].includes(val)?28:7);
+ if(key==='Sand')return supplyPhoto(2);
+ if(key==='glue')return supplyPhoto(28);
+ if(key==='tileSpacing')return val==='none'?null:supplyPhoto(29);
+ if(key==='renderType')return supplyPhoto(val==='site'?8:7);
+ if(key==='gypsumType')return supplyPhoto(9);
+ if(key==='concreteType')return supplyPhoto(val==='dry'?11:val==='mixed'?6:val==='site'?5:10);
+ if(key.endsWith('CementType'))return supplyPhoto(val==='white'?1:0);
+ if(key.endsWith('SandGrade'))return supplyPhoto(val==='fine'?2:3);
+ if(key.endsWith('GravelGrade'))return supplyPhoto(val==='medium'?5:4);
+ if(key.endsWith('MixedGrade'))return supplyPhoto(6);
+ return null;
+}
+function materialThumb(photo){
+ if(!photo||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
+ const [sheet,i]=photo;
+ return '<span class="mc-material-thumb mc-'+sheet+'" style="--mc-photo-x:'+(i%6*20)+'%;--mc-photo-y:'+(Math.floor(i/6)*25)+'%" aria-hidden="true"></span>';
+}
+function visualOptions(s,key,values){
+ return values.map(([val,title])=>'<button type="button" class="mc-photo-option" data-mc="visual-select" data-field="'+esc(key)+'" data-key="'+esc(val)+'" aria-pressed="'+(String(val)===String(s[key]))+'">'+materialThumb(choicePhoto(s,key,val))+'<span>'+esc(title)+'</span></button>').join('');
+}
+function visualSummary(s,key,values){
+ const item=values.find(([v])=>String(v)===String(s[key]))||values[0];
+ return item?materialThumb(choicePhoto(s,key,item[0]))+'<span>'+esc(item[1])+'</span>':'<span>Sin opciones</span>';
+}
+function visualMaterialSelect(s,key,title,values,wide){
+ return '<div class="mc-visual-wrap '+(wide?'wide':'')+'"><span class="mc-visual-label" id="mc-photo-label-'+key+'">'+esc(title)+'</span>'+
+ '<span hidden class="mc-native-select"><select name="'+key+'">'+options(values,s[key])+'</select></span>'+
+ '<details class="mc-visual-select" data-visual-field="'+key+'"><summary aria-describedby="mc-photo-label-'+key+'">'+visualSummary(s,key,values)+'</summary>'+
+ '<div class="mc-photo-options">'+visualOptions(s,key,values)+'</div></details></div>';
+}
+function materialLinePhoto(x){
+ const r=masonryFormats.find(r=>String(r[5])===String(x.ref))||masonryFormats.find(r=>String(x.name)===masonryLabel(r));
+ if(r)return masonryPhoto(r);
+ if(tileCatalog[x.ref])return ceramicPhoto(tileCatalog[x.ref]);
+ const n=genericMaterialName(x.name).toLowerCase();
+ if(/cemento blanco/.test(n))return supplyPhoto(1);
+ if(/^cemento gris|^cemento\b/.test(n))return supplyPhoto(0);
+ if(/^mezcla de (arena|áridos)/.test(n))return supplyPhoto(6);
+ if(/^arena\b/.test(n))return supplyPhoto(n.includes('0–4')?3:2);
+ if(/^grava\b/.test(n))return supplyPhoto(n.includes('12–20')?5:4);
+ if(/^hormigón (seco|preparado)/.test(n))return supplyPhoto(n.includes('seco')?11:10);
+ if(/^mortero cola|^adhesivo|^pegamento/.test(n))return supplyPhoto(28);
+ if(/^mortero|^revoco/.test(n))return supplyPhoto(7);
+ if(/^yeso |^pasta de juntas|^pasta de agarre|^rejuntado/.test(n))return supplyPhoto(9);
+ if(/^placa /.test(n))return supplyPhoto(/fuego/.test(n)?14:/hidrófug|húmed/.test(n)?13:12);
+ if(/lana mineral/.test(n))return supplyPhoto(16);
+ if(/perfil|montante|canal|maestra/.test(n))return supplyPhoto(15);
+ if(/tornillo|cinta de juntas|banda acústica|banda estanca/.test(n))return supplyPhoto(17);
+ if(/cruceta|calzo|cuña/.test(n))return supplyPhoto(29);
+ if(/porcelánico|gres|azulejo|baldosa|cerámica/.test(n)){
+  const family=n.includes('porcelánico')?(n.includes('exterior')?'porcelExt':'porcel'):n.includes('pasta roja')?'roja':n.includes('pasta blanca')?'blanca':n.includes('exterior')?'gresExt':'gres';
+  return ceramicPhoto({family,tags:['madera','mármol','piedra','cemento','decorativo'].filter(t=>n.includes(t))});
+ }
+ return null;
+}
 function fields(s,d){
  const label=(title,body,wide=true)=>'<label class="'+(wide?'wide':'')+'">'+title+body+'</label>';
  const input=(key,title,placeholder='',wide=false,type='decimal')=>label(title,'<input autocomplete="off" type="text" inputmode="'+type+'" maxlength="'+(type==='text'?65:12)+'" name="'+key+'" value="'+esc(s[key]??'')+'" placeholder="'+esc(placeholder)+'">',wide);
- const select=(key,title,values,wide=true)=>label(title,'<select name="'+key+'">'+options(values,s[key])+'</select>',wide);
+ const select=(key,title,values,wide=true)=>materialPhotoKeys.has(key)?visualMaterialSelect(s,key,title,values,wide):label(title,'<select name="'+key+'">'+options(values,s[key])+'</select>',wide);
  const settings=(body,summary='Ajustes avanzados')=>'<details class="wide mc-more" '+(s.more?'open':'')+'><summary>'+summary+'</summary><div class="mc-grid">'+body+'</div></details>';
  const saved=measurements(d),isFloor=floor(s);
  const modes=s.job==='ceiling'?[['size','Largo × ancho'],['direct','m² + lado'],['saved','Medición']]:[['direct','m² directos'],['size',isFloor?'Largo × ancho':'Largo × alto'],['saved','Medición']];
@@ -2389,7 +2467,7 @@ function fields(s,d){
   const fam=[...new Set(all.map(family))];
   body='<div class="wide mc-find"><input type="search" name="query" placeholder="Buscar por nombre o medida" aria-label="Buscar pieza" autocomplete="off" value=""><div id="mcMatches" hidden></div></div>';
   const stars=all.filter(r=>favorites().includes(String(r[5])));
-  if(stars.length)body+='<div class="wide mc-stars">'+stars.map(r=>btn('piece','★ '+esc(blockName(r)),'',r[5])).join('')+'</div>';
+  if(stars.length)body+='<div class="wide mc-stars">'+stars.map(r=>btn('piece',materialThumb(masonryPhoto(r))+'<span>★ '+esc(blockName(r))+'</span>','mc-photo-result',r[5])).join('')+'</div>';
   body+=select('family','Familia',pairs([...fam,'A medida']));
   if(s.Format==='custom'){
    body+=input('PieceName','Nombre de la pieza','Ej. Bloque especial',true,'text')+input('PieceL','Largo (cm)')+input('PieceH','Alto (cm)')+input('PieceT','Espesor (cm)');
@@ -2479,7 +2557,7 @@ function fields(s,d){
 
  return '<h4>Superficie</h4>'+buttons(s,'mode',modes)+'<div class="mc-grid">'+dims+'</div>'+
  '<div class="mc-line">'+btn('voice','Dictar medidas','mc-link')+'<small id="mcVoice">Ej. 4,50 por 2,50</small></div>'+
- '<h4>'+jobs[s.job]+'</h4><div class="mc-grid">'+body+(more?settings(more):'')+'</div>';
+ '<h4>'+jobs[s.job]+'</h4><small>Fotos orientativas por tipo y acabado; consulta las medidas y referencias indicadas.</small><div class="mc-grid">'+body+(more?settings(more):'')+'</div>';
 }
 const favorites=()=>{try{return JSON.parse(localStorage.getItem(accountKey('lqdd-mc-favorites'))||'[]')}catch{return []}};
 const measurements=d=>pending()&&!d.measurements.some(m=>m.id===pending().id)?[...d.measurements,pending()]:d.measurements;
@@ -2507,7 +2585,7 @@ const priceOK=x=>Number.isFinite(number(x.unitPrice));
 const quantityLabel=x=>fmt(qty(x),6)+' '+esc(materialQuantityUnit(x,qty(x)));
 function detail(x,i,edit=false){
  const unit=esc(materialPurchaseUnit(x));
- return '<div class="mc-row"><div class="mc-line"><b>'+esc(genericMaterialName(x.name))+'</b><strong>'+quantityLabel(x)+'</strong></div>'+
+ return '<div class="mc-row"><div class="mc-line mc-material-line"><span class="mc-material-name">'+materialThumb(materialLinePhoto(x))+'<b>'+esc(genericMaterialName(x.name))+'</b></span><strong>'+quantityLabel(x)+'</strong></div>'+
  (x.packInfo?'<small style="display:block">'+esc(x.packInfo)+'</small>':'')+
  (x.tileBoxArea?'<small data-tile-rate="'+i+'">'+(priceOK(x)?euros(num(x.unitPrice)/x.tileBoxArea)+' / m² de cerámica comprada · sin IVA':'')+'</small>':'')+
  (x.insulationPackArea?'<small>'+fmt(x.insulationArea,3)+' m² netos · '+fmt(qty(x)*x.insulationPackArea,3)+' m² comprados en paquetes completos (incluida merma). Precio por paquete de '+fmt(x.insulationPackArea,3)+' m².</small>':'')+
@@ -2541,7 +2619,7 @@ function mount(){
   if(s.job==='drywall'&&s.mode==='saved')s.height=m.height||m.width||'';
  }
  function refresh(){
-  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',svg(k)+name,k===s.job?'on':'',k)).join('')+'</div>';
+  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['supplies',12],ceiling:['supplies',12],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10]})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
   if(form.innerHTML)remember();
   syncTileSelection(s);form.innerHTML=fields(s,d);preview();
  }
@@ -2600,7 +2678,7 @@ function mount(){
  function inventoryRow(x,i){
   const u=shopUnit(x),unit=esc(u);
   const field=(key,label,value,placeholder)=>'<label>'+label+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="16" data-stock="'+key+'" data-pos="'+i+'" value="'+esc(String(value??'').replace('.',','))+'" placeholder="'+esc(placeholder)+'"></label>';
-  return `<article class="mc-shop-row" data-shop-row="${i}"><h4>${esc(genericMaterialName(x.name))}</h4><small>Precio del cálculo: ${fmt(x.originalUnitPrice,5)} € / ${unit}</small>
+  return `<article class="mc-shop-row" data-shop-row="${i}"><h4 class="mc-material-name">${materialThumb(materialLinePhoto(x))}<span>${esc(genericMaterialName(x.name))}</span></h4><small>Precio del cálculo: ${fmt(x.originalUnitPrice,5)} € / ${unit}</small>
   <div class="mc-shop-metrics">
    <div><small>Necesitas</small><strong data-shop="required">${shopQuantity(x.required,u)}</strong><small class="mc-shop-value-label">Valor necesario</small><b class="mc-shop-value" data-shop="requiredValue">${euros(x.requiredValue)}</b></div>
    <div><small>En almacén</small><strong data-shop="stock">${shopQuantity(x.stock,u)}</strong><small class="mc-shop-value-label">Valor del stock utilizado</small><b class="mc-shop-value" data-shop="stockValue">${euros(x.stockValue)}</b></div>
@@ -2733,7 +2811,7 @@ function mount(){
   area.hidden=!value.trim();
   if(area.hidden)return;
   const list=masonryFormats.filter(r=>block(r)===(s.job==='block')&&terms.every(t=>clean(blockName(r)+' '+r[5]).includes(t)));
-  area.innerHTML=list.map(r=>btn('piece',esc(blockName(r)),'',r[5])).join('')||'<small>Sin coincidencias. Puedes elegir «A medida».</small>';
+  area.innerHTML=list.map(r=>btn('piece',materialThumb(masonryPhoto(r))+'<span>'+esc(blockName(r))+'</span>','mc-photo-result',r[5])).join('')||'<small>Sin coincidencias. Puedes elegir «A medida».</small>';
  }
  function speak(){
   const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -2763,7 +2841,10 @@ function mount(){
   if(!tiles(s))return;
   const dropdown=q('select[name="tileProduct"]'),count=q('#mcTileCount');
   const browse=tileFormState(s);
-  if(dropdown)dropdown.innerHTML=options(tileChoiceOptions(browse),s.tileProduct);
+  const choices=tileChoiceOptions(browse);
+  if(dropdown)dropdown.innerHTML=options(choices,s.tileProduct);
+  const visual=q('[data-visual-field="tileProduct"]');
+  if(visual){visual.querySelector('summary').innerHTML=visualSummary(browse,'tileProduct',choices);visual.querySelector('.mc-photo-options').innerHTML=visualOptions(browse,'tileProduct',choices);}
   if(count)count.textContent=tileCountText(browse);
  }
  function edited(){submitted='';msg('');if(!editing)queueMicrotask(()=>{if(!submitted&&!editing)saveDraft(storageKey,s)})}
@@ -2787,8 +2868,8 @@ function mount(){
   preview();
  });
  form.addEventListener('submit',e=>e.preventDefault());
- form.addEventListener('change',e=>{
-  const field=e.target,k=field.name;
+ function changeField(field){
+  const k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   if(k==='tileFinishFilter'){s[k]=field.value;updateTileChoices();return}
   if(k==='measurement'&&(tiles(s)||wetJob(s))&&field.value!==s.measurement){
@@ -2823,10 +2904,18 @@ function mount(){
   }
   if(k==='Binder'){s.BinderRate=masonryProducts[s.Binder]?.[3]||1.75;s.Override='';s.Litres=''}
   refresh();
- });
+ }
+ form.addEventListener('change',e=>changeField(e.target));
  root.addEventListener('click',e=>{
   const b=e.target.closest('[data-mc]');if(!b||!root.isConnected)return;
   const {mc:a,key:k}=b.dataset,items=groups(d).get(k);
+  if(a==='visual-select'){
+   const field=b.dataset.field;if(!materialPhotoKeys.has(field))return;
+   const select=q('select[name="'+field+'"]');
+   if(!select||!Array.from(select.options||[]).some(o=>o.value===k))return;
+   if(select.value===k){const panel=b.closest('details');if(panel)panel.open=false;return}
+   select.value=k;changeField(select);q('[data-visual-field="'+field+'"] summary')?.focus({preventScroll:true});return;
+  }
   if(a==='tab'){msg('');if(k==='calc'&&submitted&&tab!=='calc'){reset();return}switchTab(k);return}
   if(a==='reset'){reset();msg('Nuevo cálculo');return}
   if(a==='tileUseMetres'&&tiles(s)&&s.texture==='custom'&&tileMetreSuggestion(s)){edited();s.tileDimensionUnit='m';refresh();return}
@@ -4444,17 +4533,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=202"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=204"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v202')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v204')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v202');
+   sessionStorage.setItem('lqdd-sw-reloaded','v204');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=202',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=204',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=202'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=204'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

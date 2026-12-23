@@ -27,7 +27,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig,masonryFormats,choicePhoto,materialThumb,materialLinePhoto}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=202'));assert.ok(sw.includes(path+'?v=202'));}
- assert.ok(sw.includes('lqdd-obra-ai-v202'));assert.ok(script.includes("register('./sw.js?v=202'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=204'));assert.ok(sw.includes(path+'?v=204'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v204'));assert.ok(script.includes("register('./sw.js?v=204'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1811,4 +1811,40 @@ test('v202 · el botón descarga un PDF local real con el periodo seleccionado',
  assert.equal(response.headers.get('content-type'),'application/pdf');assert.equal(contents.subarray(0,8).toString(),'%PDF-1.4');
  assert.ok(contents.toString('latin1').includes(Buffer.from('Gasolina').toString('hex')));
  assert.equal(d.journal.length,1);
+});
+
+test('v204 · todas las familias y dimensiones de ladrillo y bloque tienen miniatura válida',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const valid=photo=>photo&&['masonry','supplies'].includes(photo[0])&&Number.isInteger(photo[1])&&photo[1]>=0&&photo[1]<30;
+ for(const row of c.masonryFormats){
+  const job=row[0].startsWith('Bloque')||row[0]==='Hormigón celular'?'block':'brick';
+  const s={...c.initial(),job,area:15};c.setPiece(s,row[5]);
+  assert.ok(valid(c.choicePhoto(s,'family',s.family)),row[0]);
+  assert.ok(valid(c.choicePhoto(s,'Format',s.Format)),row[0]);
+  assert.ok(valid(c.materialLinePhoto(c.compute(s).items[0])),row[0]);
+  const html=c.fields(s,d);
+  assert.match(html,/data-visual-field="family"/);assert.match(html,/data-visual-field="Format"/);
+  assert.match(html,/class="mc-material-thumb mc-masonry"/);
+ }
+ for(const [id,p] of Object.entries(c.tileCatalog))assert.ok(valid(c.choicePhoto({...c.initial(),job:p.job},'tileProduct',id)),id);
+ for(const [field,values] of Object.entries({board:['normal','long','thick','wet','short','fire'],tileManualFamily:['blanca','roja','gres','gresExt','porcel','porcelExt'],renderType:['standard','hydro','fine','lime','site'],gypsumType:['normal','retarded','fine','light','projected'],concreteType:['plant','dry','site','mixed'],concreteCementType:['grey','grey42','white'],concreteSandGrade:['fine','coarse'],concreteGravelGrade:['small','medium'],concreteMixedGrade:['small','medium']})){
+  for(const value of values)assert.ok(valid(c.choicePhoto(c.initial(),field,value)),field+' '+value);
+ }
+ assert.equal(c.materialThumb(c.choicePhoto(c.initial(),'family','A medida')),'');
+ assert.equal(c.materialThumb(c.choicePhoto(c.initial(),'tileProduct','manual')),'');
+});
+test('v204 · pulsar la miniatura cambia la referencia real, recalcula y rechaza valores ajenos al selector',()=>{
+ const a=app(),c=a.materialsUI;a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;
+ root.mc.restore({tab:'calc',s:{...c.initial(),job:'block',area:31}});
+ const select=a.element('select[name="Format"]');select.name='Format';select.tagName='SELECT';select.options=[{value:'10568285'},{value:'10568292'}];select.value='10568292';
+ const click=(field,key)=>root.events.click[0]({target:{closest:()=>({dataset:{mc:'visual-select',field,key}})}});
+ click('Format','10568285');const s=root.mc.snapshot().s;
+ assert.equal(s.Format,'10568285');assert.match(a.element('#mcPreview').innerHTML,/mc-material-thumb mc-masonry/);
+ assert.equal(c.compute(s).items[0].calculated,407);
+ click('Format','invalid');assert.equal(root.mc.snapshot().s.Format,'10568285');
+ const sw=fs.readFileSync('sw.js','utf8'),css=fs.readFileSync('styles.css','utf8');
+ for(const path of ['assets/materials-masonry.webp','assets/materials-supplies.webp']){
+  const asset=fs.readFileSync(path);assert.equal(asset.toString('ascii',8,12),'WEBP');assert.ok(asset.length<100000);
+  assert.ok(sw.includes(path));assert.ok(css.includes(path));
+ }
 });

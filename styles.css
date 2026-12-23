@@ -1529,3 +1529,29 @@ dialog.ops{margin:auto}
 .ops-report-dialog h3,.ops-receipt-dialog h3{margin:0;color:#f5f8fc}
 .ops-report-dialog p,.ops-receipt-dialog p,.ops-report-dialog small,.ops-receipt-dialog small{color:#d2dde8}
 .ops-report-dialog .ops-report-check,.ops-report-dialog label,.ops-receipt-dialog label{color:#edf4fa}
+
+/* Materiales · selectores fotográficos compactos, también sin conexión. */
+#mc .mc-visual-wrap{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-width:0}
+#mc .mc-visual-label{font-size:14px;color:#dce7f5;font-weight:600}
+#mc .mc-native-select[hidden]{display:none}
+#mc .mc-visual-select{min-width:0;padding:0;border:0}
+#mc .mc-visual-select>summary{display:flex;align-items:center;gap:10px;list-style:none;background:#0a1727;border:1px solid #405871;padding:7px 10px;min-height:54px;font-size:15px;text-align:left;color:#eef6ff}
+#mc .mc-visual-select>summary::-webkit-details-marker{display:none}
+#mc .mc-visual-select>summary:after{content:'';flex:none;width:7px;height:7px;border-right:2px solid #aebfd2;border-bottom:2px solid #aebfd2;transform:rotate(45deg);margin:0 3px 4px auto}
+#mc .mc-visual-select[open]>summary:after{transform:rotate(225deg);margin-bottom:0}
+#mc .mc-photo-options{display:grid;gap:4px;max-height:300px;overflow:auto;overscroll-behavior:contain;padding:5px 2px;background:#0a1727;border:1px solid #344963;border-radius:10px;margin-top:4px}
+#mc button.mc-photo-option,#mc #mcMatches button.mc-photo-result,#mc button.mc-photo-result{display:flex;align-items:center;gap:10px;text-align:left;justify-content:flex-start;min-width:0;padding:6px 8px;line-height:1.35}
+#mc button.mc-photo-option{width:100%;border-color:transparent;background:#13243a}
+#mc button.mc-photo-option[aria-pressed=true]{border-color:#f89541;background:#462e1c;color:#ffdaaa}
+#mc .mc-visual-select span:not(.mc-material-thumb),#mc .mc-photo-result span:not(.mc-material-thumb){min-width:0;overflow-wrap:anywhere}
+#mc .mc-material-thumb{width:48px;height:48px;display:inline-block;flex:0 0 48px;background-color:#f8f8f7;background-size:600% 500%;background-position:var(--mc-photo-x) var(--mc-photo-y);background-repeat:no-repeat;border-radius:7px;vertical-align:middle}
+#mc .mc-material-thumb.mc-masonry{background-image:url('assets/materials-masonry.webp')}
+#mc .mc-material-thumb.mc-supplies{background-image:url('assets/materials-supplies.webp')}
+#mc .mc-material-name{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+#mc .mc-material-line{flex-wrap:nowrap}
+#mc .mc-material-line strong{text-align:right;flex-shrink:0;max-width:38%}
+#mc .mc-stars .mc-material-thumb{width:36px;height:36px;flex-basis:36px}
+@media(max-width:540px){#mc .mc-material-thumb{width:42px;height:42px;flex-basis:42px}#mc .mc-photo-options{max-height:270px}#mc .mc-visual-select>summary{font-size:14px}}
+#mc .mc-jobs .mc-material-thumb{width:44px;height:44px;flex-basis:44px}
+@media(min-width:541px){#mc .mc-jobs .mc-material-thumb{flex-basis:auto}}
+#mc .mc-shop-row .mc-material-name{margin:0 0 6px}
