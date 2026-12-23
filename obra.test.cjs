@@ -16,7 +16,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  const document=element('document');
  document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
- const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,console,setTimeout:()=>0,clearTimeout:()=>{},
+ const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,console,queueMicrotask,setTimeout:()=>0,clearTimeout:()=>{},
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]},alert:console.log,confirm:()=>true};
  context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=188'));assert.ok(sw.includes(path+'?v=188'));}
- assert.ok(sw.includes('lqdd-obra-ai-v188'));assert.ok(script.includes("register('./sw.js?v=188'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=189'));assert.ok(sw.includes(path+'?v=189'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v189'));assert.ok(script.includes("register('./sw.js?v=189'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1133,4 +1133,47 @@ test('v188 · se muestran las ocho estancias con sus superficies sin inventar co
  assert.match(html,/id="planRooms" open/);assert.match(html,/8 de 8 estancias/);assert.match(html,/62,79 m²/);assert.match(html,/4,79 m²/);
  for(const row of roomAreas){assert.ok(html.includes(row.name));assert.ok(html.includes('value="'+row.area+'"'))}
  assert.ok(html.includes('name="roomLength_0" value=""'));assert.ok(html.includes('name="roomWidth_0" value=""'));
+});
+
+test('Techo de Pladur: superficie horizontal, perímetro, modulación, barras y suspensiones',()=>{
+ const {materialsUI:c}=app();
+ const s={...c.initial(),job:'ceiling',mode:'size',length:'5',height:'4',waste:0,ceilingDrop:20};
+ const b=c.compute(s),find=(re)=>b.items.find(x=>re.test(x.name));
+ assert.equal(b.area,20);assert.equal(b.work,20);
+ assert.match(b.note,/Perímetro 18 m/);assert.match(b.note,/11 líneas de T-45 \(55 m\), 66 cuelgues/);
+ assert.equal(find(/^Placa/).calculated,7);
+ assert.equal(find(/^Perfil T-45/).calculated,22);
+ assert.equal(find(/^Clip perimetral/).calculated,8);
+ assert.equal(find(/^Horquilla/).calculated,66);
+ assert.equal(find(/^Empalme/).calculated,11);
+ assert.equal(find(/^Varilla/).calculated,22);
+ assert.equal(find(/^Anclaje de suspensión/).calculated,66);
+ assert.equal(find(/^Fijación de perfil/).calculated,36);
+ assert.equal(find(/^Lana mineral/).calculated,20);
+ assert.ok(b.items.every(x=>Number.isFinite(x.calculated)&&x.calculated>0&&x.referencePrice>0));
+ const direct=c.compute({...s,mode:'direct',area:'20',height:''});
+ assert.deepEqual(JSON.parse(JSON.stringify(direct.items)),JSON.parse(JSON.stringify(b.items)));
+ const decimal=c.compute({...s,length:'4,5',height:'3,2'});
+ assert.equal(decimal.area,14.4);
+ const waste=c.compute({...s,waste:10});assert.equal(waste.items[0].calculated,8);
+ assert.equal(waste.items.find(x=>x.name.startsWith('Horquilla')).calculated,73);
+ assert.equal(c.compute({...s,ceilingDrop:50}).items.find(x=>x.name.startsWith('Varilla')).calculated,66);
+ assert.ok(!c.compute({...s,ceilingInsulate:false}).items.some(x=>x.name.startsWith('Lana')));
+ assert.notEqual(c.compute({...s,ceilingDirection:'width'}).items.find(x=>x.name.startsWith('Perfil')).calculated,22);
+ for(const invalid of [{length:''},{height:'0'},{ceilingDrop:'100'},{mode:'direct',area:'20',length:''}])assert.throws(()=>c.compute({...s,...invalid}),/length|height|ceilingDrop/);
+});
+
+test('Techo de Pladur: medición, edición de precios, guardado y presupuesto sin duplicación',()=>{
+ const a=app(),d=a.dataFor(),m={id:'ceil-1',unit:'m²',name:'Techo de Pladur',result:20,length:5,width:4,quantity:1};
+ d.measurements.push(m);a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(m.id);
+ const s=root.mc.snapshot().s;assert.equal(s.job,'ceiling');assert.equal(s.mode,'saved');assert.equal(s.length,5);
+ assert.match(a.element('#mcForm').innerHTML,/Descuelgue \(cm\)/);assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
+ const input=(i,v)=>root.events.input.forEach(fn=>fn({target:{dataset:{price:String(i)},value:v}}));
+ input(0,'9,50');
+ const click=mc=>root.events.click[0]({target:{closest:()=>({dataset:{mc}})}});
+ click('saveBudget');click('saveBudget');
+ assert.equal(d.materials[0].unitPrice,9.5);assert.equal(d.materials[0].workArea,20);assert.equal(d.materials[0].system,'ceiling');
+ assert.equal(d.budget.length,d.materials.length);assert.ok(d.budget.every(x=>x.measurementId===m.id));
+ assert.ok(d.materials.some(x=>x.name.startsWith('Horquilla')));
+ assert.ok(Math.abs(d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0)-d.materials.reduce((n,x)=>n+x.calculated*x.unitPrice,0))<1e-8);
 });
