@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=189'));assert.ok(sw.includes(path+'?v=189'));}
- assert.ok(sw.includes('lqdd-obra-ai-v189'));assert.ok(script.includes("register('./sw.js?v=189'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=190'));assert.ok(sw.includes(path+'?v=190'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v190'));assert.ok(script.includes("register('./sw.js?v=190'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1149,7 +1149,7 @@ test('Techo de Pladur: superficie horizontal, perímetro, modulación, barras y 
  assert.equal(find(/^Varilla/).calculated,22);
  assert.equal(find(/^Anclaje de suspensión/).calculated,66);
  assert.equal(find(/^Fijación de perfil/).calculated,36);
- assert.equal(find(/^Lana mineral/).calculated,20);
+ assert.equal(find(/^Lana mineral/).calculated,2);
  assert.ok(b.items.every(x=>Number.isFinite(x.calculated)&&x.calculated>0&&x.referencePrice>0));
  const direct=c.compute({...s,mode:'direct',area:'20',height:''});
  assert.deepEqual(JSON.parse(JSON.stringify(direct.items)),JSON.parse(JSON.stringify(b.items)));
@@ -1176,4 +1176,26 @@ test('Techo de Pladur: medición, edición de precios, guardado y presupuesto si
  assert.equal(d.budget.length,d.materials.length);assert.ok(d.budget.every(x=>x.measurementId===m.id));
  assert.ok(d.materials.some(x=>x.name.startsWith('Horquilla')));
  assert.ok(Math.abs(d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0)-d.materials.reduce((n,x)=>n+x.calculated*x.unitPrice,0))<1e-8);
+});
+
+test('Lana mineral: coste por paquete completo, superficie neta, merma y precio editable',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const roof={...c.initial(),job:'ceiling',mode:'size',length:5,height:4,waste:5,ceilingInsulate:true};
+ const get=s=>c.quote(s,d,c.compute(s)).items.find(x=>x.insulationPackArea);
+ const r=get(roof);assert.equal(r.insulationArea,20);assert.equal(r.insulationPackArea,16.2);assert.equal(r.calculated,2);assert.equal(r.unitPrice,20.08);assert.equal(r.calculated*r.unitPrice,40.16);assert.equal(r.checkedPriceDate,'23/12/2026');assert.match(r.priceLink,/25098271\.html$/);
+ const wall={...c.initial(),job:'drywall',mode:'size',length:4,height:3,waste:5,sides:2,insulate:true,profile:48};
+ const w=get(wall);assert.equal(w.insulationArea,12);assert.equal(w.calculated,1);assert.equal(w.unitPrice,38.56);
+ const w70=get({...wall,profile:70});assert.equal(w70.calculated,2);assert.equal(w70.unitPrice,44.63);
+ const override=get({...roof,prices:{[r.priceKey]:'21,50'}});assert.equal(override.unitPrice,'21,50');
+ assert.equal(get({...roof,ceilingInsulate:false}),undefined);assert.equal(get({...wall,insulate:false}),undefined);
+});
+
+test('El logo del menú usa la imagen original embebida de 192×192, sin depender de una descarga de imagen adicional',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const match=html.match(/<img src="data:image\/png;base64,([A-Za-z0-9+/=]+)" alt="LQDD Obra AI" class="brand-mark"/);
+ assert.ok(match);
+ const img=Buffer.from(match[1],'base64');
+ assert.equal(img.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ assert.equal(img.readUInt32BE(16),192);assert.equal(img.readUInt32BE(20),192);
+ assert.equal(require('node:crypto').createHash('sha256').update(img).digest('hex'),'a0d75a42980bac2fd88ca5e624a30f3a58fcf8b54cc60f00fca20be3fede685a');
 });

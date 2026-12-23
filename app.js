@@ -1228,6 +1228,9 @@ function createMaterialCalculator(pending){
 // OBRAMAT España, consulta 20-12-2026. Familia, largo, alto, espesor (cm), €/ud sin IVA, referencia.
 // Las claves de texto conservan las estimaciones del catálogo anterior.
 const checkedPrices={
+ "25098271": [20.08,"https://www.obramat.es/productos/panel-lana-de-vidrio-ultracoustic-neo-p-135x60x5cm-25098271.html","23/12/2026"],
+ "25046668": [38.56,"https://www.obramat.es/productos/panel-lana-de-roca-sonorock-eco-135x60x4cm-25046668.html","23/12/2026"],
+ "25046669": [44.63,"https://www.obramat.es/productos/panel-lana-de-roca-sonorock-eco-135x60x6cm-25046669.html","23/12/2026"],
  "10043054": [
   6.36,
   "https://www.obramat.es/productos/placa-de-yeso-laminado-ba-2500x1200x13-mm-10043054.html"
@@ -1734,6 +1737,18 @@ const boards={
  thick:['Estándar 250×120×1,5',2.5,17.17],wet:['Hidrófuga 250×120×1,3',2.5,13.63],
  short:['Hidrófuga 200×120×1,3',2,10.77],fire:['Resistente al fuego 250×120×1,3',2.5,18]
 };
+// Precio por paquete sin IVA. El rendimiento procede del contenido indicado por el proveedor.
+const insulationPacks={
+ ceiling:{name:'Lana mineral de vidrio Ultracoustic NEO P · 50 mm · paquete 16,20 m²',area:16.2,ref:25098271},
+ wall48:{name:'Lana mineral de roca Sonorock Eco · 40 mm · paquete 12,96 m²',area:12.96,ref:25046668},
+ wall70:{name:'Lana mineral de roca Sonorock Eco · 60 mm · paquete 9,72 m²',area:9.72,ref:25046669}
+};
+function addInsulation(items,push,area,pack){
+ push(pack.name,area/pack.area,'ud',checkedPrices[pack.ref][0],pack.ref);
+ const row=items.at(-1);
+ row.insulationPackArea=pack.area;
+ row.insulationArea=area;
+}
 const glues={C1:2.19,C2:11,C2TE:11,C2TES1:6.98,C2TES2:18};
 const block=r=>r[0].startsWith('Bloque')||r[0]==='Hormigón celular';
 const family=r=>r[0]==='Bloque gris'?'Gris '+r[1]+' cm':r[0];
@@ -1792,7 +1807,7 @@ function cutAdvice(s,w,h,faces=1){
 // Ficha de sistema 421110400: ejes 400 mm, separación máxima de cuelgues 1,10 m,
 // fijación perimetral cada 600 mm. Materiales y precios son un presupuesto, no un replanteo.
 // https://selector-de-sistemas.pladur.com/Sistemas/Detalle/421110400
-function ceilingBill(s,read,gross,push){
+function ceilingBill(s,read,gross,push,items){
  if(!['size','direct','saved'].includes(s.mode))throw new RangeError('ceilingWidth');
  const length=read('length',.2,100),width=s.mode==='size'?read('height',.2,100):gross/length;
  if(!(width>=.2&&width<=100))throw new RangeError('ceilingWidth');
@@ -1825,7 +1840,7 @@ function ceilingBill(s,read,gross,push){
  push('Pasta de juntas · saco 20 kg',gross*.35/20,'saco',11.96);
  push('Banda estanca perimetral · rollo 30 m',perimeter/30,'ud',4.21);
  push('Sellador perimetral compatible · cartucho (previsión)',perimeter/10,'ud',1.57);
- if(s.ceilingInsulate)push('Lana mineral 50 mm',gross,'m²',4.5);
+ if(s.ceilingInsulate)addInsulation(items,push,gross,insulationPacks.ceiling);
  return 'Estancia rectangular de '+fmt(length,3)+' × '+fmt(width,3)+' m = '+fmt(gross,4)+' m². Perímetro '+fmt(perimeter,3)+' m. '+rows+' líneas de T-45 ('+fmt(rows*along,2)+' m), '+hangers+' cuelgues y '+fmt(hangers*rodLength,2)+' m de varilla antes de merma. Barras estimadas por tramo sin reutilizar recortes. Placas, juntas, sellador y accesorios: rendimientos orientativos. No incluye huecos especiales, refuerzos, luminarias ni otros sistemas.';
 }
 function compute(s){
@@ -1856,7 +1871,7 @@ function compute(s){
   note=items[0].basis;
   if(s.Binder!=='none'&&items.length===1)throw new RangeError('joints');
  }else if(s.job==='ceiling'){
-  note=ceilingBill(s,read,gross,push);
+  note=ceilingBill(s,read,gross,push,items);
  }else if(s.job==='drywall'){
   const [board,bh,price]=boards[s.board],sides=read('sides',1,2);
   const height=read('height',.1,3),length=dimensions?read('length',.01):(gross+(measured?num(s.structuralOpen):0))/height;
@@ -1872,7 +1887,7 @@ function compute(s){
   push('Cinta de juntas 50 mm',work*.8,'m',.024);
   push('Pasta de juntas',work*.35,'kg',.598);
   push('Banda acústica · rollo 10 m',length*2/10,'ud',8.5);
-  if(s.insulate)push('Lana mineral',area,'m²',null);
+  if(s.insulate)addInsulation(items,push,area,Number(prof)===48?insulationPacks.wall48:insulationPacks.wall70);
   note=fmt(work)+' m² de placa · '+count+' montantes antes de merma. Estructura estimada para un tramo continuo. Revisa esquinas y refuerzos de huecos.'+cutAdvice(s,1.2,bh,sides);
  }else if(tiles(s)){
   const [w,h]=s.texture==='custom'?[read('tw',.1,1000),read('th',.1,1000)]:s.texture.split('x').map(Number);
@@ -1974,9 +1989,9 @@ function fields(s,d){
   body='<div class="wide"><strong>Techo continuo suspendido · T-45 / 400</strong><small>Una placa N de 12,5 mm · interior seco · horquillas y varilla M6 · acabado de juntas Q2.</small></div>'+
    input('ceilingDrop','Descuelgue (cm)','Ej. 20',false)+select('ceilingDirection','Sentido de perfiles',[['length','A lo largo'],['width','A lo ancho']],false)+
    '<label class="wide mc-check"><input type="checkbox" name="ceilingInsulate" '+(s.ceilingInsulate?'checked':'')+'> Añadir lana mineral de 50 mm</label>'+
-   '<small class="wide"><a href="https://selector-de-sistemas.pladur.com/Sistemas/Detalle/421110400" target="_blank" rel="noopener">Ficha técnica Pladur T-45/400</a> · Estimación de compra, no dimensionamiento estructural. Verifica soporte, anclajes, distancias, juntas y cargas antes de ejecutar. Sin clasificación de fuego acreditada; no válido para zonas húmedas o exterior. Precios editables: perfil según tarifa peninsular Pladur noviembre 2026; restantes son previsiones editables, no ofertas verificadas. Confirma los envases, la compatibilidad y las fijaciones con el almacén.</small>';
+   '<small class="wide"><a href="https://selector-de-sistemas.pladur.com/Sistemas/Detalle/421110400" target="_blank" rel="noopener">Ficha técnica Pladur T-45/400</a> · Estimación de compra, no dimensionamiento estructural. Verifica soporte, anclajes, distancias, juntas y cargas antes de ejecutar. Sin clasificación de fuego acreditada; no válido para zonas húmedas o exterior. Precios editables: perfil según tarifa peninsular Pladur noviembre 2026; lana mineral según formato y precio de Obramat; demás precios son previsiones editables. Confirma los envases, la compatibilidad y las fijaciones con el almacén.</small>';
  }else if(s.job==='drywall'){
-  body=select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> Añadir lana mineral</label>';
+  body=select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',pairs([48,70,90]),false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</label>';
  }else if(tiles(s)){
   body=select('texture','Tamaño de pieza (cm)',[...['20x20','25x50','30x60','30x90','31.6x60','45x45','60x60','60x120'].map(v=>[v,v.replace('x',' × ').replace('.',',')]),['custom','Otro formato']])+
    (s.texture==='custom'?input('tw','Ancho (cm)')+input('th','Largo (cm)'):'')+input('pack','Piezas por caja','Opcional',true)+select('glue','Adhesivo · 25 kg',pairs(Object.keys(glues)));
@@ -2011,7 +2026,7 @@ function quote(s,d,result){
   const price=s.prices[k]??d.materialPriceDefaults?.[k]??old?.unitPrice??(!s.provider?d.materialPriceDefaults?.[x.name]:null)??x.referencePrice;
   const verified=checkedPrices[x.ref];
   x.priceLink=verified?.[1]||'';
-  x.checkedPrice=verified?.[0];
+  x.checkedPrice=verified?.[0];x.checkedPriceDate=verified?.[2]||'21/12/2026';
   x.unitPrice=price==null?'':price;x.priceKey=k;
  }
  return result;
@@ -2021,7 +2036,8 @@ const quantityLabel=x=>fmt(qty(x),6)+' '+esc(x.materialUnit||'ud');
 function detail(x,i,edit=false){
  const unit=esc(x.materialUnit||'ud');
  return '<div class="mc-row"><div class="mc-line"><b>'+esc(x.name)+'</b><strong>'+quantityLabel(x)+'</strong></div>'+
- (x.priceLink?'<small><a target="_blank" rel="noopener" href="'+esc(x.priceLink)+'">Obramat · '+esc(x.ref)+' · '+euros(x.checkedPrice)+' sin IVA · 21/12/2026</a></small>':'<small>Estimación editable · confirma con tu almacén</small>')+
+ (x.insulationPackArea?'<small>'+fmt(x.insulationArea,3)+' m² netos · '+fmt(qty(x)*x.insulationPackArea,3)+' m² comprados en paquetes completos (incluida merma). Precio por paquete de '+fmt(x.insulationPackArea,3)+' m².</small>':'')+
+ (x.priceLink?'<small><a target="_blank" rel="noopener" href="'+esc(x.priceLink)+'">Obramat · '+esc(x.ref)+' · '+euros(x.checkedPrice)+' sin IVA · '+esc(x.checkedPriceDate||'21/12/2026')+'</a></small>':'<small>Estimación editable · confirma con tu almacén</small>')+
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(x.name)+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+(x.provider?' · '+esc(x.provider):'')+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
@@ -3760,17 +3776,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=189"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=190"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v189')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v190')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v189');
+   sessionStorage.setItem('lqdd-sw-reloaded','v190');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=189',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=190',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=189'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=190'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
