@@ -39,7 +39,8 @@ function normalizeConstructionSpeech(value){
  // Decimales hablados: «dos con veintiuno», «dos con uno»,
  // «seis coma setenta y ocho» o «dos con cero cinco».
  const decimal=new RegExp(String.raw`\b(${sequence})\s+(?:coma|punto|con)\s+(${sequence})\b`,'g');
- t=t.replace(decimal,(whole,left,right)=>{
+ t=t.replace(decimal,(whole,left,right,offset,source)=>{
+  if(/(?:por|x|×|\*)\s*$/i.test(source.slice(0,offset))&&/\bcon\b/.test(whole)&&/^\s*(?:cm|mm|centimetros?|milimetros?)\s*(?:de\s+)?(?:espesor|grueso|grosor)\b/.test(source.slice(offset+whole.length)))return whole;
   const a=parseSpanishConstructionNumber(left),b=parseSpanishConstructionNumber(right);
   if(a===null||b===null)return whole;
   const fraction=/^cero(?:\s|$)/.test(right)?String(Math.round(b)).padStart(2,'0'):String(Math.round(b));
@@ -93,17 +94,33 @@ function parseMeasurementSpeech(value){
  let width=voiceDimension(text,'ancho|anchura','m',true);
  let height=voiceDimension(text,'alto|altura','m',true);
  let thickness=voiceDimension(text,'espesor|grueso|grosor','cm',true);
- // También acepta pares de medidas sin etiquetas: «cinco por cuarenta y dos» o «5 x 4,20».
- const pair=text.match(/(?:^|\b)(\d+(?:\.\d+)?)\s*(?:m(?:etros?)?\s*)?(?:por|x|×)\s*(\d+(?:\.\d+)?)(?:\s*m(?:etros?)?)?(?:\b|$)/i);
+ // Una cadena X × Y × N expresa superficie de N paños iguales.
+ // En zanja/pilar (m³), el tercer factor es profundidad/altura y los siguientes repiten el volumen.
+ const number=String.raw`(\d+(?:\.\d+)?)`;
+ const metric=String.raw`(?:\s*(milimetros?|mm|centimetros?|cm|metros?|m))?`;
+ const axis=String.raw`(?:\s*(?:de\s+)?(?:largo|longitud|ancho|anchura|alto|altura))?`;
+ const op=String.raw`\s*(?:por|x|×|\*)\s*`;
+ const boundary=String.raw`(?=$|\s|[x×*;,.)]|por)`;
+ const pair=text.match(new RegExp(String.raw`(?:^|\b)`+number+metric+axis+op+number+metric+axis+boundary,'i'));
+ const meters=(value,unit)=>Number(value)/(unit==='mm'||unit?.startsWith('milimetro')?1000:unit==='cm'||unit?.startsWith('centimetro')?100:1);
+ const factors=[];
  if(pair){
-  if(!(length>0))length=Number(pair[1]);
-  const second=Number(pair[2]);
+  if(!(length>0))length=meters(pair[1],pair[2]);
+  const second=meters(pair[3],pair[4]);
   if(workType==='tabique'||workType==='alicatado'){if(!(height>0))height=second}
   else if(!(width>0))width=second;
+  let tail=text.slice(pair.index+pair[0].length),next;
+  while((next=tail.match(new RegExp('^'+op+number+metric+boundary,'i')))){
+   factors.push({value:Number(next[1]),unit:next[2]});tail=tail.slice(next[0].length);
+  }
+  if((['zanja','pilar'].includes(workType)||workType==='suelo'&&thickness>0&&factors[0]?.unit)&&factors.length){
+   const third=factors.shift();
+   if(!(thickness>0))thickness=meters(third.value,third.unit);
+  }
  }
  // Si la primera medida ya viene etiquetada («3,45 de largo por 2,58»),
  // «por» introduce la segunda dimensión aunque no se diga «alto».
- const afterOperator=text.match(/\b(?:por|x|×)\s*(\d+(?:\.\d+)?)/i);
+ const afterOperator=text.match(/(?:\b(?:por|x)|×|\*)\s*(\d+(?:\.\d+)?)/i);
  if(afterOperator){
   const second=Number(afterOperator[1]);
   if(workType==='tabique'||workType==='alicatado'){if(!(height>0))height=second}
@@ -113,19 +130,24 @@ function parseMeasurementSpeech(value){
  if(!length&&workType==='pilar')length=height;
  const unit=workType==='zanja'||workType==='pilar'||workType==='suelo'&&thickness>0?'m³':workType==='rodapie'?'ml':'m²';
  const name=({tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar',rodapie:'Rodapié'}[workType]||'Medición dictada');
+ const quantityMatch=text.match(/(?:cantidad|repeticiones?|veces|unidades?)\s*(?:de)?\s*(\d+(?:\.\d+)?)/i);
+ const wallCountMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:paredes|muros|panos|veces|repeticiones|unidades)\b/i);
+ const declared=quantityMatch?Number(quantityMatch[1]):wallCountMatch?Number(wallCountMatch[1]):null;
+ const repeated=factors.length?factors.reduce((total,f)=>total*f.value,1):null;
+ // Una dimensión explícita en metros/centímetros no es una cantidad de paredes.
+ // Ante cifras contradictorias o un factor dimensional sin interpretar, exigir revisión.
+ const quantity=factors.some(f=>f.unit)||declared!==null&&repeated!==null&&declared!==repeated?0:declared??repeated??1;
  let brick=null,estimate=null;
  if(brickText){
   brick={type:/macizo/.test(brickText)?'Ladrillo macizo':/perforado/.test(brickText)?'Ladrillo perforado':/hueco/.test(brickText)?'Ladrillo hueco':'Ladrillo',lengthCm:voiceDimension(brickText,'largo|longitud','cm')*100,heightCm:voiceDimension(brickText,'alto|altura','cm')*100,widthCm:voiceDimension(brickText,'ancho|anchura|espesor|grueso|grosor','cm')*100};
-  const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
+  const triplet=brickText.match(/(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)\s*(?:cm)?\s*(?:x|por)\s*(\d+(?:\.\d+)?)/i);if(triplet&&(!pair||brickStart+triplet.index!==pair.index)){brick.lengthCm=Number(triplet[1]);brick.widthCm=Number(triplet[2]);brick.heightCm=Number(triplet[3])}
   if(!thickness&&brick.widthCm)thickness=brick.widthCm/100;
-  const area=length>0&&height>0?length*height:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*(?::|\/|a)\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
+  const area=length>0&&height>0&&quantity>0?length*height*quantity:0,jointCm=voiceDimension(text,'junta','cm',true)*100||1,wasteMatch=text.match(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)\s*(?:de\s*)?merma|merma\s*(?:de)?\s*(\d+(?:\.\d+)?)\s*(?:%|por ciento)/i),wastePct=wasteMatch?Number(wasteMatch[1]||wasteMatch[2]):5,mixMatch=text.match(/mortero[^.]{0,30}?(\d+)\s*(?::|\/|a)\s*(\d+)/i),mixSandParts=mixMatch?Number(mixMatch[2]):4;
   if(area>0)estimate=estimateMasonryMaterials(area,brick,jointCm,wastePct,mixSandParts);
  }
- const quantityMatch=text.match(/(?:cantidad|repeticiones?|veces|unidades?)\s*(?:de)?\s*(\d+(?:\.\d+)?)/i);
- const wallCountMatch=text.match(/(?:por\s+)?(\d+(?:\.\d+)?)\s*(?:paredes|muros|paños)\b/i);
- const quantity=quantityMatch?Number(quantityMatch[1]):wallCountMatch?Number(wallCountMatch[1]):1;
  return {name,workType,length,width:workType==='tabique'||workType==='alicatado'?height:width,height:workType==='tabique'||workType==='alicatado'?0:thickness,quantity,unit,brick,estimate};
 }
 
 globalThis.LQDDMeasurementParser=Object.freeze({parseSpanishConstructionNumber,normalizeConstructionSpeech,voiceDimension,estimateMasonryMaterials,parseMeasurementSpeech});
 })();
+
