@@ -46,8 +46,8 @@ function graphicalScale(labels,pixels,w,h){
 function printedScale(labels,viewport){
  const denominators=new Set();
  for(const l of labels){
-  const found=String(l.text).match(/^\s*(?:(?:escala|esc|e)\.?\s*[:=]?\s*)?1\s*[:/]\s*(\d{2,3})\s*$/i);
-  if(found)denominators.add(Number(found[1]));
+  const explicit=[...String(l.text).matchAll(/\b(?:escala|esc|e)\.?\s*[:=]?\s*1\s*[:/]\s*(\d{2,3})(?!\d)/gi)],bare=String(l.text).match(/^\s*1\s*[:/]\s*(\d{2,3})\s*$/i);
+  for(const found of explicit)denominators.add(Number(found[1]));if(bare)denominators.add(Number(bare[1]));
  }
  if(denominators.size!==1)return null;
  const n=[...denominators][0],m=viewport?.transform,zoom=m&&Math.hypot(m[0],m[1]);
