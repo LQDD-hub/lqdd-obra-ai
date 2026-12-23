@@ -4749,7 +4749,7 @@ async function openPlanViewer(file){
  try{
   if(file.blob.type==='application/pdf'||/\.pdf$/i.test(file.name)){
    const api=await loadPdfJs();const pdf=await api.getDocument({data:await file.blob.arrayBuffer()}).promise;
-   if(viewer!==activePlanViewer||!stage.isConnected)return;activePlanViewer.pdf=pdf;activePlanViewer.pages=pdf.numPages;await renderPlanViewerPage();
+   if(viewer!==activePlanViewer||!stage.isConnected)return;activePlanViewer.pdf=pdf;activePlanViewer.ops=api.OPS;activePlanViewer.pages=pdf.numPages;await renderPlanViewerPage();
   }else{
    stage.innerHTML='<div class="plan-image-wrap"><img class="plan-viewer-image" src="'+url+'" alt="Vista previa del plano '+esc(file.name)+'"></div>';
   }
@@ -4775,6 +4775,8 @@ async function renderPlanViewerPage(){
  const viewport=page.getViewport({scale});
  const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.className='plan-pdf-canvas';canvas.dataset.pdfScale=String(scale);canvas.style.width=Math.max(1,Math.floor(base.width*displayScale))+'px';canvas.setAttribute('aria-label','Página completa del plano');
  await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;
+ // Read vector paths on demand from the original PDF, not from the rendered pixels.
+ if(state.ops&&window.LQDDPlanPdfVector)canvas.lqddReadVectors=async()=>window.LQDDPlanPdfVector.extract(await page.getOperatorList({annotationMode:0}),viewport,state.ops);
  // Read text-layer room labels in the exact canvas coordinate system; images/scans may have none.
  try{const content=await page.getTextContent(),reader=window.LQDDPlanImport;if(reader){canvas.lqddRoomLabels=reader.textPositions(content.items,viewport);if(reader.scaleCandidates(canvas.lqddRoomLabels).length){const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;canvas.lqddGraphicalScale=reader.graphicalScale(canvas.lqddRoomLabels,rgba,canvas.width,canvas.height)}}}catch{canvas.lqddRoomLabels=[]}
  if(activePlanViewer!==state||state.ticket!==ticket||!stage.isConnected||!isProjectActive(state.file.projectId))return;stage.replaceChildren(canvas);stage.scrollLeft=0;stage.scrollTop=0;
@@ -5115,7 +5117,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=222"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=223"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
    if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v211')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
@@ -5123,9 +5125,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=222',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=223',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=222'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=223'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

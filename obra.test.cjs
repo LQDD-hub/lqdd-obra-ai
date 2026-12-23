@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=222'));assert.ok(sw.includes(path+'?v=222'));}
- assert.ok(sw.includes('lqdd-obra-ai-v222'));assert.ok(script.includes("register('./sw.js?v=222'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=223'));assert.ok(sw.includes(path+'?v=223'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v223'));assert.ok(script.includes("register('./sw.js?v=223'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
