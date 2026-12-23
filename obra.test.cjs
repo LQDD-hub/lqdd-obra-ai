@@ -17,7 +17,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  const document=element('document');
  document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
  const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,Blob,URL,console,queueMicrotask,setTimeout:()=>0,clearTimeout:()=>{},
-  FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
+  FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}*[Symbol.iterator](){for(const k of Object.keys(this.f)){const v=this.f[k];if(['string','number'].includes(typeof v))yield [k,v]}}},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]},alert:console.log,confirm:()=>true};
  context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
  if(withHistory){
@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=206'));assert.ok(sw.includes(path+'?v=206'));}
- assert.ok(sw.includes('lqdd-obra-ai-v206'));assert.ok(script.includes("register('./sw.js?v=206'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=207'));assert.ok(sw.includes(path+'?v=207'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v207'));assert.ok(script.includes("register('./sw.js?v=207'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1890,4 +1890,42 @@ test('v206 · el lado del techo se explica claramente y el cálculo de 31,45 m²
  const calculated=c.compute(state),rectangle=c.compute({...state,mode:'size',height:8.5});
  assert.deepEqual(calculated.items.map(x=>[x.name,x.calculated,x.referencePrice]),rectangle.items.map(x=>[x.name,x.calculated,x.referencePrice]));
  assert.ok(calculated.items.every((x,i)=>Math.abs(x.quantity-rectangle.items[i].quantity)<1e-8));
+});
+
+test('v207 · rozas y superficies compuestas se guardan y revisan con la unidad correcta',()=>{
+ const a=app(),d=a.dataFor();
+ const rows=a.parseBatch('Rozas un metro con cincuenta más 50 centímetros más dos con ochenta y seis; Suelo 2 x 3 más 4 x 5; Tabique 2 más 50 cm todo por 2,50');
+ assert.equal(rows.length,3);assert.equal(rows[0].name,'Rozas');assert.equal(rows[0].unit,'ml');assert.equal(rows[0].result,4.86);
+ assert.equal(rows[1].unit,'m²');assert.equal(rows[1].directTotal,26);assert.equal(rows[1].result,26);assert.equal(rows[1].length,0);assert.equal(rows[1].width,0);
+ assert.equal(rows[2].result,6.25);
+ const raw={name:'Suelo de varias estancias',unit:'m²',length:'',width:'',height:'',quantity:1,directTotal:26,doorCount:0,querySelectorAll:()=>[],dataset:{order:JSON.stringify({calculation:'2 × 3 + 4 × 5',calculationResult:26})}};
+ const m=a.readMeasurementDraft(raw);assert.ok(m.valid);assert.equal(m.result,26);assert.equal(m.calculation,'2 × 3 + 4 × 5');
+ assert.equal(a.readMeasurementDraft({...raw,length:2,width:3}).valid,false);
+ assert.equal(a.readMeasurementDraft({...raw,unit:'ml'}).valid,false);
+ assert.equal(a.readMeasurementDraft({...raw,quantity:2}).valid,false);
+ assert.equal(a.readMeasurementDraft({...raw,directTotal:0}).valid,false);
+ a.saveMeasurementToProject(d,m,false);assert.equal(d.measurements[0].directTotal,26);
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;
+ root.mc.restore({tab:'calc',s:{...a.materialsUI.initial(),job:'ceiling',mode:'saved',measurement:m.id,length:5}});
+ assert.match(a.element('#mcPreview').innerHTML,/una sola estancia rectangular/);
+ const invalid=a.parseBatch('Rozas 1,50 más; Suelo 2 por 3');
+ assert.equal(invalid[0].result,0);assert.ok(invalid[0].calculationError);
+});
+
+test('v207 · el dictado rellena el formulario, muestra la operación y no arrastra dimensiones antiguas',()=>{
+ const a=app();a.openSection('mediciones');const form=a.element('#measurementForm');
+ const inputs={};
+ for(const k of ['id','voiceText','name','unit','length','width','height','quantity','directTotal','doorCount','doorWidth','doorHeight','windowCount','windowWidth','windowHeight']){
+  inputs[k]={value:''};Object.defineProperty(form,k,{enumerable:true,configurable:true,get:()=>inputs[k].value});
+ }
+ form.elements={namedItem:k=>inputs[k]||null};inputs.quantity.value='1';inputs.width.value='99';
+ inputs.voiceText.value='rosas un metro con cincuenta más 50 centímetros más dos con ochenta y seis';
+ a.applyMeasurementSpeech();a.renderMeasurementReview();
+ assert.equal(inputs.name.value,'Rozas');assert.equal(inputs.unit.value,'ml');assert.equal(inputs.length.value,'4.86');assert.equal(inputs.width.value,'');
+ assert.match(a.element('#measurementReview').innerHTML,/4,86 ml/);assert.match(a.element('#measurementReview').innerHTML,/Operación:/);
+ inputs.voiceText.value='Suelo 2 por 3 más 4 por 5';a.applyMeasurementSpeech();a.renderMeasurementReview();
+ assert.equal(inputs.directTotal.value,'26');assert.equal(inputs.length.value,'');assert.equal(inputs.width.value,'');assert.match(a.element('#measurementReview').innerHTML,/26 m²/);
+ inputs.voiceText.value='Rozas 1,50 más';a.applyMeasurementSpeech();a.renderMeasurementReview();
+ assert.equal(inputs.directTotal.value,'');assert.equal(inputs.quantity.value,'0');assert.match(a.element('#measurementReview').innerHTML,/Revisión pendiente/);
+ assert.equal(a.readMeasurementDraft(form).valid,false);
 });

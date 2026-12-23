@@ -47,14 +47,18 @@ function normalizeConstructionSpeech(value){
   return String(a)+'.'+fraction;
  });
  // Medidas con unidad explícita: «tres metros con veinte» y «tres metros y medio».
- const withUnit=new RegExp(String.raw`\b(${sequence})\s+metros?\s+(?:con|y)\s+(${sequence}|medio|media)\b`,'g');
- t=t.replace(withUnit,(whole,left,right)=>{
+ const withUnit=new RegExp(String.raw`\b(${sequence})\s+(?:metros?|m)\s+(?:con|y)\s+(${sequence}|medio|media)(?:\s*(centimetros?|cm|milimetros?|mm))?\b`,'g');
+ t=t.replace(withUnit,(whole,left,right,centimeters)=>{
   const a=parseSpanishConstructionNumber(left);
   if(a===null)return whole;
-  if(right==='medio'||right==='media')return String(a)+'.5 m';
+  if(right==='medio'||right==='media')return String(a+.5)+' m';
   const b=parseSpanishConstructionNumber(right);
-  return b===null?whole:String(a)+'.'+String(Math.round(b))+' m';
+  if(b===null||b<0)return whole;
+  // «1 metro con cinco» son cinco centímetros; «dos con cinco» sin unidad conserva 2,5.
+  return String(a+b/(centimeters==='mm'||centimeters?.startsWith('milimetro')?1000:100))+' m';
  });
+ // El reconocimiento del móvil suele escribir «1 m 50 cm», sin decir «con».
+ t=t.replace(/\b(\d+(?:\.\d+)?)\s*(?:metros?|m)\s+(\d+(?:\.\d+)?)\s*(?:centimetros?|cm)\b/g,(_whole,a,b)=>String(Number(a)+Number(b)/100)+' m');
  // Convertir el resto de números escritos con palabras sin alterar cifras.
  const words=new RegExp(String.raw`\b(${sequence})\b`,'g');
  t=t.replace(words,whole=>{
@@ -85,10 +89,97 @@ function estimateMasonryMaterials(area,brick,jointCm=1,wastePct=5,mixSandParts=4
  const cementM3=mortarDry/(mixSandParts+1),sandM3=mortarDry*mixSandParts/(mixSandParts+1),cementKg=cementM3*1440;
  return {area,brickCount,theoreticalBricks:theoretical,mortarWetM3:mortarWet,cementBags25:Math.ceil(cementKg/25),sandM3,jointCm,wastePct,mix:'1:'+mixSandParts,dryFactor:1.33};
 }
+// Calculadora de mediciones: parser acotado, sin eval. Mantiene la unidad física
+// de cada término y la prioridad de las multiplicaciones sobre las sumas.
+function parseMeasurementArithmetic(text,workType){
+ const linear=['rodapie','rozas'].includes(workType);
+ const arithmetic=/\+|\bmas\b|\(|\)|\b(?:abre|cierra) parentesis\b|\btodo por\b/.test(text);
+ if(!linear&&!arithmetic)return null;
+ const invalid=message=>({length:0,width:0,height:0,quantity:0,unit:linear?'ml':'m²',calculationError:message});
+ const explanation='No he podido interpretar toda la operación. Revisa las cifras y los operadores. Para multiplicar una suma completa, di «todo por» o usa paréntesis.';
+ let source=text.replace(/\babre parentesis\b/g,'(').replace(/\bcierra parentesis\b/g,')').replace(/\b(?:de\s+)?(?:largo|longitud|ancho|anchura|alto|altura)\b/g,' ').trim();
+ // El nombre puede llevar números («baño 2»). No se permite descartar una operación incompleta.
+ const starts=[...source.matchAll(/\d+(?:\.\d+)?|\(/g)].map(m=>m.index);
+ if(!starts.length)return invalid(explanation);
+ const metric={mm:[.001,1],milimetro:[.001,1],milimetros:[.001,1],cm:[.01,1],centimetro:[.01,1],centimetros:[.01,1],m:[1,1],metro:[1,1],metros:[1,1],ml:[1,1],'metro lineal':[1,1],'metros lineales':[1,1],'m²':[1,2],m2:[1,2],'metro cuadrado':[1,2],'metros cuadrados':[1,2],'m³':[1,3],m3:[1,3],'metro cubico':[1,3],'metros cubicos':[1,3],vez:[1,0],veces:[1,0]};
+ const measurement=/(\d+(?:\.\d+)?)(?:\s*(metros?\s+(?:cuadrados?|cubicos?|lineal(?:es)?)|milimetros?|centimetros?|metros?|m²|m³|m2|m3|ml|mm|cm|m|veces|vez)(?![a-z0-9]))?/y;
+ const symbol=/(\+|\*|×|\(|\)|\bmas\b|\bpor\b|x)/y;
+ const rounded=n=>Number(n.toFixed(9));
+ function tokenise(input){
+  let at=0;const tokens=[];
+  while(at<input.length){
+   if(/\s/.test(input[at])){at++;continue}
+   measurement.lastIndex=at;let m=measurement.exec(input);
+   if(m){const raw=Number(m[1]),unit=m[2]?.replace(/\s+/g,' '),spec=unit?metric[unit]:null;
+    if(!(raw>0)||!Number.isFinite(raw)||unit&&!spec)throw Error(explanation);
+    tokens.push({kind:'number',value:raw*(spec?.[0]??1),power:spec?spec[1]:null,plain:!spec});at=measurement.lastIndex;
+   }else{symbol.lastIndex=at;m=symbol.exec(input);if(!m)throw Error(explanation);
+    tokens.push({kind:['+','mas'].includes(m[1])?'+':['*','×','x','por'].includes(m[1])?'*':m[1]});at=symbol.lastIndex;}
+   if(tokens.length>120)throw Error('La operación es demasiado larga. Divide la medición en tramos.');
+  }
+  return tokens;
+ }
+ function syntax(tokens){
+  let i=0;
+  function atom(){const t=tokens[i++];if(!t)throw Error(explanation);if(t.kind==='number')return t;
+   if(t.kind==='('){const item=sum();if(tokens[i++]?.kind!==')')throw Error(explanation);return item}
+   throw Error(explanation);}
+  function product(){const list=[atom()];while(tokens[i]?.kind==='*'){i++;list.push(atom())}return list.length===1?list[0]:{kind:'product',list}}
+  function sum(){const list=[product()];while(tokens[i]?.kind==='+'){i++;list.push(product())}return list.length===1?list[0]:{kind:'sum',list}}
+  const result=sum();if(i!==tokens.length)throw Error(explanation);return result;
+ }
+ const expected=linear?1:['zanja','pilar'].includes(workType)?3:2;
+ function evaluate(n){
+  if(n.kind==='number')return {value:n.value,power:n.power??1,axes:(n.power===null||n.power===1)?[n.value]:n.power===0?[]:null,quantity:1};
+  const items=n.list.map(evaluate);
+  if(n.kind==='sum'){
+   if(!items.every(x=>x.power===items[0].power))throw Error('No se pueden sumar metros lineales y metros cuadrados o cúbicos. Si quieres multiplicar la suma, di «todo por».');
+   const power=items[0].power,value=rounded(items.reduce((x,y)=>x+y.value,0));
+   return {value,power,axes:power===1?[value]:power===0?[]:null,quantity:1};
+  }
+  let power=items.reduce((x,y)=>x+y.power,0);
+  // Los factores sin unidad adicionales son repeticiones. En rozas/rodapiés,
+  // solo hay una dimensión de longitud; las demás cifras representan veces.
+  for(let i=items.length-1;i>=0&&power>expected;i--){
+   if(n.list[i].kind==='number'&&n.list[i].plain){items[i]={...items[i],power:0,axes:[]};power--;}
+  }
+  if(power>3||linear&&power!==1)throw Error('Revisa las unidades: una longitud se multiplica por un número de repeticiones, no por otra longitud.');
+  const value=rounded(items.reduce((x,y)=>x*y.value,1));
+  const axes=items.every(x=>x.axes!==null)?items.flatMap(x=>x.axes):null;
+  const quantity=items.reduce((x,y)=>x*(y.power===0?y.value:y.quantity),1);
+  return {value,power,axes,quantity};
+ }
+ let error=explanation;
+ for(const start of starts){
+  const prefix=source.slice(0,start);
+  if(/[+*×()]|\b(?:mas|por|todo por)\b/.test(prefix))break;
+  const priorNumbers=prefix.match(/\d+(?:\.\d+)?/g)||[];
+  if(priorNumbers.length&&(priorNumbers.length!==1||!/(?:\b(?:bano|cocina|salon|habitacion|dormitorio|cuarto)\s*(?:numero\s*)?\d+\s*[.:]?\s*$|\b1\s+(?:tabique|muro|pared|suelo|rodapie|roza|zanja)\b)/.test(prefix)))break;
+  let input=source.slice(start).replace(/[.!,;]+\s*$/,'').trim();
+  if(input.length>2500)return invalid('La operación es demasiado larga. Divide la medición en tramos.');
+  const whole=input.match(/^(.*?)\s+todo\s+por\s+(.+)$/);
+  if(whole)input='('+whole[1]+') por '+whole[2];
+  try{
+   const ast=syntax(tokenise(input)),r=evaluate(ast);
+   if(!(r.value>0&&Number.isFinite(r.value))||r.power===0||linear&&r.power!==1)throw Error('Revisa las unidades y el resultado de la operación.');
+   const unit=({1:'ml',2:'m²',3:'m³'})[r.power];
+   if(!unit)throw Error(explanation);
+   const calculation=input.replace(/\bmas\b/g,'+').replace(/\bpor\b|[×*]|x/g,' × ').replace(/\s+/g,' ').replace(/(\d)\.(\d)/g,'$1,$2');
+   const shape=r.axes&&r.axes.length===r.power?r.axes.map(rounded):null;
+   if(r.power===1)return {length:r.value,width:0,height:0,quantity:1,unit,calculation};
+   if(!shape)return {length:0,width:0,height:0,quantity:1,unit,directTotal:r.value,calculation};
+   return {length:shape[0],width:shape[1],height:shape[2]||0,quantity:rounded(r.quantity),unit,calculation};
+  }catch(e){error=e.message||explanation}
+ }
+ return invalid(error);
+}
+
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
  const text=normalizeConstructionSpeech(value);
- const workType=/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const workType=/\b(?:rozas?|rosas|canaletas?)\b/.test(original)?'rozas':/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const arithmetic=parseMeasurementArithmetic(text,workType);
+ if(arithmetic)return {name:({rozas:'Rozas',rodapie:'Rodapié',tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar'}[workType]||'Medición dictada'),workType,brick:null,estimate:null,...arithmetic};
  const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
  let length=voiceDimension(text,'largo|longitud','m',true);
  let width=voiceDimension(text,'ancho|anchura','m',true);

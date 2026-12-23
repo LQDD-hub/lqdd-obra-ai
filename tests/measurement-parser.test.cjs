@@ -69,3 +69,48 @@ test('No se ignoran cantidades inválidas o contradictorias ni se duplican repet
   const wall=parser.parseMeasurementSpeech('tabique 2x2,5 con ladrillo 24x11x7');
   assert.equal(wall.quantity,1);assert.equal(wall.brick.lengthCm,24);
 });
+
+test('suma tramos dictados de rozas convirtiendo metros, centímetros y milímetros',()=>{
+ for(const phrase of [
+  'Rozas un metro con cincuenta más 50 centímetros más dos con ochenta y seis',
+  'rosas 1 m 50 cm + 50 cm + 2,86',
+  'Rodapié 1 metro con 50 centímetros más 500 milímetros más 2,86 metros',
+  'Rozas 1,50 m + 50 cm + 2,86 m',
+  'Rozas un metro con 500 milímetros más 0,50 más dos con ochenta y seis'
+ ]){
+  const p=parser.parseMeasurementSpeech(phrase);
+  assert.equal(p.unit,'ml',phrase);assert.equal(p.length,4.86,phrase);assert.equal(p.width,0,phrase);assert.equal(p.quantity,1,phrase);
+  assert.ok(p.calculation.includes('+'),phrase);
+ }
+});
+test('distingue más y por, respeta prioridad, total por y paréntesis',()=>{
+ for(const [phrase,total] of [
+  ['Rozas 1,50 más 50 centímetros por 2',2.5],
+  ['Rozas 1,50 por 2 más 50 centímetros',3.5],
+  ['Rozas 2 por 1,50 m más 50 cm',3.5],
+  ['Rozas (1,50 + 50 cm) por 2',4],
+  ['Rozas 1,50 más 50 centímetros todo por 2',4],
+  ['Rozas abre paréntesis uno con cincuenta más cincuenta centímetros cierra paréntesis por dos',4]
+ ]){
+  const p=parser.parseMeasurementSpeech(phrase);
+  assert.equal(p.unit,'ml',phrase);assert.equal(p.length,total,phrase);
+ }
+ const p=parser.parseMeasurementSpeech('Tabique un metro con cincuenta más 50 centímetros más dos con ochenta y seis todo por dos con cincuenta');
+ assert.equal(p.unit,'m²');assert.equal(p.length,4.86);assert.equal(p.width,2.5);assert.equal(p.length*p.width*p.quantity,12.15);
+});
+test('suma superficies y volúmenes como totales compuestos, sin inventar lados',()=>{
+ for(const [phrase,total,unit] of [
+  ['Suelo 2 x 3 más 4 x 5',26,'m²'],
+  ['Alicatado 2 x 2,5 x 4 más 3 x 2',26,'m²'],
+  ['Suelo 2 metros cuadrados más 3 m²',5,'m²'],
+  ['Zanja 2 por 0,5 por 0,6 más 1 por 0,4 por 0,5',0.8,'m³']
+ ]){
+  const p=parser.parseMeasurementSpeech(phrase);assert.equal(p.directTotal,total,phrase);assert.equal(p.unit,unit,phrase);
+  assert.equal(p.length,0);assert.equal(p.width,0);assert.equal(p.height,0);assert.equal(p.quantity,1);
+ }
+});
+test('una suma incompleta o de unidades incompatibles nunca se guarda como medición parcial',()=>{
+ for(const phrase of ['Rozas 1,50 más','Rozas 1,5 más por 2','Rozas 1,5 m por 2 m','Rozas 1 cosa 2 + 3','Suelo 2 + 3 x 4','Suelo 2 m² más 3 m','Rozas (1,5 + 2','Rozas 1,50 + 0','Rozas 1,50 + palabra 4']){
+  const p=parser.parseMeasurementSpeech(phrase);assert.equal(p.quantity,0,phrase);assert.ok(p.calculationError,phrase);
+ }
+});
