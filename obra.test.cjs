@@ -27,11 +27,11 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions}').replace(/refreshProfileIdentity\(\);\nshowAuthGate\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity}', 'return {render,mount,purchaseQuantity,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=193'));assert.ok(sw.includes(path+'?v=193'));}
- assert.ok(sw.includes('lqdd-obra-ai-v193'));assert.ok(script.includes("register('./sw.js?v=193'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=194'));assert.ok(sw.includes(path+'?v=194'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v194'));assert.ok(script.includes("register('./sw.js?v=194'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1403,4 +1403,66 @@ test('Migración: cantidades de cuñas guardadas se conservan; no reaparecen en 
  assert.ok(c.compute(root.mc.snapshot().s).items.some(x=>x.ref===25100809));
  root.mc.restore({s:{...prior,tileSpacing:'none',tileWedgeChoiceVersion:1},tab:'calc'});
  assert.equal(root.mc.snapshot().s.tileWedges,true);
+});
+
+function restorationClient(user, getUser, getSession){
+ return {
+  auth:{getUser, getSession:getSession|| (async()=>({data:{session:user?{user}:null},error:null})),
+   onAuthStateChange(callback){this.emit=callback;this.subscriptions=(this.subscriptions||0)+1}},
+  from(){return {select(){return this},eq(){return this},order(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)}}}
+ };
+}
+test('v194 · el arranque oculta el formulario desde el HTML y mantiene los datos privados',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/<section id="authRestore" class="auth-gate" aria-label="Recuperación de sesión">/);
+ assert.match(html,/<section id="authGate"[^>]+hidden inert>/);
+ assert.match(html,/<div class="app-shell" hidden inert>/);
+});
+test('v194 · recupera una sesión guardada sin mostrar el formulario ni duplicar la verificación',async()=>{
+ const a=app(true,{},false),user={id:'google-user',email:'google@example.test'};
+ let finish,started,reads=0;const start=new Promise(resolve=>started=resolve);
+ const client=restorationClient(user,()=>{reads++;started();return new Promise(resolve=>finish=resolve)});
+ // Exercise the actual SDK initialization options, not a bypass of the account check.
+ let options;a.window.supabase={createClient(_url,_key,value){options=value;return client}};
+ const restoring=a.initCloud();
+ assert.equal(a.element('#authRestore').hidden,false);assert.equal(a.element('#authGate').hidden,true);
+ await start;assert.equal(options.auth.persistSession,true);assert.equal(options.auth.autoRefreshToken,true);assert.equal(options.auth.detectSessionInUrl,true);
+ assert.equal(a.hasAccount(),false);assert.equal(a.createProject('No verificada',''),null);assert.equal(a.element('#authGate').hidden,true);
+ const simultaneous=a.verifySession({user});assert.equal(reads,1);
+ finish({data:{user},error:null});
+ assert.equal(await restoring,true);assert.equal(await simultaneous,true);
+ assert.equal(a.element('.app-shell').hidden,false);assert.equal(a.element('#authRestore').hidden,true);assert.equal(a.element('#authGate').hidden,true);
+ await a.initCloud();assert.equal(reads,1);assert.equal(client.auth.subscriptions,1);
+});
+test('v194 · sin sesión se muestra el formulario habilitado, no una pantalla de espera',async()=>{
+ const a=app(true,{},false);const client=restorationClient(null,()=>{throw Error('No debe verificar')});a.setCloud(client);
+ await a.initCloud();assert.equal(a.element('#authRestore').hidden,true);assert.equal(a.element('#authGate').hidden,false);assert.equal(a.element('#authGoogle').disabled,false);assert.equal(a.hasAccount(),false);
+});
+test('v194 · una mala conexión conserva el flujo de sesión y permite reintentar sin credenciales',async()=>{
+ const a=app(true,{},false),user={id:'user-test',email:'juan@example.test'};let offline=true;
+ const client=restorationClient(user,async()=>offline?{data:{user:null},error:{name:'AuthRetryableFetchError',status:503}}:{data:{user},error:null});
+ a.setCloud(client);
+ assert.equal(await a.initCloud(),false);assert.equal(a.hasAccount(),false);assert.equal(a.element('#authGate').hidden,true);assert.equal(a.element('#authRetry').hidden,false);
+ offline=false;assert.equal(await a.initCloud(),true);assert.equal(a.hasAccount(),true);assert.equal(client.auth.subscriptions,1);assert.equal(a.element('#authRetry').events.click.length,1);assert.equal(a.element('#authRestore').hidden,true);
+});
+test('v194 · un fallo temporal al leer la sesión no solicita de nuevo el acceso',async()=>{
+ const a=app(true,{},false),user={id:'user-test'};let offline=true;
+ const client=restorationClient(user,async()=>({data:{user}}),async()=>offline?{data:{session:null},error:{status:503}}:{data:{session:{user}}});
+ a.setCloud(client);await a.initCloud();assert.equal(a.element('#authGate').hidden,true);assert.equal(a.element('#authRetry').hidden,false);
+ offline=false;assert.equal(await a.initCloud(),true);assert.equal(a.hasAccount(),true);
+});
+test('v194 · una sesión rechazada o cerrada no puede recuperar datos privados',async()=>{
+ const a=app(true,{},false),user={id:'user-test'};
+ a.setCloud(restorationClient(user,async()=>({data:{user:null},error:{status:401,code:'session_not_found'}})));
+ await a.initCloud();assert.equal(a.hasAccount(),false);assert.equal(a.element('#authGate').hidden,false);assert.equal(a.element('#authRestore').hidden,true);
+ const b=app(true,{},false);let finish,started;const start=new Promise(resolve=>started=resolve);
+ const client=restorationClient(user,()=>{started();return new Promise(resolve=>finish=resolve)});b.setCloud(client);
+ const restoring=b.initCloud();await start;client.auth.emit('SIGNED_OUT',null);
+ finish({data:{user},error:null});assert.equal(await restoring,false);assert.equal(b.hasAccount(),false);assert.equal(b.element('.app-shell').hidden,true);assert.equal(b.element('#authGate').hidden,false);
+});
+test('v194 · una recuperación de contraseña no abre la obra desde una comprobación anterior',async()=>{
+ const a=app(true,{},false),user={id:'user-test'};let finish,started;const start=new Promise(resolve=>started=resolve);
+ const client=restorationClient(user,()=>{started();return new Promise(resolve=>finish=resolve)});a.setCloud(client);
+ const restoring=a.initCloud();await start;client.auth.emit('PASSWORD_RECOVERY',{user});
+ finish({data:{user},error:null});assert.equal(await restoring,false);assert.equal(a.hasAccount(),false);assert.equal(a.element('#authTitle').textContent,'Crea una nueva contraseña');assert.equal(a.element('#authGate').hidden,false);
 });

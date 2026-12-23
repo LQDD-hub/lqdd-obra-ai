@@ -9,11 +9,19 @@
   <link rel="icon" href="assets/obra-192.png" type="image/png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/launch-192.png">
-  <link rel="stylesheet" href="styles.css?v=193">
+  <link rel="stylesheet" href="styles.css?v=194">
   <link rel="stylesheet" href="legal.css?v=1">
 </head>
 <body>
-  <section id="authGate" class="auth-gate" aria-label="Acceso a LQDD Obra AI">
+  <section id="authRestore" class="auth-gate" aria-label="Recuperación de sesión">
+    <article class="auth-card">
+      <img class="auth-logo" src="assets/obra-512.png" alt="LQDD OBRA AI">
+      <h1>LQDD OBRA AI</h1>
+      <p id="authRestoreMessage" role="status" aria-live="polite">Recuperando tu sesión…</p>
+      <button id="authRetry" class="primary-button" type="button" hidden>Volver a intentar</button>
+    </article>
+  </section>
+  <section id="authGate" class="auth-gate" aria-label="Acceso a LQDD Obra AI" hidden inert>
     <article class="auth-card">
       <img class="auth-logo" src="assets/obra-512.png" alt="LQDD OBRA AI">
       <h1 id="authTitle">Bienvenido</h1>
@@ -26,7 +34,7 @@
         <label id="authPasswordLabel" for="authPassword">Contraseña<input id="authPassword" type="password" placeholder="Tu contraseña" autocomplete="current-password" required></label><p id="authPasswordHelp" class="field-help" hidden>Contraseña nueva: al menos 12 caracteres. Usa una frase larga o el gestor de contraseñas.</p>
         <button id="authSubmit" type="submit" class="primary-button" disabled>Iniciar sesión</button>
       </form>
-      <p id="authMessage" role="status" aria-live="polite">Comprobando sesión…</p>
+      <p id="authMessage" role="status" aria-live="polite"></p>
       <div class="auth-links"><button id="authMode" type="button">Crear cuenta</button><button id="authRecover" type="button">He olvidado mi contraseña</button><button id="authCancelRecovery" type="button" hidden>Cancelar</button></div>
       <nav class="legal-links" aria-label="Información legal"><a href="privacidad.html">Política de privacidad</a><a href="condiciones.html">Condiciones de uso</a></nav>
     </article>
@@ -97,13 +105,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script src="data/material-yields-es.js"></script>
   <script src="src/modules/measurements/parser.js?v=141"></script>
-  <script src="src/services/cloud-files.js?v=193"></script>
-  <script src="src/modules/plans/plan-surfaces.js?v=193"></script>
-  <script src="app.js?v=193"></script>
-  <script src="src/modules/plans/plan-editor.js?v=193"></script>
+  <script src="src/services/cloud-files.js?v=194"></script>
+  <script src="src/modules/plans/plan-surfaces.js?v=194"></script>
+  <script src="app.js?v=194"></script>
+  <script src="src/modules/plans/plan-editor.js?v=194"></script>
   <script src="src/modules/plans/voice-drawing.js?v=3"></script>
-  <script src="src/modules/plans/plan-import.js?v=193"></script>
-  <script src="src/modules/plans/plan-designer.js?v=193"></script>
-  <script src="src/modules/plans/plan-creator.js?v=193"></script>
+  <script src="src/modules/plans/plan-import.js?v=194"></script>
+  <script src="src/modules/plans/plan-designer.js?v=194"></script>
+  <script src="src/modules/plans/plan-creator.js?v=194"></script>
 </body>
 </html>
