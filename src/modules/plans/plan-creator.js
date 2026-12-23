@@ -121,7 +121,7 @@ async function importDrawing(data){
       detected??=analyzeRasterCanvas(canvas,ref);
       return detected.walls;
      });
-     if(result.hatched){
+     if(result.hatched||result.masked){
       // A dense CAD hatch already represents a complete band. Adding the
       // raster edges here would duplicate walls and close real openings.
       detected={walls:result.walls,gaps:result.gaps};ref.pdfVectorWalls=result.walls.length;
@@ -2738,9 +2738,9 @@ function paintScanMarkers(c,markers,activeId){
 function scanPreviewProjection(plan,entry,w,h,zoom){
  let cx=0,cy=0,ww=plan.background?.width||1,hh=plan.background?.height||1;
  if(zoom&&entry){const g=entry.gap;cx=(g.x1+g.x2)/2;cy=(g.y1+g.y2)/2;ww=hh=Math.max(2.4,g.width*3.1)}
- else if(!plan.background){
+ else if(!plan.background||plan.walls.length>=4){
   const points=[...plan.walls,...(plan.scanReview?.gaps||[])],xs=points.flatMap(g=>[g.x1,g.x2]),ys=points.flatMap(g=>[g.y1,g.y2]);
-  if(xs.length){cx=(Math.min(...xs)+Math.max(...xs))/2;cy=(Math.min(...ys)+Math.max(...ys))/2;ww=Math.max(.1,Math.max(...xs)-Math.min(...xs));hh=Math.max(.1,Math.max(...ys)-Math.min(...ys))}
+  if(xs.length){cx=(Math.min(...xs)+Math.max(...xs))/2;cy=(Math.min(...ys)+Math.max(...ys))/2;ww=Math.max(.1,Math.max(...xs)-Math.min(...xs))+.8;hh=Math.max(.1,Math.max(...ys)-Math.min(...ys))+.8}
  }
  const k=Math.max(.1,Math.min((w-30)/Math.max(.1,ww),(h-30)/Math.max(.1,hh)));
  return {project:p=>({x:w/2+(p.x-cx)*k,y:h/2+(p.y-cy)*k}),k};
@@ -2834,7 +2834,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v228.2</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v228.3</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Plantillas</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Muebles</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="design" aria-expanded="false">Diseñador</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
