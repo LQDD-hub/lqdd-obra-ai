@@ -457,12 +457,13 @@ test('Compra · cantidades de envases y unidades sueltas, precio de origen y val
  assert.equal(a.supply(x,d).calculated,5);
 });
 
-test('Biblioteca técnica · 28 tipos, medidas reales, giro y representación 3D',()=>{
+test('Biblioteca técnica · 33 tipos, medidas reales, giro y representación 3D',()=>{
  const script=fs.readFileSync('src/modules/plans/plan-creator.js','utf8');
  const context={window:{addEventListener(){}},document:{addEventListener(){}},MutationObserver:class{}};
  vm.runInNewContext(script.replace(/\}\)\(\);\s*$/,'globalThis.api={elementCatalog,newElement,elementCorners,elementLocal,elementParts,validElement,modelGeometry};})();'),context);
  const api=context.api;
- assert.equal(Object.keys(api.elementCatalog).length,28);
+ assert.equal(Object.keys(api.elementCatalog).length,33);
+ for(const type of ['plant','planter','tree','coffeeTable','bench'])assert.ok(api.elementCatalog[type],type);
  for(const type of Object.keys(api.elementCatalog)){
   const o=api.newElement(type,{x:3,y:4});assert.ok(api.validElement(o),type);assert.equal(o.x,3);assert.equal(o.y,4);
   const parts=api.elementParts(o);
