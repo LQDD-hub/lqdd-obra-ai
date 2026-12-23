@@ -1572,3 +1572,14 @@ dialog.ops{margin:auto}
 .measurement-voice-actions button{min-height:46px;white-space:normal;line-height:1.35}
 .measurement-voice-actions .measurement-voice-reset{border:1px solid #a34a42;color:#ffdddd;background:#512927}
 .measurement-voice-actions [data-action="parse-measurement"]{grid-column:1/-1}
+
+/* Materiales de electricidad y fontanería: catálogo fotográfico compacto. */
+#mc .mc-material-thumb.mc-installations{background-image:url('assets/materials-installations.webp')}
+#mc .mc-install-list{border:1px solid var(--mc-line);border-radius:12px;padding:12px;margin:12px 0}
+#mc .mc-install-list .mc-row:last-child,#mc .mc-install-labour .mc-row:last-child{border-bottom:0}
+#mc .mc-install-list .mc-actions{margin-top:8px;display:flex;justify-content:flex-end;gap:8px}
+#mc .mc-install-labour{margin:12px 0}
+#mc .mc-install-labour .mc-line{align-items:flex-start;gap:10px}
+#mc .mc-install-labour .mc-line b{flex:1}
+#mc .mc-install-labour .mc-line strong{white-space:nowrap}
+#mc .mc-install-labour button{margin-top:8px}

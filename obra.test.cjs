@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=208'));assert.ok(sw.includes(path+'?v=208'));}
- assert.ok(sw.includes('lqdd-obra-ai-v208'));assert.ok(script.includes("register('./sw.js?v=208'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=209'));assert.ok(sw.includes(path+'?v=209'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v209'));assert.ok(script.includes("register('./sw.js?v=209'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1958,4 +1958,45 @@ test('v208 · Borrar y empezar de nuevo detiene el dictado, borra el borrador y 
  assert.equal(inputs.voiceText.value,'Rozas 2 más 50 centímetros');next.onend();assert.equal(inputs.length.value,'2.5');assert.equal(inputs.unit.value,'ml');
  assert.equal(JSON.stringify(d.measurements),saved);
  const html=a.renderMeasurements();assert.match(html,/data-action="voice-measurement"[^>]*>[^<]+<\/button><button[^>]*data-action="clear-measurement-draft">Borrar y empezar de nuevo/);
+});
+
+test('v209 · instalaciones: calcula metros, unidades, envases y tarifas sin convertirlos en m²',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor(),s=c.restoreMaterialConfig({job:'electricity',installRows:[
+  {id:'a',product:'wire-15',amount:10,repeat:2,pack:25,waste:5},
+  {id:'b',product:'wire-15',amount:3,repeat:1,pack:25,waste:5},
+  {id:'c',product:'socket-1',amount:4,repeat:1,pack:1,waste:0},
+  {id:'d',product:'corr-20',amount:.3,repeat:1,pack:1,waste:0}
+ ]});
+ const bill=c.quote(s,d,c.compute(s));
+ assert.equal(bill.area,0);assert.equal(bill.installation,true);
+ assert.equal(bill.items.length,3);assert.equal(bill.items[0].calculated,1);assert.equal(bill.items[0].unitPrice,6.25);
+ assert.equal(bill.items[1].calculated,4);assert.equal(bill.items[2].calculated,.3);
+ assert.deepEqual(Array.from(c.materialLinePhoto(bill.items[0])),['installations',0]);
+ assert.match(c.fields(s,d),/Familia de materiales/);assert.doesNotMatch(c.fields(s,d),/Superficie \(m²\)/);
+ assert.match(a.renderLabourArea(),/optgroup label="Fontanería"/);assert.match(a.renderLabourArea(),/value="pl-water-point"/);
+ assert.equal(a.labourCategory('Punto de agua'),'pl-water-point');assert.equal(a.labourCategory('Punto de enchufe'),'el-socket');
+ assert.throws(()=>c.compute({...s,installRows:[{product:'socket-1',amount:1.5,repeat:1,pack:1,waste:0}]}),/installQuantity/);
+ assert.throws(()=>c.compute({...s,installRows:[{product:'multi-16',amount:3,repeat:1,pack:1,waste:5}]}),/installQuantity/);
+});
+test('v209 · lista de fontanería enlazada: guardar, actualizar medición, editar precios y presupuestar sin duplicados',()=>{
+ const a=app(),d=a.dataFor();d.measurements.push({id:'m1',name:'Tubería de agua',result:12,unit:'ml',length:12,quantity:1});
+ a.openSection('materiales');const root=a.element('#mc'),form=a.element('#mcForm');root.isConnected=true;
+ const click=(mc,key='')=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ const change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{},type:'text'}}));
+ root.mc.load('m1');assert.equal(root.mc.snapshot().s.job,'plumbing');assert.match(form.innerHTML,/Usar 12 ml/);
+ click('installUseMeasure');change('installPack','25');click('installAdd');
+ assert.equal(root.mc.snapshot().s.installRows[0].amount,12);
+ assert.match(a.element('#mcPreview').innerHTML,/Compra calculada/);assert.doesNotMatch(a.element('#mcPreview').innerHTML,/data-mc="compare"/);
+ change('installFamily','valve');input('installAmount','3');click('installAdd');
+ assert.equal(root.mc.snapshot().s.installRows.length,2);
+ root.events.input.forEach(fn=>fn({target:{dataset:{price:'0'},value:'20'}}));
+ click('saveBudget');assert.equal(d.materials.length,2);assert.equal(d.budget.length,2);
+ const key=d.materials[0].calculationGroupId;
+ assert.equal(d.materials[0].unitPrice,20);assert.equal(d.materials[0].calculated,1);
+ a.saveMeasurementToProject(d,{...d.measurements[0],result:26,length:26},false);
+ assert.ok(d.materials.every(x=>x.stale));a.openSection('materiales');root.isConnected=true;click('edit',key);
+ assert.equal(root.mc.snapshot().s.installRows[0].amount,26);assert.equal(root.mc.snapshot().s.installRows[1].amount,3);
+ click('saveBudget');assert.equal(d.materials.length,2);assert.equal(d.materials[0].calculated,2);assert.equal(d.budget.length,2);
+ assert.equal(d.budget[0].quantity,2);assert.equal(d.budget[0].unitPrice,20);
 });

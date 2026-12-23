@@ -948,6 +948,101 @@ function renderWorkArea(){
  const body=activeWorkTab==='control'?renderControl(d):activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():renderBudget();
  return body;
 }
+// Catálogo genérico: precios de compra estimados sin IVA (23/12/2026), no tarifas de proveedor.
+// Secciones, diámetros y protecciones los elige el profesional; no se dimensiona la instalación.
+const INSTALL_FAMILIES={
+ electricity:{wire:'Conductores y cables',conduit:'Tubos y canaletas',box:'Cajas y conexiones',mechanism:'Enchufes y mecanismos',light:'Iluminación',panel:'Cuadros y protección'},
+ plumbing:{multilayer:'Multicapa',pex:'PEX / polietileno',ppr:'PPR',copper:'Cobre',drain:'Evacuación PVC',pressure:'PVC presión',fitting:'Racores y accesorios',valve:'Llaves y conexiones',fixture:'Sanitarios y grifería'}
+};
+const INSTALL_PRODUCTS={};
+function installVariants(job,family,base,label,unit,values,photo,packs=[1]){
+ for(const [suffix,format,price] of values){const id=base+'-'+suffix;INSTALL_PRODUCTS[id]={id,job,family,name:label+(format?' · '+format:''),unit,price:Math.round(price*100)/100,photo,packs};}
+}
+const electrical=(family,base,label,unit,values,photo,packs)=>installVariants('electricity',family,base,label,unit,values,photo,packs);
+const plumbing=(family,base,label,unit,values,photo,packs)=>installVariants('plumbing',family,base,label,unit,values,photo,packs);
+electrical('wire','wire','Conductor flexible unipolar','m',[[15,'1,5 mm²',.25],[25,'2,5 mm²',.39],[4,'4 mm²',.65],[6,'6 mm²',.98],[10,'10 mm²',1.65],[16,'16 mm²',2.55]],0,[1,25,50,100]);
+electrical('wire','cable','Cable multipolar','m',[[315,'3 × 1,5 mm²',.95],[325,'3 × 2,5 mm²',1.45],[34,'3 × 4 mm²',2.35],[36,'3 × 6 mm²',3.35],[56,'5 × 6 mm²',5.90]],1,[1,25,50,100]);
+electrical('wire','data','Cable de datos','m',[[6,'Cat 6',.55],['coax','Coaxial TV',.65]],2,[1,25,50,100]);
+electrical('conduit','corr','Tubo corrugado','m',[[16,'Ø 16 mm',.21],[20,'Ø 20 mm',.28],[25,'Ø 25 mm',.36],[32,'Ø 32 mm',.58],[40,'Ø 40 mm',.85]],3,[1,25,50,100]);
+electrical('conduit','rigid','Tubo rígido','m',[[16,'Ø 16 mm',.75],[20,'Ø 20 mm',1],[25,'Ø 25 mm',1.35],[32,'Ø 32 mm',1.85]],4,[1,2,3]);
+electrical('conduit','trunk','Canaleta blanca','m',[[16,'16 × 16 mm',1.30],[25,'25 × 16 mm',1.90],[40,'40 × 25 mm',3.30],[60,'60 × 40 mm',5.50]],5,[1,2,3]);
+electrical('box','flush','Caja de mecanismo empotrada','ud',[[1,'simple',.40],[2,'doble',1.20],[3,'triple',2]],6);
+electrical('box','junction','Caja de registro','ud',[[100,'100 × 100 mm',2.30],[150,'150 × 150 mm',4.80],[200,'200 × 200 mm',7.50]],7);
+electrical('box','connector','Conector eléctrico','ud',[[2,'2 polos',.45],[3,'3 polos',.65],[5,'5 polos',1.15]],7);
+electrical('mechanism','socket','Base de enchufe','ud',[[1,'con toma de tierra',5.50],[2,'doble',10.50],['ip','estanca',9.50],['usb','con USB',19]],8);
+electrical('mechanism','switch','Mecanismo','ud',[['simple','interruptor',5],['two','conmutador',6.5],['cross','cruzamiento',9.5],['push','pulsador',6.50]],9);
+electrical('mechanism','frame','Marco / embellecedor','ud',[[1,'1 elemento',1.70],[2,'2 elementos',3.20],[3,'3 elementos',5]],10);
+electrical('light','led','Luminaria LED','ud',[[6,'downlight 6 W',7.50],[12,'downlight 12 W',10],[18,'downlight 18 W',13.50],[24,'plafón 24 W',19],['strip','tira 5 m',17]],11);
+electrical('panel','cabinet','Cuadro eléctrico vacío','ud',[[8,'8 módulos',15],[12,'12 módulos',22],[24,'24 módulos',37],[36,'36 módulos',52]],12);
+electrical('panel','mcb','Magnetotérmico bipolar','ud',[[10,'10 A',8],[16,'16 A',8.5],[20,'20 A',9],[25,'25 A',10],[32,'32 A',12],[40,'40 A',14]],13);
+electrical('panel','rcd','Interruptor diferencial','ud',[[25,'25 A · 30 mA',28],[40,'40 A · 30 mA',34],[63,'63 A · 30 mA',48]],14);
+electrical('panel','surge','Protector de sobretensiones','ud',[[1,'monofásico',55]],14);
+plumbing('multilayer','multi','Tubo multicapa','m',[[16,'Ø 16 mm',.55],[20,'Ø 20 mm',.70],[25,'Ø 25 mm',1.20],[32,'Ø 32 mm',2.10]],15,[1,25,50,100]);
+plumbing('pex','pex','Tubo PEX','m',[[16,'Ø 16 mm',.65],[20,'Ø 20 mm',.95],[25,'Ø 25 mm',1.55]],16,[1,25,50,100]);
+plumbing('pex','pe','Tubo polietileno','m',[[20,'Ø 20 mm',.70],[25,'Ø 25 mm',1],[32,'Ø 32 mm',1.55]],16,[1,25,50,100]);
+plumbing('ppr','ppr','Tubo PPR','m',[[20,'Ø 20 mm',.95],[25,'Ø 25 mm',1.40],[32,'Ø 32 mm',2.10],[40,'Ø 40 mm',3.10]],17,[1,3,4]);
+plumbing('copper','copper','Tubo de cobre','m',[[12,'Ø 12 mm',4.50],[15,'Ø 15 mm',5.80],[18,'Ø 18 mm',7.20],[22,'Ø 22 mm',9.50],[28,'Ø 28 mm',12.50]],18,[1,3,5]);
+plumbing('drain','drain','Tubo PVC de evacuación','m',[[32,'Ø 32 mm',.80],[40,'Ø 40 mm',1],[50,'Ø 50 mm',1.25],[75,'Ø 75 mm',1.70],[90,'Ø 90 mm',2],[110,'Ø 110 mm',2.30],[125,'Ø 125 mm',3.30],[160,'Ø 160 mm',5.50]],19,[1,3,4,5]);
+plumbing('pressure','pvc','Tubo PVC presión','m',[[20,'Ø 20 mm',1.20],[25,'Ø 25 mm',1.65],[32,'Ø 32 mm',2.35],[40,'Ø 40 mm',3.10],[50,'Ø 50 mm',4.20],[63,'Ø 63 mm',5.80]],20,[1,3,4,5]);
+for(const [size,price] of [[16,2.50],[20,3.30],[25,4.90],[32,7.50]]){
+ plumbing('fitting','press'+size,'Racor multicapa','ud',[['elbow','codo Ø '+size+' mm',price],['coupler','manguito Ø '+size+' mm',price*.85],['tee','te Ø '+size+' mm',price*1.55],['thread','terminal roscado Ø '+size+' mm',price*1.2]],21);
+}
+for(const [size,price] of [[20,.65],[25,.85],[32,1.30],[40,2.20]]){
+ plumbing('ppr','pprfit'+size,'Accesorio PPR','ud',[['elbow','codo Ø '+size+' mm',price],['coupler','manguito Ø '+size+' mm',price*.8],['tee','te Ø '+size+' mm',price*1.5]],22);
+}
+for(const [size,price] of [[32,1],[40,1.25],[50,1.65],[75,2.70],[90,3.50],[110,4.50],[125,6],[160,9]]){
+ plumbing('drain','drainfit'+size,'Accesorio PVC evacuación','ud',[['elbow45','codo 45° Ø '+size+' mm',price],['elbow87','codo 87° Ø '+size+' mm',price*1.15],['coupler','manguito Ø '+size+' mm',price*.85],['tee','derivación Ø '+size+' mm',price*1.7]],23);
+}
+plumbing('fitting','copperfit','Accesorio de cobre','ud',[['elbow15','codo 15 mm',1.10],['coupler15','manguito 15 mm',.95],['tee15','te 15 mm',1.95],['elbow22','codo 22 mm',2.20],['tee22','te 22 mm',3.70]],21);
+plumbing('fitting','misc','Accesorio de conexión','ud',[['clamp','abrazadera de tubo',.55],['glue','adhesivo PVC 250 ml',6],['seal','cinta PTFE',1.20],['reducer','reducción PVC',2.5]],23);
+plumbing('valve','valve','Llave de paso','ud',[['angle','escuadra 1/2 × 3/8',4.5],['ball12','esfera 1/2',6.5],['ball34','esfera 3/4',9],['ball1','esfera 1 pulgada',14],['washer','toma lavadora',7.5]],24);
+plumbing('valve','hose','Latiguillo flexible','ud',[[30,'30 cm',3.50],[40,'40 cm',4],[50,'50 cm',4.80]],25);
+plumbing('fixture','trap','Desagüe sanitario','ud',[['basin','sifón lavabo',5.5],['sink','sifón fregadero',9],['shower','válvula plato ducha',15],['waste','válvula lavabo',8]],26);
+plumbing('fixture','tap','Grifería monomando','ud',[['basin','lavabo',32],['sink','fregadero',45],['shower','ducha',55],['bath','bañera',65]],27);
+plumbing('fixture','wc','Inodoro','ud',[['complete','completo con cisterna',115],['wall','suspendido',145],['mechanism','mecanismo de cisterna',18]],28);
+plumbing('fixture','basin','Lavabo / bidé','ud',[['basin','lavabo cerámico',45],['bidet','bidé cerámico',80],['sink','fregadero de acero',65],['tray','plato de ducha 80 × 120 cm',155],['screen','mampara 120 cm',180]],29);
+for(const id of ['data-coax','connector-2','connector-3','connector-5','frame-1','frame-2','frame-3','led-strip','surge-1','misc-clamp','misc-glue','misc-seal','wc-mechanism','basin-sink','basin-tray','basin-screen'])INSTALL_PRODUCTS[id].photo=null;
+// Precios de venta de mano de obra, sin materiales, desplazamiento ni IVA. Estimados
+// a partir de 35 €/h fontanería y 45 €/h electricidad y tiempos orientativos; no son presupuestos cerrados.
+const INSTALL_LABOUR=[
+ ['el-tube','Electricidad · Colocación de tubo/canaleta','ml',5],
+ ['el-wire','Electricidad · Tendido de conductor','ml',1.8],
+ ['el-light-point','Electricidad · Punto de luz','ud',40],
+ ['el-socket','Electricidad · Punto de enchufe','ud',40],
+ ['el-switch','Electricidad · Punto de interruptor/conmutador','ud',35],
+ ['el-mechanism','Electricidad · Sustituir mecanismo existente','ud',22],
+ ['el-lamp','Electricidad · Montar luminaria','ud',30],
+ ['el-box','Electricidad · Montar caja de registro','ud',20],
+ ['el-board','Electricidad · Montar cuadro eléctrico','ud',160],
+ ['el-protection','Electricidad · Sustituir protección','ud',45],
+ ['el-data','Electricidad · Punto TV/datos','ud',40],
+ ['el-test','Electricidad · Comprobaciones de instalación','ud',65],
+ ['pl-pipe','Fontanería · Colocación de tubería de agua','ml',10],
+ ['pl-drain','Fontanería · Colocación de tubería de desagüe','ml',12],
+ ['pl-water-point','Fontanería · Punto de agua','ud',70],
+ ['pl-drain-point','Fontanería · Punto de desagüe','ud',55],
+ ['pl-tap','Fontanería · Montar grifo en toma existente','ud',60],
+ ['pl-basin','Fontanería · Montar lavabo','ud',70],
+ ['pl-wc','Fontanería · Montar inodoro','ud',85],
+ ['pl-bidet','Fontanería · Montar bidé','ud',60],
+ ['pl-tray','Fontanería · Montar plato de ducha (sin albañilería)','ud',140],
+ ['pl-screen','Fontanería · Montar mampara','ud',90],
+ ['pl-valve','Fontanería · Montar llave de paso','ud',35],
+ ['pl-cistern','Fontanería · Cambiar mecanismo de cisterna','ud',45],
+ ['pl-trap','Fontanería · Montar sifón','ud',30],
+ ['pl-appliance','Fontanería · Toma de lavadora/lavavajillas','ud',50],
+ ['pl-sink','Fontanería · Montar fregadero','ud',75],
+ ['pl-stack','Fontanería · Colocación de bajante','ml',18],
+ ['pl-test','Fontanería · Prueba de estanqueidad','ud',55]
+];
+const installationJob=job=>Object.hasOwn(INSTALL_FAMILIES,job);
+function installationProducts(job,family){return Object.values(INSTALL_PRODUCTS).filter(p=>p.job===job&&(!family||p.family===family))}
+function installationMeasurementUnit(m){return ['m','ml'].includes(m?.unit)?'m':m?.unit==='ud'?'ud':null}
+function installationJobFor(name){
+ const n=String(name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ return /electric|enchufe|interruptor|punto de luz|cable|corrugado|luminaria|cuadro de luz/.test(n)?'electricity':/fontaner|tuberia|desag[uü]e|toma de agua|punto de agua|grifo|sanitario|lavabo|inodoro|bajante|multicapa|sifon|fregadero/.test(n)?'plumbing':null;
+}
+
 const LABOUR_CATEGORIES=[
  ['alicatado','Colocación de azulejo / alicatado','m²'],
  ['solado','Colocación de solería / pavimento','m²'],
@@ -962,9 +1057,15 @@ const LABOUR_CATEGORIES=[
  ['rozas','Apertura y tapado de rozas','ml'],
  ['hormigon','Vertido y extendido de hormigón','m³'],
  ['impermeabilizacion','Impermeabilización','m²'],
- ['fontanero','Fontanería','h'],['electricista','Electricidad','h'],['otro','Otro trabajo','m²']
+ ['fontanero','Fontanería','h'],['electricista','Electricidad','h'],['otro','Otro trabajo','m²'],...INSTALL_LABOUR.map(([key,label,unit])=>[key,label,unit])
 ];
-const LABOUR_RATES={fontanero:25,electricista:30,alicatado:25,solado:25,rodapie:7,tabique:22,bloque:20,enfoscado:12,yeso:10,pladur:20,pintura:5,demolicion:12,rozas:8,hormigon:18,impermeabilizacion:10,otro:20};
+const LABOUR_RATES={...Object.fromEntries(INSTALL_LABOUR.map(([key,,,rate])=>[key,rate])),fontanero:25,electricista:30,alicatado:25,solado:25,rodapie:7,tabique:22,bloque:20,enfoscado:12,yeso:10,pladur:20,pintura:5,demolicion:12,rozas:8,hormigon:18,impermeabilizacion:10,otro:20};
+function labourOptions(value){
+ const option=([key,label])=>'<option value="'+key+'" '+(value===key?'selected':'')+'>'+esc(label)+'</option>';
+ return LABOUR_CATEGORIES.filter(c=>!c[0].startsWith('el-')&&!c[0].startsWith('pl-')).map(option).join('')+
+  '<optgroup label="Electricidad">'+INSTALL_LABOUR.filter(c=>c[0].startsWith('el-')).map(option).join('')+'</optgroup>'+
+  '<optgroup label="Fontanería">'+INSTALL_LABOUR.filter(c=>c[0].startsWith('pl-')).map(option).join('')+'</optgroup>';
+}
 function labourUnitPrice(item){return Number(item.unitPrice)||0}
 // La tarifa de venta nunca es por sí sola un coste de personal.
 function parseLabourCost(value){const raw=String(value??'').trim();if(!raw)return null;const n=Number(raw.replace(',','.'));return Number.isFinite(n)&&n>=0&&n<=1e10?n:null}
@@ -1095,10 +1196,14 @@ function renderLabourArea(){
  }).join('');
  const selectedStatus=labourMeasurementState(d,entry.measurementId);
  const draft=labourResultHtml(laborDraft),daily=dailyPlanFields(entry);
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+labourMeasurementOptions(d,measurements,entry.measurementId)+'</select><small id="labourMeasurementStatus" class="labour-measurement-status'+(selectedStatus.review?' labour-link-warning':'')+'" '+(selectedStatus.label?'':'hidden')+'>'+esc(selectedStatus.label)+'</small></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><div class="form-grid"><label>Jornadas previstas<input name="costDays" type="number" min="0" max="10000000000" step="1" value="'+esc(daily.days)+'" inputmode="numeric"></label><label>Coste diario del equipo (€)<input name="costDailyRate" type="number" min="0" max="10000000000" step="0.01" value="'+esc(daily.rate)+'" inputmode="decimal"></label></div><p class="field-help">Coste interno del personal contratado: días × coste total del equipo por día. Si haces tú el trabajo, deja 0 en ambos campos. '+esc(daily.legacy)+'</p><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button><button type="button" class="small-button labour-go-button" data-action="go-labour-budget">Ir a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = jornadas previstas × coste diario del equipo. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="labour-saved-list">'+rows+'</div>'+(pending.length?'<button type="button" class="small-button labour-send-pending" data-action="send-labour-pending">Enviar '+pending.length+' pendiente(s) a presupuesto</button>':''):'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+labourOptions(categoryValue)+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+labourMeasurementOptions(d,measurements,entry.measurementId)+'</select><small id="labourMeasurementStatus" class="labour-measurement-status'+(selectedStatus.review?' labour-link-warning':'')+'" '+(selectedStatus.label?'':'hidden')+'>'+esc(selectedStatus.label)+'</small></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><div class="form-grid"><label>Jornadas previstas<input name="costDays" type="number" min="0" max="10000000000" step="1" value="'+esc(daily.days)+'" inputmode="numeric"></label><label>Coste diario del equipo (€)<input name="costDailyRate" type="number" min="0" max="10000000000" step="0.01" value="'+esc(daily.rate)+'" inputmode="decimal"></label></div><p class="field-help">Coste interno del personal contratado: días × coste total del equipo por día. Si haces tú el trabajo, deja 0 en ambos campos. '+esc(daily.legacy)+'</p><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button><button type="button" class="small-button labour-go-button" data-action="go-labour-budget">Ir a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Las especialidades por trabajo son estimaciones editables basadas en tiempos orientativos y 35 €/h de fontanería o 45 €/h de electricidad (23/12/2026). No incluyen material, IVA, desplazamientos ni obra auxiliar. No sumes tareas parciales ya incluidas en un punto completo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = jornadas previstas × coste diario del equipo. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="labour-saved-list">'+rows+'</div>'+(pending.length?'<button type="button" class="small-button labour-send-pending" data-action="send-labour-pending">Enviar '+pending.length+' pendiente(s) a presupuesto</button>':''):'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
 }
 function explicitLabourCategory(raw){
  const text=String(raw||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const installationRules=[
+  [/punto de luz/,'el-light-point'],[/punto de enchufe|instalar enchufe/,'el-socket'],[/punto de interruptor|punto de conmutador/,'el-switch'],[/tendido de (cable|conductor)/,'el-wire'],[/cuadro electrico/,'el-board'],[/punto (de )?(tv|datos)/,'el-data'],
+  [/punto de agua|toma de agua/,'pl-water-point'],[/punto de desag[uü]e/,'pl-drain-point'],[/tuberia de desag[uü]e/,'pl-drain'],[/tuberia de agua/,'pl-pipe'],[/montar grifo|cambiar grifo/,'pl-tap'],[/montar lavabo|instalar lavabo/,'pl-basin'],[/montar inodoro|instalar inodoro/,'pl-wc'],[/montar bide/,'pl-bidet'],[/montar plato de ducha/,'pl-tray'],[/montar mampara/,'pl-screen'],[/montar llave de paso/,'pl-valve'],[/mecanismo de cisterna/,'pl-cistern'],[/montar sifon/,'pl-trap'],[/toma de (lavadora|lavavajillas)/,'pl-appliance'],[/montar fregadero/,'pl-sink'],[/colocacion de bajante/,'pl-stack']];
+ const specific=installationRules.find(([rx])=>rx.test(text))?.[1];if(specific)return specific;
  const rules=[[/demol|picad/,'demolicion'],[/roza|canaleta/,'rozas'],[/impermeab/,'impermeabilizacion'],[/fontaner/,'fontanero'],[/electric/,'electricista'],[/alicat|azulejo|revestimiento ceram/,'alicatado'],[/rodapie/,'rodapie'],[/solado|soleria|paviment/,'solado'],[/pintur/,'pintura'],[/enfosc|revoco/,'enfoscado'],[/pladur|carton yeso|yeso laminado/,'pladur'],[/guarnecido|enlucido|yeso/,'yeso'],[/bloque/,'bloque'],[/ladrillo/,'tabique'],[/hormigon|solera/,'hormigon']];
  return rules.find(([rx])=>rx.test(text))?.[1];
 }
@@ -1137,7 +1242,7 @@ function applyLabourSpeech(){
  if(unit)form.elements.namedItem('unit').value=unit;
  if(quantity>0)form.elements.namedItem('quantity').value=quantity;
  if(price>=0&&priceMatch)form.elements.namedItem('unitPrice').value=price;
- const categoryKey=labourCategory(raw);if(categoryKey){form.elements.namedItem('category').value=categoryKey;if(!priceMatch)form.elements.namedItem('unitPrice').value=LABOUR_RATES[categoryKey]||20;}
+ const categoryKey=labourCategory(raw);if(categoryKey){form.elements.namedItem('category').value=categoryKey;if(!unit&&(categoryKey.startsWith('pl-')||categoryKey.startsWith('el-')))form.elements.namedItem('unit').value=LABOUR_CATEGORIES.find(c=>c[0]===categoryKey)[2];if(!priceMatch)form.elements.namedItem('unitPrice').value=LABOUR_RATES[categoryKey]||20;}
  let name=raw;
  if(qtyMatch)name=name.replace(qtyMatch[0],' ');
  if(priceMatch)name=name.replace(priceMatch[0],' ');
@@ -1969,7 +2074,7 @@ function cementBill(push,kg,type,size){
  if(type==='grey'&&size===25)push(masonryProducts.cement[0],kg/25,'saco',masonryProducts.cement[1],masonryProducts.cement[2]);
  else packedProduct(push,{name,price},kg,size);
 }
-const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón'};
+const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón',electricity:'Electricidad',plumbing:'Fontanería'};
 const boards={
  normal:['Estándar 250×120×1,3',2.5,6.36],long:['Estándar 300×120×1,3',3,9.24],
  thick:['Estándar 250×120×1,5',2.5,17.17],wet:['Hidrófuga 250×120×1,3',2.5,13.63],
@@ -2074,7 +2179,7 @@ function restoreMaterialConfig(config){
  // Antes, la cuña estaba activada por defecto aunque no se presupuestara fuera del sistema de calzos.
  // Al independizarla, no añadirla a un cálculo anterior que nunca la incluyó.
  if(config&&!config.tileWedgeChoiceVersion&&!String(config.tileSpacing||'').startsWith('level'))state.tileWedges=false;
- delete state.provider;delete state.supply;state.prices=neutralPrices(state.prices);syncTileSelection(state);
+ delete state.provider;delete state.supply;state.prices=neutralPrices(state.prices);syncTileSelection(state);if(installationJob(state.job))normalizeInstallation(state);
  return state;
 }
 const keyFor=x=>String(x.ref||genericMaterialName(x.name))+'|'+x.materialUnit;
@@ -2090,7 +2195,7 @@ const euros=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'
 const ceil=n=>Math.ceil(n-1e-9);
 const number=value=>/^\d+(?:[.,]\d+)?$/.test(String(value??'').trim())?num(value):NaN;
 function initial(){
- return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,title:'',
+ return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,title:'',installFamily:'',installProduct:'',installAmount:'',installRepeat:1,installPack:1,installWaste:5,installRows:[],installEditing:'',installFromMeasure:false,
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
   sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,tileDimensionUnit:'cm',pack:'',glue:'C2',glueRate:4,grout:.5,
@@ -2100,6 +2205,36 @@ function initial(){
   renderType:'standard',renderDepth:1.5,renderRate:18,renderPack:25,renderMix:'1:4',renderDryFactor:1.33,renderSandGrade:'fine',renderSandFormat:'small',renderSandDensity:1600,renderCementType:'grey',renderCementPack:25,renderCementDensity:1440,
   gypsumType:'retarded',gypsumDepth:1,gypsumRate:8.5,gypsumPack:17,gypsumLegacyName:false,gypsumFinish:false,gypsumFinishDepth:.2,gypsumFinishRate:10,gypsumFinishPack:17,
   concreteType:'plant',depth:10,cement:300,sand:.5,gravel:.8,concreteCementType:'grey',concreteCementPack:25,concreteSandGrade:'coarse',concreteSandFormat:'bulk',concreteSandDensity:1600,concreteGravelGrade:'small',concreteGravelFormat:'bulk',concreteGravelDensity:1500,concreteMixedGrade:'small',concreteMixedFormat:'bulk',concreteMixedDensity:1600,concreteMixedVolume:1.3,concreteDryPack:25,concreteDryRate:2200,prices:{}};
+}
+function normalizeInstallation(s){
+ s.mode='install';
+ if(!Object.hasOwn(INSTALL_FAMILIES[s.job],s.installFamily))s.installFamily=Object.keys(INSTALL_FAMILIES[s.job])[0];
+ const products=installationProducts(s.job,s.installFamily);
+ if(!products.some(p=>p.id===s.installProduct))s.installProduct=products[0].id;
+ if(!INSTALL_PRODUCTS[s.installProduct].packs.includes(Number(s.installPack)))s.installPack=1;
+ if(!Array.isArray(s.installRows))s.installRows=[];
+ return s;
+}
+function installationRow(s){
+ const p=INSTALL_PRODUCTS[s.installProduct],amount=number(s.installAmount),repeat=number(s.installRepeat),pack=Number(s.installPack),waste=p?.unit==='m'?number(s.installWaste):0;
+ if(!p||p.job!==s.job||!(amount>0)||amount>1e6||!Number.isInteger(repeat)||repeat<1||repeat>10000||amount*repeat>1e6||p.unit==='ud'&&!Number.isInteger(amount)||!p.packs.includes(pack)||!(waste>=0&&waste<=30))throw new RangeError('installQuantity');
+ return {id:s.installEditing||uid(),product:p.id,amount,repeat,pack,waste,measured:!!s.installFromMeasure};
+}
+function computeInstallation(s){
+ if(!s.installRows.length)throw new RangeError('installEmpty');
+ const grouped=new Map();
+ for(const r of s.installRows){
+  const p=INSTALL_PRODUCTS[r.product];
+  if(!p||p.job!==s.job||!p.packs.includes(Number(r.pack))||!(r.amount>0)||!Number.isInteger(r.repeat)||r.repeat<1||r.amount*r.repeat>1e6||!(r.waste>=0&&r.waste<=30)||p.unit==='ud'&&(!Number.isInteger(r.amount)||r.waste!==0))throw new RangeError('installQuantity');
+  const pack=Number(r.pack),ref='install-'+p.id+'-'+pack,net=r.amount*r.repeat;
+  const x=grouped.get(ref)||{p,pack,ref,net:0,gross:0};x.net+=net;x.gross+=net*(1+r.waste/100);grouped.set(ref,x);
+ }
+ const items=[...grouped.values()].map(({p,pack,ref,net,gross})=>{
+  const packed=pack>1,unit=packed?'ud':p.unit,quantity=net/pack,calculated=unit==='ud'?ceil(gross/pack):ceil(gross*100)/100;
+  const format=packed?' · formato '+fmt(pack)+' m':'';
+  return {name:p.name+format,ref,installProductId:p.id,quantity,calculated,materialUnit:unit,referencePrice:cents(p.price*pack),waste:0,packInfo:p.unit==='m'?fmt(net,3)+' m netos · '+fmt(gross,3)+' m con merma · '+fmt(calculated*pack,3)+' m de compra'+(packed?' ('+fmt(pack)+' m por unidad)':''):fmt(net)+' unidades'};
+ });
+ return {area:0,waste:0,items,installation:true,note:'Compra calculada por longitud o unidades. Los formatos completos se redondean una sola vez por referencia dentro de esta lista. Los precios son estimaciones editables sin IVA; verifica los formatos, cantidades y especificaciones con el instalador.'};
 }
 function setPiece(s,code){
  const r=masonryFormats.find(x=>String(x[5])===String(code));
@@ -2171,6 +2306,7 @@ function ceilingBill(s,read,gross,push,items){
  return 'Estancia rectangular de '+fmt(length,3)+' × '+fmt(width,3)+' m = '+fmt(gross,4)+' m². Perímetro '+fmt(perimeter,3)+' m. '+rows+' líneas de T-45 ('+fmt(rows*along,2)+' m), '+hangers+' cuelgues y '+fmt(hangers*rodLength,2)+' m de varilla antes de merma. Barras estimadas por tramo sin reutilizar recortes. Placas, juntas, sellador y accesorios: rendimientos orientativos. No incluye huecos especiales, refuerzos, luminarias ni otros sistemas.';
 }
 function compute(s){
+ if(installationJob(s.job))return computeInstallation(s);
  const read=(k,min=0,max=1e6)=>{
   const v=number(s[k]);if(!Number.isFinite(v)||v<min||v>max)throw new RangeError(k);
   return v;
@@ -2379,8 +2515,10 @@ function ceramicPhoto(p){
  // Las imágenes de acabados no representan el modelo exacto del almacén.
  return supplyPhoto(tags.includes('madera')?24:tags.includes('mármol')?23:tags.includes('piedra')?25:tags.includes('cemento')?26:(tags.includes('decorativo')||tags.includes('hidráulico'))?27:tileFamilyPhoto[p.family]);
 }
-const materialPhotoKeys=new Set(['family','Format','Binder','Sand','board','profile','tileManualFamily','tileProduct','glue','tileSpacing','renderType','gypsumType','concreteType','renderCementType','concreteCementType','renderSandGrade','concreteSandGrade','concreteGravelGrade','concreteMixedGrade']);
+const materialPhotoKeys=new Set(['installFamily','installProduct','family','Format','Binder','Sand','board','profile','tileManualFamily','tileProduct','glue','tileSpacing','renderType','gypsumType','concreteType','renderCementType','concreteCementType','renderSandGrade','concreteSandGrade','concreteGravelGrade','concreteMixedGrade']);
 function choicePhoto(s,key,val){
+ if(key==='installProduct')return ['installations',INSTALL_PRODUCTS[val]?.photo];
+ if(key==='installFamily')return ['installations',installationProducts(s.job,val)[0]?.photo];
  if(key==='family'){
   const selected=masonryFormats.find(r=>String(r[5])===String(s.Format)&&family(r)===val);
   return masonryPhoto(selected||masonryFormats.find(r=>family(r)===val));
@@ -2404,7 +2542,7 @@ function choicePhoto(s,key,val){
  return null;
 }
 function materialThumb(photo){
- if(!photo||!['masonry','supplies','drywall'].includes(photo[0])||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
+ if(!photo||!['masonry','supplies','drywall','installations'].includes(photo[0])||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
  const [sheet,i]=photo;
  return '<span class="mc-material-thumb mc-'+sheet+'" style="--mc-photo-x:'+(i%6*20)+'%;--mc-photo-y:'+(Math.floor(i/6)*25)+'%" aria-hidden="true"></span>';
 }
@@ -2422,6 +2560,7 @@ function visualMaterialSelect(s,key,title,values,wide){
  '<div class="mc-photo-options">'+visualOptions(s,key,values)+'</div></details></div>';
 }
 function materialLinePhoto(x){
+ const install=INSTALL_PRODUCTS[x.installProductId]||Object.values(INSTALL_PRODUCTS).find(p=>String(x.ref||'').startsWith('install-'+p.id+'-'));if(install)return ['installations',install.photo];
  const r=masonryFormats.find(r=>String(r[5])===String(x.ref))||masonryFormats.find(r=>String(x.name)===masonryLabel(r));
  if(r)return masonryPhoto(r);
  if(tileCatalog[x.ref])return ceramicPhoto(tileCatalog[x.ref]);
@@ -2482,7 +2621,27 @@ function systemComponents(s){
  ];
  return '<details class="wide mc-system-components" '+(s.systemComponentsOpen?'open':'')+'><summary>Ver componentes del '+(ceiling?'techo':'tabique')+'</summary><div class="mc-system-list">'+components.map(([title,photo])=>'<div class="mc-system-item">'+materialThumb(photo)+'<span>'+esc(title)+'</span></div>').join('')+'</div></details>';
 }
+function installationFields(s,d){
+ normalizeInstallation(s);
+ const p=INSTALL_PRODUCTS[s.installProduct],m=measurements(d).find(x=>x.id===s.measurement),compatible=installationMeasurementUnit(m)===p.unit;
+ const input=(key,title,placeholder='')=>'<label>'+title+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" name="'+key+'" value="'+esc(s[key]??'')+'" placeholder="'+placeholder+'"></label>';
+ const select=(key,title,values)=>'<label class="wide">'+title+'<select name="'+key+'">'+options(values,s[key])+'</select></label>';
+ const rates=INSTALL_LABOUR.filter(x=>x[0].startsWith(s.job==='electricity'?'el-':'pl-'));
+ return '<h4>'+jobs[s.job]+' · Materiales</h4><small>Selecciona el material, la medida y cuántos necesitas. Fotos orientativas por familia cuando hay una imagen representativa.</small>'+
+ '<div class="mc-grid">'+select('measurement','Medición de esta obra (opcional)',[['','Sin vincular'],...measurements(d).filter(x=>installationMeasurementUnit(x)).map(x=>[x.id,x.name+' · '+fmt(x.result)+' '+x.unit])])+
+ visualMaterialSelect(s,'installFamily','Familia de materiales',Object.entries(INSTALL_FAMILIES[s.job]),true)+
+ visualMaterialSelect(s,'installProduct','Material y medida',installationProducts(s.job,s.installFamily).map(x=>[x.id,x.name+' · '+euros(x.price)+' / '+x.unit]),true)+
+ (p.unit==='m'?select('installPack','Formato de compra',p.packs.map(n=>[n,n===1?'Por metro suelto':'Formato completo de '+n+' m · '+euros(cents(p.price*n))])):'')+
+ input('installAmount',p.unit==='m'?'Longitud por tramo (m)':'Unidades por grupo',p.unit==='m'?'Ej. 12,5':'Ej. 3')+input('installRepeat','Tramos / grupos','1')+
+ (p.unit==='m'?input('installWaste','Merma (%)','5'):'')+
+ (m?'<div class="wide">'+(compatible?btn('installUseMeasure','Usar '+fmt(m.result)+' '+m.unit+' de la medición','mc-link'):'<small>La unidad de esta medición no coincide con este material. Introduce su cantidad manualmente.</small>')+'</div>':'')+
+ '<div class="wide">'+btn('installAdd',s.installEditing?'Actualizar material':'Añadir material a la lista','mc-main')+btn('installCancel','Limpiar entrada','mc-link')+'</div></div>'+
+ (s.installRows.length?'<div class="mc-install-list"><h4>Materiales añadidos · '+s.installRows.length+'</h4>'+s.installRows.map(r=>{const x=INSTALL_PRODUCTS[r.product];return '<div class="mc-row"><div class="mc-material-name">'+materialThumb(['installations',x?.photo])+'<b>'+esc(x?.name||'Material no disponible')+'</b></div><small>'+fmt(r.amount,3)+' '+(x?.unit||'')+' × '+fmt(r.repeat)+(x?.unit==='m'?' · '+fmt(r.waste)+' % merma'+(r.pack>1?' · formato '+fmt(r.pack)+' m':''):'')+(r.measured?' · Medición vinculada':'')+'</small><div class="mc-actions">'+btn('installEdit','Editar','mc-link',r.id)+btn('installDelete','Quitar','mc-danger',r.id)+'</div></div>'}).join('')+'</div>':'')+
+ '<details class="mc-install-labour"><summary>Tarifas de mano de obra · '+rates.length+' trabajos</summary><p class="mc-help">Solo ejecución, sin materiales ni IVA. Estimaciones editables según tiempos habituales en Málaga. No sumes tareas parciales que ya estén incluidas en un punto completo.</p>'+rates.map(([id,label,unit,price])=>'<div class="mc-row"><div class="mc-line"><b>'+esc(label.split(' · ')[1])+'</b><strong>'+euros(price)+' / '+unit+'</strong></div>'+btn('installLabour','Calcular mano de obra','mc-link',id)+'</div>').join('')+'</details>'+
+ '<small>Las secciones, protecciones, diámetros y compatibilidad los determina el profesional. Esta lista no dimensiona ni comprueba instalaciones.</small>';
+}
 function fields(s,d){
+ if(installationJob(s.job))return installationFields(s,d);
  const label=(title,body,wide=true)=>'<label class="'+(wide?'wide':'')+'">'+title+body+'</label>';
  const input=(key,title,placeholder='',wide=false,type='decimal')=>label(title,'<input autocomplete="off" type="text" inputmode="'+type+'" maxlength="'+(type==='text'?65:12)+'" name="'+key+'" value="'+esc(s[key]??'')+'" placeholder="'+esc(placeholder)+'">',wide);
  const select=(key,title,values,wide=true)=>materialPhotoKeys.has(key)?visualMaterialSelect(s,key,title,values,wide):label(title,'<select name="'+key+'">'+options(values,s[key])+'</select>',wide);
@@ -2638,7 +2797,7 @@ function detail(x,i,edit=false){
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(genericMaterialName(x.name))+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={installEmpty:'Añade al menos un material a la lista para calcular su coste.',installQuantity:'Revisa cantidad, tramos, formato y merma. Para piezas, introduce unidades enteras.',aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -2648,7 +2807,7 @@ function mount(){
  const goto=el=>el?.scrollIntoView({block:'start',behavior:'smooth'});
  const measure=id=>measurements(d).find(m=>m.id===id);
  function fromMeasurement(id){
-  const m=measure(id);s.measurement=id;s.mode='saved';s.area='';s.open=0;
+  const m=measure(id);s.measurement=id;if(installationJob(s.job)){s.mode='install';if(s.installFromMeasure)s.installAmount='';s.installFromMeasure=false;for(const r of s.installRows||[]){if(r.measured){if(installationMeasurementUnit(m)===INSTALL_PRODUCTS[r.product]?.unit&&num(m.result)>0)r.amount=num(m.result);else r.measured=false}}return}s.mode='saved';s.area='';s.open=0;
   if(!m)return;
   s.structuralOpen=m.openingArea||0;s.area=m.unit==='m²'?m.result:'';
   if(s.job==='ceiling'){
@@ -2664,7 +2823,7 @@ function mount(){
   if(s.job==='drywall'&&s.mode==='saved')s.height=m.height||m.width||'';
  }
  function refresh(){
-  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10]})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
+  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10],electricity:['installations',0],plumbing:['installations',15]})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
   if(form.innerHTML)remember();
   syncTileSelection(s);form.innerHTML=fields(s,d);preview();
  }
@@ -2674,10 +2833,10 @@ function mount(){
  function total(){
   const bad=bill.items.some(x=>!priceOK(x)),amount=sum(bill.items);
   q('#mcAmount').textContent=bad?'Faltan precios':euros(amount);
-  q('#mcRate').textContent=bad?'Rellena los importes pendientes o indica 0 si ya tienes el material.':euros(amount/bill.area)+' / m² · sin IVA';
+  q('#mcRate').textContent=bad?'Rellena los importes pendientes o indica 0 si ya tienes el material.':bill.installation?'Importe de compra · sin IVA':euros(amount/bill.area)+' / m² · sin IVA';
   for(const b of $$('[data-mc="saveProject"],[data-mc="saveBudget"]',root))b.disabled=bad||!!submitted;
-  q('#mcSave').disabled=bad||!!submitted||!active;if(!active)q('#mcSave').textContent='Crea una obra para guardar';q('[data-mc="compare"]').disabled=bad;
-  if(compare){
+  q('#mcSave').disabled=bad||!!submitted||!active;if(!active)q('#mcSave').textContent='Crea una obra para guardar';if(!bill.installation)q('[data-mc="compare"]').disabled=bad;
+  if(compare&&!bill.installation){
    const diff=amount/bill.area-compare.rate;
    q('#mcDiff').textContent=compare.name+' · '+euros(compare.rate)+'/m²'+(bad?'':' · Actual: '+(diff>0?'+':'')+euros(diff)+'/m² de diferencia');
   }
@@ -2696,17 +2855,17 @@ function mount(){
    const hint=e.message==='saved'?'Elige una medición en m² o utiliza m² directos.':e.message==='height'&&s.job==='drywall'?'Indica la altura del tabique. Se admiten montantes de hasta 3 m.':messages[e.message]||'Revisa el formato, las dimensiones y los consumos de la pieza.';
    box.innerHTML='<p class="mc-help">'+hint+'</p>';return;
   }
-  box.innerHTML='<div class="mc-total"><span>'+fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
+  box.innerHTML='<div class="mc-total"><span>'+(bill.installation?bill.items.length+' referencias de compra':fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma')+'</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
    '<p class="mc-help">'+esc(bill.note)+'</p>'+
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar')+'</div>':'')+
-   '<details '+(['ceiling','drywall'].includes(s.job)||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
+   '<details '+(bill.installation||['ceiling','drywall'].includes(s.job)||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba precio, rendimiento y formato antes de comprar. Se guardan con el cálculo.</p>'+
-   (measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
+   (!bill.installation&&measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
-   '<div class="mc-actions">'+btn('compare',compare?'Cambiar referencia':'Comparar')+'<button type="button" class="mc-main" id="mcSave" data-mc="save">'+(editing?'Guardar cambios':'Guardar aquí')+'</button>'+btn('saveProject','Guardar en proyecto')+btn('saveBudget','Guardar y presupuestar')+'</div>';
+   '<div class="mc-actions">'+(bill.installation?'':btn('compare',compare?'Cambiar referencia':'Comparar'))+'<button type="button" class="mc-main" id="mcSave" data-mc="save">'+(editing?'Guardar cambios':'Guardar aquí')+'</button>'+btn('saveProject','Guardar en proyecto')+btn('saveBudget','Guardar y presupuestar')+'</div>';
   total();
  }
- function defaultTitle(){return jobs[s.job]+' · '+(measure(s.measurement)?.name||fmt(bill.area)+' m²')}
+ function defaultTitle(){return jobs[s.job]+' · '+(measure(s.measurement)?.name||(bill.installation?'Lista de compra':fmt(bill.area)+' m²'))}
  function switchTab(next){
   tab=next;
   for(const b of $$('[data-mc="tab"]',root))b.classList.toggle('on',b.dataset.key===tab);
@@ -2801,12 +2960,13 @@ function mount(){
  }
  function save(){
   if(!active||!bill||submitted||bill.items.some(x=>!priceOK(x)))return;
+  if(bill.installation&&(s.installEditing||String(s.installAmount).trim())){msg('Añade o cancela el material que estás editando antes de guardar.');return}
   const key=editing||uid(),name=s.title.trim()||defaultTitle();
   const link=measure(s.measurement);
   if(needsPlanReview(link)){msg('Actualiza primero la medición desde el plano de origen.');goto(root);return}
   if(editing&&!groups(d).has(key)){msg('El cálculo ya no existe.');return}
   remember();
-  const config={...s,prices:{},query:'',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:''};
+  const config={...structuredClone(s),prices:{},query:'',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',installEditing:'',installAmount:'',installFromMeasure:false};
   const items=bill.items.map((x,i)=>({...x,id:uid(),calculationGroupId:key,calculationName:name,
    system:isMason(s)?'masonry':s.job,calculationMode:'advanced-system',measurementId:link?.id||null,workArea:bill.area,
    workSurface:jobs[s.job],unitPrice:number(x.unitPrice),priceSource:'user-or-catalog',...(i===0?{mcConfig:config}:{} )}));
@@ -2826,7 +2986,7 @@ function mount(){
   if(items.some(x=>!priceOK(x)||x.priceSource==='unpriced'&&num(x.unitPrice)===0)){msg('Hay precios pendientes. Modifícalos antes de enviar.');goto(root);return}
   if(hasBudget(k)&&!confirm('¿Sustituir las partidas enviadas de este cálculo? Se reemplazarán sus precios y cantidades, incluidos los cambios manuales del presupuesto.'))return;
   const source=d.measurements.find(m=>m.id===items[0]?.measurementId);
-  const include=source?.proposedRate&&!d.budget.some(x=>x.type==='labor'&&x.measurementId===source.id)&&confirm('¿Incluir también la mano de obra de '+fmt(source.result)+' m² a '+fmt(source.proposedRate)+' €/m²?');
+  const include=!installationJob(items[0]?.system)&&source?.proposedRate&&!d.budget.some(x=>x.type==='labor'&&x.measurementId===source.id)&&confirm('¿Incluir también la mano de obra de '+fmt(source.result)+' m² a '+fmt(source.proposedRate)+' €/m²?');
   if(!change(()=>{
    if(include){
     const job={id:uid(),type:'labor',name:'Mano de obra · '+source.name,unit:'m²',quantity:source.result,unitPrice:source.proposedRate,category:labourCategory(source.name),measurementName:source.name,measurementId:source.id,sentToBudget:true};
@@ -2912,7 +3072,7 @@ function mount(){
   if(k==='query'){search(field.value);return}
   if(k==='tileQuery'){s.tileQuery=field.value;updateTileChoices();return}
   if(!k||field.tagName!=='INPUT'||field.type==='checkbox')return;
-  edited();s[k]=field.value;
+  edited();s[k]=field.value;if(k==='installAmount')s.installFromMeasure=false;
   if(tiles(s)&&s.texture==='custom'&&['tw','th'].includes(k)){
    const hint=q('#mcTileDimensions'),button=q('#mcTileUseMetres');if(hint)hint.textContent=customTileHint(s);if(button)button.hidden=!tileMetreSuggestion(s);
   }
@@ -2923,6 +3083,17 @@ function mount(){
   const k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   if(k==='tileFinishFilter'){s[k]=field.value;updateTileChoices();return}
+  if(installationJob(s.job)&&['installFamily','installProduct','installPack','measurement'].includes(k)){
+   if(k==='measurement'){
+    if(field.value!==s.measurement&&s.installRows.length&&!confirm('¿Cambiar la medición de esta lista? Se actualizarán solo las longitudes o unidades tomadas de la medición.')){field.value=s.measurement;return}
+    fromMeasurement(field.value);
+   }else{
+    s[k]=field.value;
+    if(k!=='installPack'){s.installPack=1;s.installFromMeasure=false;s.installAmount='';}
+    normalizeInstallation(s);
+   }
+   edited();refresh();return;
+  }
   if(k==='measurement'&&(tiles(s)||wetJob(s))&&field.value!==s.measurement){
    // Nueva medición, nuevo cálculo. No sobrescribir el anterior ni arrastrar sus medidas o envases.
    s=tiles(s)?newCeramicCalculation(s.job):{...initial(),job:s.job};editing=submitted='';compare=null;
@@ -2966,6 +3137,35 @@ function mount(){
    if(!select||!Array.from(select.options||[]).some(o=>o.value===k))return;
    if(select.value===k){const panel=b.closest('details');if(panel)panel.open=false;return}
    select.value=k;changeField(select);q('[data-visual-field="'+field+'"] summary')?.focus({preventScroll:true});return;
+  }
+  if(installationJob(s.job)&&['installUseMeasure','installAdd','installEdit','installDelete','installCancel','installLabour'].includes(a)){
+   if(a==='installLabour'){
+    const service=INSTALL_LABOUR.find(x=>x[0]===k);if(!service)return;
+    const m=measure(s.measurement),link=m&&installationMeasurementUnit(m)===(service[2]==='ml'?'m':'ud')&&explicitLabourCategory(m.name)===k?m:null;
+    if(!editing&&!submitted)saveDraft(storageKey,s);openSection('mano-obra',selectedProjectId);
+    const f=$('#labourForm');if(!f)return;
+    if(laborDraft||labourEditingId)return; // No sobrescribir un trabajo de mano de obra en edición.
+    const fields=f.elements;if(!fields)return;
+    for(const [name,value] of Object.entries({category:k,unit:service[2],name:service[1],unitPrice:service[3],quantity:link?.result||'',measurementId:link?.id||''}))if(fields.namedItem(name))fields.namedItem(name).value=value;
+    updateLabourTotal();return;
+   }
+   if(a==='installUseMeasure'){
+    const m=measure(s.measurement),p=INSTALL_PRODUCTS[s.installProduct];if(installationMeasurementUnit(m)!==p?.unit||!(num(m.result)>0)||needsPlanReview(m))return;
+    s.installAmount=m.result;s.installFromMeasure=true;
+   }
+   if(a==='installAdd'){
+    let row;try{row=installationRow(s)}catch{msg(messages.installQuantity);return}
+    const i=s.installRows.findIndex(x=>x.id===row.id);
+    if(i>=0)s.installRows[i]=row;else s.installRows.push(row);
+    s.installEditing='';s.installAmount='';s.installFromMeasure=false;s.installRepeat=1;
+   }
+   if(a==='installEdit'){
+    const row=s.installRows.find(x=>x.id===k),p=INSTALL_PRODUCTS[row?.product];if(!row||!p)return;
+    Object.assign(s,{installEditing:row.id,installFamily:p.family,installProduct:row.product,installAmount:row.amount,installRepeat:row.repeat,installPack:row.pack,installWaste:row.waste,installFromMeasure:row.measured});
+   }
+   if(a==='installDelete'){s.installRows=s.installRows.filter(x=>x.id!==k);if(s.installEditing===k){s.installEditing='';s.installAmount='';s.installFromMeasure=false;}}
+   if(a==='installCancel'){s.installEditing='';s.installAmount='';s.installFromMeasure=false;}
+   edited();refresh();return;
   }
   if(a==='tab'){msg('');if(k==='calc'&&submitted&&tab!=='calc'){reset();return}switchTab(k);return}
   if(a==='reset'){reset();msg('Nuevo cálculo');return}
@@ -3017,6 +3217,7 @@ function mount(){
    s={...restoreMaterialConfig(config),prices:{}};editing=k;submitted='';compare=null;
    for(const x of items)s.prices[neutralPriceKey(x.priceKey||keyFor(x))]=x.unitPrice;
    if(items[0].stale&&measure(s.measurement))fromMeasurement(s.measurement);
+   if(installationJob(s.job)&&s.measurement&&!measure(s.measurement))fromMeasurement('');
    if(s.mode==='saved'&&!measure(s.measurement)){s.mode='direct';s.measurement='';s.area=items[0].workArea}
    
    form.innerHTML='';switchTab('calc');msg('Editando el cálculo guardado.');goto(root);return;
@@ -3032,6 +3233,13 @@ function mount(){
   if(a==='piece')setPiece(s,k);
   else if(a==='job'){
    if(k===s.job)return;
+   if(installationJob(k)||installationJob(s.job)){
+    if(installationJob(s.job)&&s.installRows.length&&!submitted&&!confirm('¿Cambiar de familia de trabajos? Si no guardas esta lista, se perderá.'))return;
+    const link=measure(s.measurement);s={...initial(),job:k};editing=submitted='';compare=null;
+    if(installationJob(k)){normalizeInstallation(s);if(installationMeasurementUnit(link))fromMeasurement(link.id)}
+    else if(link?.unit==='m²')fromMeasurement(link.id);
+    edited();refresh();return;
+   }
    const wasFloor=floor(s),wasCeiling=s.job==='ceiling';s.job=k;
    if(tiles(s)||wetJob(s)){
     const {mode,area,length,height,measurement,open,structuralOpen,waste}=s;
@@ -3059,11 +3267,11 @@ function mount(){
   const m=measure(id);
   if(m){
    const name=String(m.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-   const job=/techo|falso techo/.test(name)&&/pladur|carton yeso|yeso laminado/.test(name)?'ceiling':/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null;
+   const job=installationJobFor(name)||(/techo|falso techo/.test(name)&&/pladur|carton yeso|yeso laminado/.test(name)?'ceiling':/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null);
    if(job){
     s.job=job;
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
-    if(tiles(s)||wetJob(s)){
+    if(installationJob(job)){s=normalizeInstallation({...initial(),job});editing=submitted='';compare=null;}else if(tiles(s)||wetJob(s)){
      s=tiles(s)?newCeramicCalculation(job):{...initial(),job};editing=submitted='';compare=null;
     }else if(config){
      const {mode,area,length,height,measurement,open,prices,title}=s;
@@ -4363,7 +4571,7 @@ workspace.addEventListener('click',async event=>{
 });
 document.addEventListener('fullscreenchange',()=>{const button=$('[data-viewer="fullscreen"]');if(button)button.textContent=document.fullscreenElement?'Salir':'Pantalla completa';if(activePlanViewer?.pdf&&activePlanViewer.scale===1)requestAnimationFrame(renderPlanViewerPage)});
 workspace.addEventListener('input',event=>{const pf=event.target.closest('#planReviewForm');if(pf&&['length','width','height','quantity','unit'].includes(event.target.name)){const unit=pf.elements.namedItem('unit').value,l=num(pf.elements.namedItem('length').value),w=num(pf.elements.namedItem('width').value),h=num(pf.elements.namedItem('height').value),q=num(pf.elements.namedItem('quantity').value)||1,valid=l>0&&((unit==='ml'||unit==='ud')||(unit==='m²'&&w>0)||(unit==='m³'&&w>0&&h>0));const out=$('#planReviewTotal');if(out)out.textContent=valid?'Resultado revisado: '+fmt(measurementResult(unit,l,w,h,q))+' '+unit:'Completa las dimensiones necesarias.'}const mf=event.target.closest('#measurementForm');if(mf)storeMeasurement(mf);if(mf&&event.target.name!=='voiceText'){updateMeasurementTotal();if(measurementReviewReady)renderMeasurementReview();}const form=event.target.closest('#materialForm');if(form&&['quantity','unitPrice','waste','consumption'].includes(event.target.name))updateMaterialLinkedTotal();const other=event.target.closest('#budgetForm');if(other&&['quantity','unitPrice'].includes(event.target.name))updateLiveTotal(other.id);const lf=event.target.closest('#labourForm');if(lf){clearLabourPreview();updateLabourTotal()}});
-workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;if(!labourEditingId)event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';const f=event.target.form,m=dataFor()?.measurements.find(x=>x.id===f.elements.namedItem('measurementId')?.value),name=f.elements.namedItem('name');f.elements.namedItem('unit').value=m?.unit||unit;if(name&&(!name.value||m&&name.value===m.name||LABOUR_CATEGORIES.some(c=>sameLabourDescription(c[1],name.value))))name.value=m&&event.target.value===explicitLabourCategory(m.name)?m.name:labourCategoryLabel(event.target.value);updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m)selectLabourMeasurement(event.target.form,dataFor(),m);updateLabourTotal()}
+workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;if(!labourEditingId)event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';const f=event.target.form,m=dataFor()?.measurements.find(x=>x.id===f.elements.namedItem('measurementId')?.value),name=f.elements.namedItem('name');f.elements.namedItem('unit').value=/^(el|pl)-/.test(event.target.value)?unit:m?.unit||unit;if(name&&(!name.value||m&&name.value===m.name||LABOUR_CATEGORIES.some(c=>sameLabourDescription(c[1],name.value))))name.value=m&&event.target.value===explicitLabourCategory(m.name)?m.name:labourCategoryLabel(event.target.value);updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m)selectLabourMeasurement(event.target.form,dataFor(),m);updateLabourTotal()}
  if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
   const projectId=selectedProjectId;if(!isProjectActive(projectId))return;const files=[...event.target.files];for(const file of files){if(!isProjectActive(projectId))break;
@@ -4602,17 +4810,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=208"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=209"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v208')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v209')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v208');
+   sessionStorage.setItem('lqdd-sw-reloaded','v209');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=208',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=209',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=208'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=209'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
