@@ -1626,3 +1626,6 @@ dialog.ops{margin:auto}
 @media print{.quote-zone-heading td,.quote-zone-total td{print-color-adjust:exact;-webkit-print-color-adjust:exact}.quote-zone-heading{break-after:avoid}}
 .zone-entry-hint{padding:10px 12px;border:1px solid #536478;border-radius:8px;font-size:.9rem}
 #measurementForm[inert],#labourForm[inert],#mcCalc[inert]{opacity:.48;pointer-events:none}
+
+/* Aviso no interactivo mientras el editor de planos está en preparación. */
+.plan-upcoming{opacity:.68;cursor:default;pointer-events:none;transform:none!important}

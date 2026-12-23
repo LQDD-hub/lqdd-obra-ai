@@ -1,7 +1,7 @@
 // Ejecutar con node --test obra.test.cjs desde la raíz.
 const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),assert=require('node:assert/strict');
 const script=fs.readFileSync('app.js','utf8');
-function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
+function app(withHistory=false,seed={},signedIn=true,rawLegacy=false,plansEnabled=true){
  const accountKeys=['lqdd-projects','lqdd-project-data-v1','lqdd-deleted-projects-v1','lqdd-project-tombstones-local-v1','lqdd-project-cloud-base-v1','lqdd-project-dirty-v1'];
  const storage=new Map(Object.entries(seed).map(([k,v])=>[!rawLegacy&&accountKeys.includes(k)?k+':account:user-test':k,v]));
  const nodes=new Map();
@@ -27,7 +27,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  vm.runInNewContext(fs.readFileSync('src/modules/measurements/parser.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('src/modules/plans/plan-surfaces.js','utf8'),context);
- vm.runInNewContext(script.replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig,masonryFormats,choicePhoto,materialThumb,materialLinePhoto}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
+ vm.runInNewContext(script.replace('const PLANOS_ENABLED=false;', 'const PLANOS_ENABLED='+plansEnabled+';').replace('return {render,mount,purchaseQuantity,genericMaterialName}', 'return {render,mount,purchaseQuantity,genericMaterialName,initial,setPiece,compute,quote,checkedPrices,layoutCuts,tileCatalog,matchingTiles,tileChoiceOptions,fields,restoreMaterialConfig,masonryFormats,choicePhoto,materialThumb,materialLinePhoto}').replace(/refreshProfileIdentity\(\);\nshowSessionScreen\(\);\ninitCloud[\s\S]+$/, `
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=216'));assert.ok(sw.includes(path+'?v=216'));}
- assert.ok(sw.includes('lqdd-obra-ai-v216'));assert.ok(script.includes("register('./sw.js?v=216'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=217'));assert.ok(sw.includes(path+'?v=217'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v217'));assert.ok(script.includes("register('./sw.js?v=217'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2247,4 +2247,19 @@ test('v216 · accesos ordenados según el flujo real de una obra',()=>{
  assert.deepEqual([...section.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['resumen',...expected]);
  const home=fs.readFileSync('index.html','utf8');
  assert.deepEqual([...home.matchAll(/class="tool-card compact-tool" data-(?:home-tab|view)="([^"]+)"/g)].map(m=>m[1]),expected);
+});
+
+test('v217 · Planos queda en preparación sin abrir el editor ni perder datos',()=>{
+ const a=app(true,{},true,false,false);a.target('A');
+ a.openSection('resumen','A');const root=a.element('#projectWorkspace'),d=a.dataFor('A');
+ d.measurements.push({id:'m',name:'Plano de prueba',sourcePlan:'plano',elementId:'e',planId:'p',result:5,unit:'m²'});
+ const before=JSON.stringify(d);
+ assert.match(root.innerHTML,/Planos<\/strong><small>Próximamente/);
+ assert.doesNotMatch(root.innerHTML,/data-tab="planos"/);
+ a.openSection('mediciones','A');
+ assert.doesNotMatch(root.innerHTML.split('id="workSection"')[1].split('</select>')[0],/value="planos"/);
+ a.openSection('planos','A');assert.equal(a.routeState().activeWorkTab,'resumen');
+ assert.equal(JSON.stringify(d),before);
+ a.showView('inicio');assert.equal(a.element('#plansHomeShortcut').hidden,true);assert.equal(a.element('#plansComingSoon').hidden,false);
+ assert.match(script,/const PLANOS_ENABLED=false;/);
 });
