@@ -1665,3 +1665,8 @@ dialog.ops{margin:auto}
 #planCreatorMount .pc-model-zoom button{min-height:44px;font-weight:700}
 #planCreatorMount .pc-model-zoom button:first-child,#planCreatorMount .pc-model-zoom button:last-child{font-size:23px}
 #planCreatorMount [data-pc-panel="model"] #pcModelCanvas{height:clamp(270px,49dvh,600px);flex:1 1 auto;min-height:240px;touch-action:none}
+
+#planCreatorMount .pc-quick-menu button.active,
+#planCreatorMount [data-pc-place-element].active,
+#planCreatorMount [data-pc-trace].active,
+#planCreatorMount [data-pc-trace-kind].active{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
