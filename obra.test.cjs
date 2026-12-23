@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=198'));assert.ok(sw.includes(path+'?v=198'));}
- assert.ok(sw.includes('lqdd-obra-ai-v198'));assert.ok(script.includes("register('./sw.js?v=198'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=199'));assert.ok(sw.includes(path+'?v=199'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v199'));assert.ok(script.includes("register('./sw.js?v=199'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1623,4 +1623,41 @@ test('v198 · otra medición de solería inicia un cálculo independiente sin re
  assert.equal(JSON.stringify(d.materials),saved);
  click('edit',first.calculationGroupId);state=root.mc.snapshot();assert.equal(state.s.measurement,'s1');assert.equal(state.s.texture,'custom');assert.equal(state.s.pack,'5');assert.equal(state.s.tileManualFamily,'porcel');
  assert.match(a.element('#mcPreview').innerHTML,/55 m² netos/);
+});
+
+test('v199 · Control de obra paga una jornada, no sus horas, y conserva los costes históricos',async()=>{
+ const a=app(true);a.target('Obra diaria');a.openSection('control','Obra diaria');
+ const d=a.dataFor('Obra diaria'),root=a.element('#projectWorkspace');
+ d.budget=[{id:'job',type:'labor',name:'Solería',quantity:55,unit:'m²',unitPrice:25,costBasis:'day',costDays:2,costDailyRate:120},{id:'sale',source:'labour',sourceId:'job',quantity:55,unit:'m²',unitPrice:25}];
+ const html=a.renderControl(d);assert.match(html,/Horas trabajadas/);assert.match(html,/Descripción del trabajo realizado/);assert.match(html,/Coste diario del equipo/);assert.doesNotMatch(html,/m² ejecutados|Objetivo del equipo|Coste por hora|m²\/día/);
+ const submit=root.events.submit.find(fn=>fn.toString().includes("f.id!=='opsEntry'"));
+ const change=root.events.change.find(fn=>fn.toString().includes("f?.id!=='opsEntry'"));
+ const fields=Object.fromEntries(['hours','description','rate','concept'].map(k=>[k,{parentElement:{},value:''}]));
+ change({target:{form:{id:'opsEntry',elements:{namedItem:k=>fields[k],concept:fields.concept}},name:'kind',value:'Jornada',dataset:{}}});
+ assert.equal(fields.hours.disabled,false);assert.equal(fields.description.disabled,false);assert.equal(a.element('#opsRate').textContent,'Coste por jornada (€)');
+ const button={disabled:false},form={id:'opsEntry',kind:'Jornada',date:'2026-12-23',concept:'Ana',hours:'8',rate:'120',description:'Preparación y colocación de solería',memo:'',isConnected:true,querySelector:()=>button};
+ const save=()=>submit({target:form,preventDefault(){}});
+ await save();assert.equal(d.journal.length,1);assert.equal(d.journal[0].units,1);assert.equal(d.journal[0].hours,8);assert.equal(d.journal[0].rate,120);assert.equal(d.journal[0].description,form.description);assert.equal(a.costs(d).journal.labour,120);assert.equal(a.costs(d).forecast.labour,240);
+ const id=d.journal[0].id;form.concept=' ana ';form.hours='6';form.description='Remates y limpieza';await save();assert.equal(d.journal.length,1);assert.equal(d.journal[0].id,id);assert.equal(d.journal[0].hours,6);assert.equal(a.costs(d).journal.labour,120);
+ form.date='2026-12-24';form.description='';await save();assert.equal(d.journal.length,1);form.description='Rejuntado';form.rate='110';await save();assert.equal(d.journal.length,2);assert.equal(a.costs(d).journal.labour,230);
+ d.journal.push({id:'historic',kind:'Jornada',date:'2026-12-20',name:'Ana',units:8,area:15,rate:15,memo:'Registro antiguo'});
+ assert.equal(a.costs(d).journal.labour,350);assert.equal(a.costs(d).forecast.labour,350);assert.equal(a.costs(d).margin,1025);
+ const final=a.renderControl(d);assert.match(final,/Remates y limpieza/);assert.match(final,/Rejuntado/);assert.match(final,/Registro antiguo/);assert.match(final,/Pago por día/);assert.doesNotMatch(final,/m² ejecutados|m²\/día/);
+});
+test('v199 · Previsión de personal por días independiente de los metros de venta y del presupuesto al cliente',async()=>{
+ const a=app(true);a.target('A');a.openSection('control','A');const d=a.dataFor('A');
+ const fields={name:'Solado',category:'solado',quantity:'55',unit:'m²',unitPrice:'25',costDays:'3',costDailyRate:'150',measurementId:''};
+ const f={reportValidity:()=>true,elements:{namedItem:k=>({value:fields[k]})}};
+ const draft=a.readLabourForm(f,d);assert.equal(draft.costBasis,'day');assert.equal(draft.costDays,3);assert.equal(draft.costDailyRate,150);
+ const saved=a.storeLabourJob(d,draft,true);assert.equal(a.costPlan(d).planned.labour,450);assert.equal(a.costs(d).q.base,1375);
+ const quoteStamp=a.stamp(d);assert.equal(d.budget[1].costDailyRate,undefined);assert.equal(d.budget[1].costDays,undefined);
+ const days={value:'4',reportValidity:()=>true},rate={value:'125',reportValidity:()=>true};
+ const panel={querySelector:s=>s==='[data-ops-days]'?days:rate},b={dataset:{ops:'save-labour-plan',opsLabourCost:saved.id},closest:()=>panel};
+ const click=a.element('#projectWorkspace').events.click.find(fn=>fn.toString().includes("op==='save-labour-plan'"));await click({target:{closest:()=>b}});
+ assert.equal(a.costPlan(d).planned.labour,500);assert.equal(a.stamp(d),quoteStamp);assert.equal(a.costs(d).q.base,1375);
+ d.budget[0].quantity=75;assert.equal(a.costPlan(d).planned.labour,500);
+ fields.costDays='0';assert.equal(a.readLabourForm(f,d),null);fields.costDailyRate='0';assert.equal(a.readLabourForm(f,d).costDailyRate,0);
+ fields.costDays='-1';assert.equal(a.readLabourForm(f,d),null);
+ const legacy={type:'labor',id:'legacy',quantity:20,unit:'m²',unitPrice:25,costUnitPrice:10};d.budget.push(legacy);assert.equal(a.costPlan(d).planned.labour,700);assert.match(a.renderControl(d),/Previsión anterior: 200/);
+ const html=a.renderLabourArea();assert.match(html,/name="costDays"/);assert.match(html,/name="costDailyRate"/);assert.doesNotMatch(html,/Coste de personal contratado por unidad|Unidades por jornada/);
 });

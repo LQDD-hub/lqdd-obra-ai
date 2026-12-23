@@ -967,19 +967,46 @@ const LABOUR_RATES={fontanero:25,electricista:30,alicatado:25,solado:25,rodapie:
 function labourUnitPrice(item){return Number(item.unitPrice)||0}
 // La tarifa de venta nunca es por sí sola un coste de personal.
 function parseLabourCost(value){const raw=String(value??'').trim();if(!raw)return null;const n=Number(raw.replace(',','.'));return Number.isFinite(n)&&n>=0&&n<=1e10?n:null}
-function labourCostAmount(job){return cents(Math.max(0,num(job.quantity))*(parseLabourCost(job.costUnitPrice)??0))}
+// El precio de venta por unidad no interviene en la previsión de personal por jornada.
+function dailyLabourCost(days,rate){
+ const costDays=parseLabourCost(days),costDailyRate=parseLabourCost(rate);
+ if(costDays===null||costDailyRate===null||!Number.isInteger(costDays)||costDays*costDailyRate>1e10||(!costDays&&costDailyRate))return null;
+ return {costDays,costDailyRate};
+}
+function labourCostConfirmed(job){return job.costBasis==='day'?!!dailyLabourCost(job.costDays,job.costDailyRate):parseLabourCost(job.costUnitPrice)!==null}
+function labourCostAmount(job){
+ if(job.costBasis==='day'){const plan=dailyLabourCost(job.costDays,job.costDailyRate);return plan?cents(plan.costDays*plan.costDailyRate):0}
+ // Mantener los importes anteriores sin reinterpretar euros por unidad como euros por día.
+ return cents(Math.max(0,num(job.quantity))*(parseLabourCost(job.costUnitPrice)??0));
+}
+function dailyPlanFields(job){
+ if(job.costBasis==='day')return {days:job.costDays??'',rate:job.costDailyRate??'',legacy:''};
+ const previous=labourCostAmount(job);
+ return {days:previous?'':0,rate:previous?'':0,legacy:previous?'Previsión anterior: '+fmt(previous)+' €. Se conserva hasta que registres el coste por jornadas.':''};
+}
 function readLabourForm(form,d,editingId=null){
  if(!form||!d||!form.reportValidity())return null;
  const field=name=>String(form.elements.namedItem(name)?.value??'').trim();
  const quantity=Number(field('quantity').replace(',','.')),unitPrice=Number(field('unitPrice').replace(',','.')),unit=field('unit');
- const costRaw=field('costUnitPrice'),costUnitPrice=costRaw?parseLabourCost(costRaw):0;
- if(costRaw&&costUnitPrice===null){alert('Indica un coste de personal válido, o 0 si no pagas a nadie.');return null}
+ const prior=editingId?d.budget.find(x=>x.type==='labor'&&x.id===editingId):null;
+ let personnel;
+ if(form.elements.namedItem('costDays')?.value!==undefined){
+  const days=field('costDays'),rate=field('costDailyRate');
+  const plan=dailyLabourCost(days,rate);
+  if(!days&&!rate&&prior&&prior.costBasis!=='day')personnel={costUnitPrice:prior.costUnitPrice??null};
+  else if(plan)personnel={costBasis:'day',...plan,costUnitPrice:null};
+  else{alert('Indica las jornadas previstas (días completos) y el coste diario del equipo, o 0 y 0 si no hay personal contratado.');return null}
+ }else{
+  // Compatibilidad con formularios antiguos; los nuevos siempre usan jornadas.
+  const raw=field('costUnitPrice'),costUnitPrice=raw?parseLabourCost(raw):0;
+  if(costUnitPrice===null){alert('Indica un coste de personal válido.');return null}
+  personnel={costUnitPrice};
+ }
  if(!field('quantity')||!field('unitPrice')||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<0||!['m²','ml','m³','ud','h','jornada'].includes(unit)){alert('Indica una cantidad válida y el precio por unidad.');return null}
  const category=LABOUR_CATEGORIES.find(x=>x[0]===field('category')),measurement=d.measurements?.find(m=>m.id===field('measurementId'));
  if(measurement&&needsPlanReview(measurement)){alert('Actualiza primero la medición desde el plano de origen.');return null}
  if(measurement&&(measurement.unit!==unit||Math.abs(measurement.result-quantity)>.001)&&!confirm('La cantidad o unidad no coincide con la medición seleccionada. ¿Quieres continuar con los valores que has introducido?'))return null;
- const prior=editingId?d.budget.find(x=>x.type==='labor'&&x.id===editingId):null;
- return {linkConfirmation:prior?.measurementId===measurement?.id&&prior?.category===category?.[0]?prior?.linkConfirmation||null:null,name:field('name')||category?.[1]||'Trabajo de mano de obra',category:category?.[0]||'otro',categoryLabel:category?.[1]||'Otro trabajo',unit,quantity,unitPrice,costUnitPrice,measurementId:measurement?.id||null,measurementName:measurement?.name||'',editingId};
+ return {linkConfirmation:prior?.measurementId===measurement?.id&&prior?.category===category?.[0]?prior?.linkConfirmation||null:null,name:field('name')||category?.[1]||'Trabajo de mano de obra',category:category?.[0]||'otro',categoryLabel:category?.[1]||'Otro trabajo',unit,quantity,unitPrice,...personnel,measurementId:measurement?.id||null,measurementName:measurement?.name||'',editingId};
 }
 function labourSaleLine(d,job){
  return d.budget.find(x=>x.type!=='labor'&&x.source==='labour'&&x.sourceId===job.id);
@@ -1066,8 +1093,8 @@ function renderLabourArea(){
   return '<details class="labour-saved-card"><summary><span class="labour-saved-name"><strong>'+esc(x.name)+'</strong><small>'+fmt(x.quantity)+' '+esc(x.unit)+' × '+fmt(x.unitPrice)+' €/'+esc(x.unit)+'</small><small class="'+(issue?'labour-pending':sent?'labour-sent':'labour-pending')+'">'+(issue?'⚠ Revisar vinculación':sent?'✓ En presupuesto':'✓ Guardado · pendiente de enviar')+'</small></span><strong class="labour-saved-amount">'+fmt(x.quantity*x.unitPrice)+' €</strong></summary><div class="labour-saved-actions">'+(sent?'':'<button type="button" class="table-action" data-action="send-labour-budget" data-id="'+id+'">Enviar a presupuesto</button>')+'<button type="button" class="table-action" data-action="edit-labour" data-id="'+id+'">Editar</button><button type="button" class="table-action" data-action="copy-labour" data-id="'+id+'">Guardar en proyecto</button><button type="button" class="table-action danger-text" data-action="delete-labour" data-id="'+id+'">Borrar</button></div></details>';
  }).join('');
  const selectedStatus=labourMeasurementState(d,entry.measurementId);
- const draft=labourResultHtml(laborDraft);
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+labourMeasurementOptions(d,measurements,entry.measurementId)+'</select><small id="labourMeasurementStatus" class="labour-measurement-status'+(selectedStatus.review?' labour-link-warning':'')+'" '+(selectedStatus.label?'':'hidden')+'>'+esc(selectedStatus.label)+'</small></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><label>Coste de personal contratado por unidad (€)<input name="costUnitPrice" type="number" min="0" max="10000000000" step="0.01" value="'+esc(entry.costUnitPrice??0)+'" inputmode="decimal"><small>Si haces tú el trabajo y no pagas a otro trabajador, deja 0. Este coste es privado y no aparece en el presupuesto al cliente.</small></label><details><summary>Calcular coste de personal por rendimiento</summary><div class="form-grid"><label>Coste diario del equipo (€)<input name="crew" type="number" step="any" min="0"></label><label>Unidades por jornada<input name="yield" type="number" min="0.001" step="any"></label></div><button type="button" class="small-button" data-action="apply-yield">Aplicar coste de personal</button></details><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button><button type="button" class="small-button labour-go-button" data-action="go-labour-budget">Ir a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = cantidad × coste de personal contratado por unidad. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="labour-saved-list">'+rows+'</div>'+(pending.length?'<button type="button" class="small-button labour-send-pending" data-action="send-labour-pending">Enviar '+pending.length+' pendiente(s) a presupuesto</button>':''):'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
+ const draft=labourResultHtml(laborDraft),daily=dailyPlanFields(entry);
+ return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div><form id="labourForm" class="data-form"><label>Dicta el trabajo completo<textarea name="voiceText" rows="3" placeholder="Ej. Colocación de azulejo porcelánico en baño, cuarenta y cinco metros cuadrados, a veintidós euros el metro"></textarea></label><div class="voice-actions"><button type="button" class="small-button" data-action="voice-labour">🎙 Dictar trabajo</button><button type="button" class="small-button" data-action="parse-labour">Interpretar dictado</button></div><div class="form-grid"><label>Tipo de trabajo<select name="category">'+LABOUR_CATEGORIES.map(c=>'<option value="'+c[0]+'" '+(categoryValue===c[0]?'selected':'')+'>'+c[1]+'</option>').join('')+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+labourMeasurementOptions(d,measurements,entry.measurementId)+'</select><small id="labourMeasurementStatus" class="labour-measurement-status'+(selectedStatus.review?' labour-link-warning':'')+'" '+(selectedStatus.label?'':'hidden')+'>'+esc(selectedStatus.label)+'</small></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><div class="form-grid"><label>Jornadas previstas<input name="costDays" type="number" min="0" max="10000000000" step="1" value="'+esc(daily.days)+'" inputmode="numeric"></label><label>Coste diario del equipo (€)<input name="costDailyRate" type="number" min="0" max="10000000000" step="0.01" value="'+esc(daily.rate)+'" inputmode="decimal"></label></div><p class="field-help">Coste interno del personal contratado: días × coste total del equipo por día. Si haces tú el trabajo, deja 0 en ambos campos. '+esc(daily.legacy)+'</p><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button><button type="button" class="small-button labour-go-button" data-action="go-labour-budget">Ir a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Se propone el mínimo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = jornadas previstas × coste diario del equipo. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="labour-saved-list">'+rows+'</div>'+(pending.length?'<button type="button" class="small-button labour-send-pending" data-action="send-labour-pending">Enviar '+pending.length+' pendiente(s) a presupuesto</button>':''):'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
 }
 function explicitLabourCategory(raw){
  const text=String(raw||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -1121,7 +1148,14 @@ function applyLabourSpeech(){
 }
 function measurementsForSelectedProject(){return dataFor()?.measurements||[]}
 function clearLabourPreview(){laborDraft=null;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');if(slot)slot.innerHTML='';if(notice){notice.hidden=true;notice.textContent=''}}
-function updateLabourTotal(){const f=$('#labourForm');if(!f)return;const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),c=parseLabourCost(f.elements.namedItem('costUnitPrice')?.value)??0,o=$('#labourLiveTotal');if(o)o.textContent='Importe a cobrar: '+fmt(q*p)+' € · Coste de personal: '+fmt(q*c)+' €';updateLabourMeasurementStatus(f,dataFor())}
+function updateLabourTotal(){
+ const f=$('#labourForm');if(!f)return;
+ const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),o=$('#labourLiveTotal');
+ const days=f.elements.namedItem('costDays')?.value,rate=f.elements.namedItem('costDailyRate')?.value,plan=dailyLabourCost(days,rate),prior=dataFor()?.budget.find(x=>x.id===labourEditingId&&x.type==='labor');
+ const cost=plan?plan.costDays*plan.costDailyRate:days===undefined?q*(parseLabourCost(f.elements.namedItem('costUnitPrice')?.value)??0):!days&&!rate&&prior?labourCostAmount(prior):null;
+ if(o)o.textContent='Importe a cobrar: '+fmt(q*p)+' € · Coste de personal: '+(cost===null?'Completa las jornadas y el coste diario':fmt(cost)+' €');
+ updateLabourMeasurementStatus(f,dataFor());
+}
 function renderPlans(){
  return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><p class="field-help">Máximo 20 MB por archivo. Los originales se guardan de forma privada en tu cuenta cuando hay conexión; sin conexión, quedan pendientes en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
 }
@@ -2898,7 +2932,16 @@ function signQuote(d){
 const todayLocal=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const COST_LABELS={materials:'Materiales',labour:'Personal contratado',other:'Otros gastos'};
 const COST_CATEGORIES=Object.keys(COST_LABELS);
-const expenseAmount=r=>cents(num(r.units)*num(r.rate));
+const expenseAmount=r=>cents(r.kind==='Jornada'&&r.paymentBasis==='day'?num(r.rate):num(r.units)*num(r.rate));
+const journalHours=r=>num(r.paymentBasis==='day'?r.hours:r.units);
+const workerKey=name=>String(name||'').trim().toLocaleLowerCase('es').replace(/\s+/g,' ');
+function dailyJournalEntry(values){
+ const hours=parseLabourCost(values.hours),rate=parseLabourCost(values.rate),description=String(values.description||'').trim();
+ if(hours===null||hours<=0||hours>24||rate===null||!description)return null;
+ return {paymentBasis:'day',units:1,hours,rate,description};
+}
+function existingWorkerDay(d,name,date){return (d.journal||[]).filter(r=>!r.removed&&r.kind==='Jornada'&&r.date===date&&workerKey(r.name)===workerKey(name))}
+
 const budgetAmount=r=>cents(num(r.quantity)*num(r.unitPrice));
 function classifyBudgetCost(line){
  if(line.materialId||line.calculationGroupId||line.source==='materials-calculation')return 'materials';
@@ -2925,7 +2968,7 @@ function costPlan(d){
  }
  const unsentMaterials=materials.filter(x=>!includedGroups.has(materialGroupKey(x))&&!includedMaterials.has(x.id)).length;
  const unsentJobs=jobs.filter(x=>!includedJobs.has(x.id)).length;
- return {planned,value,manual,unsentMaterials,unsentJobs,labourJobs:jobs,unconfirmedLabour:jobs.filter(job=>parseLabourCost(job.costUnitPrice)===null).length,orphanLabour:entries.filter(line=>line.source==='labour'&&!jobIds.has(line.sourceId)).length,hasQuote:entries.length>0};
+ return {planned,value,manual,unsentMaterials,unsentJobs,labourJobs:jobs,unconfirmedLabour:jobs.filter(job=>!labourCostConfirmed(job)).length,orphanLabour:entries.filter(line=>line.source==='labour'&&!jobIds.has(line.sourceId)).length,hasQuote:entries.length>0};
 }
 function costBasis(planned,journal,value){
  return JSON.stringify([COST_CATEGORIES.map(k=>planned[k]),COST_CATEGORIES.map(k=>journal[k]),value.required,value.covered,value.purchase]);
@@ -3021,14 +3064,15 @@ function renderControl(d){
  const metric=(label,v,variant='')=>`<div${variant?' class="'+variant+'"':''}><small>${label}</small><strong>${v===null?'—':fmt(v)+' €'}</strong></div>`;
  const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row">${COST_LABELS[k]}</th><td data-label="Previsto">${fmt(planned[k])} €</td><td data-label="Anotado">${fmt(journal[k])} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(forecast[k])} €</strong></td></tr>`).join('');
  const classifications=manual.filter(x=>x.id).map(x=>`<label class="ops-cost-class"><span>${esc(x.name||'Partida')} · ${fmt(budgetAmount(x))} €</span><select data-ops-cost-category="${esc(x.id)}">${[...COST_CATEGORIES,'sale'].map(k=>`<option value="${k}" ${classifyBudgetCost(x)===k?'selected':''}>${k==='sale'?'Solo venta · sin coste imputado':COST_LABELS[k]}</option>`).join('')}</select></label>`).join('');
- const labourCosts=labourJobs.filter(job=>job.id).map(job=>`<label class="ops-cost-class"><span>${esc(job.name||'Trabajo de mano de obra')} · ${fmt(job.quantity)} ${esc(job.unit||'ud')}<br><small>Tarifa de venta: ${fmt(job.unitPrice)} €/${esc(job.unit||'ud')} · Coste previsto: ${fmt(labourCostAmount(job))} €</small></span><input type="number" step=".01" min="0" max="10000000000" inputmode="decimal" aria-label="Coste de personal por unidad de ${esc(job.name||'trabajo')}" placeholder="0 si lo haces tú" data-ops-labour-cost="${esc(job.id)}" value="${parseLabourCost(job.costUnitPrice)===null?'':esc(job.costUnitPrice)}"></label>`).join('');
+ const labourCosts=labourJobs.filter(job=>job.id).map(job=>{
+  const daily=dailyPlanFields(job);
+  return `<div class="ops-cost-class" data-ops-labour-plan="${esc(job.id)}"><strong>${esc(job.name||'Trabajo de mano de obra')}</strong><small>Coste previsto: ${fmt(labourCostAmount(job))} €${daily.legacy?' · '+esc(daily.legacy):''}</small><label>Jornadas previstas<input type="number" min="0" max="10000000000" step="1" data-ops-days value="${esc(daily.days)}" inputmode="numeric"></label><label>Coste diario del equipo (€)<input type="number" min="0" max="10000000000" step=".01" data-ops-day-rate value="${esc(daily.rate)}" inputmode="decimal"></label><button type="button" data-ops="save-labour-plan" data-ops-labour-cost="${esc(job.id)}">Guardar previsión</button></div>`;
+ }).join('');
  const work=rows.filter(r=>r.kind==='Jornada'),days=new Set(work.map(r=>r.date)).size;
- const done=work.reduce((s,r)=>s+num(r.area),0),rate=days?done/days:0;
- const remaining=Math.max(0,num(d.targetArea)-done);
  const byWorker=new Map();
- for(const r of rows.filter(r=>r.kind==='Jornada')){
-  const w=byWorker.get(r.name)||{hours:0,value:0,area:0,dates:new Set()};
-  w.hours+=r.units;w.value+=cents(r.units*r.rate);w.area+=r.area;w.dates.add(r.date);byWorker.set(r.name,w)
+ for(const r of work){
+  const key=workerKey(r.name),w=byWorker.get(key)||{name:r.name,hours:0,value:0,dates:new Set(),entries:[]};
+  w.hours+=journalHours(r);w.value=cents(w.value+expenseAmount(r));w.dates.add(r.date);w.entries.push(r);byWorker.set(key,w);
  }
  return `<section class="ops"><p class="eyebrow">${esc(project().name)} · ${state}</p><h3>Resultado de obra</h3><p class="field-help">Control interno · no aparece en el presupuesto del cliente.</p>
  <div class="ops-grid ops-result">
@@ -3045,7 +3089,7 @@ function renderControl(d){
  ${!complete&&(unsentMaterials||unsentJobs)?`<p class="ops-cost-alert">${unsentMaterials} referencia(s) de material y ${unsentJobs} trabajo(s) guardado(s) aún no facturados en el presupuesto. Solo se computa el coste explícito de cada trabajo.</p>`:''}
  ${unconfirmedLabour?`<p class="ops-cost-alert">${unconfirmedLabour} trabajo(s) antiguo(s) sin coste de personal confirmado: se computan a 0 €. Revísalos si pagaste a trabajadores.</p>`:''}
  ${orphanLabour?`<p class="ops-cost-alert">${orphanLabour} partida(s) de mano de obra sin cálculo vinculado: son venta; registra cualquier coste de personal en el diario.</p>`:''}
- ${labourCosts?`<details class="ops-cost-categories"><summary>Coste de personal contratado por trabajo</summary><p>Introduce lo que pagas por unidad, sin IVA, no lo que cobras. Deja 0 si haces tú el trabajo. Solo se utiliza para este control interno.</p>${labourCosts}</details>`:''}
+ ${labourCosts?`<details class="ops-cost-categories"><summary>Coste de personal contratado por trabajo</summary><p>Introduce las jornadas previstas y el coste del equipo por día, no el precio de venta. Deja 0 si haces tú el trabajo. Solo se utiliza para este control interno.</p>${labourCosts}</details>`:''}
  ${budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'<p class="ops-cost-alert">Hay mediciones o cálculos pendientes de revisión. Comprueba los importes antes de dar por definitivo el resultado.</p>':''}
  ${classifications?`<details class="ops-cost-categories"><summary>Clasificar partidas sin vincular</summary><p>Asigna los costes manuales a su categoría. Si una partida es exclusivamente un ingreso o su coste ya está incluido en otro cálculo o diario, selecciona «Solo venta».</p>${classifications}</details>`:''}
  <button data-ops="toggle-costs">${complete?'Volver a la previsión de costes':'Cerrar costes de la obra'}</button>
@@ -3053,41 +3097,26 @@ function renderControl(d){
  </div>
  <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
  <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button></div>
- <label>Objetivo del equipo (m²)<input id="opsGoal" type="number" step=".01" min="0" value="${esc(d.targetArea||'')}" placeholder="Metros de un mismo trabajo"></label>
- <p>${fmt(done)} m² realizados · ${fmt(rate)} m²/día ${rate&&d.targetArea?' · '+Math.ceil(remaining/rate)+' días de trabajo restantes':''}. Para estimar el plazo, reparte los metros del equipo entre los trabajadores sin repetirlos.</p>
+ ${work.length?`<p><strong>${days}</strong> día(s) de trabajo registrados · ${fmt(journal.labour)} € de personal anotado.</p>`:''}
  <form id="opsEntry"><h3>Añadir al diario</h3><div class="ops-fields">
  <label>Tipo<select name="kind">${['Materiales','Jornada','Transporte','Otros gastos','Cobro','Antes','Durante','Después'].map(v=>'<option>'+v+'</option>').join('')}</select></label>
  <label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label>
  <label><span id="opsName">Concepto</span><input name="concept" required maxlength="100" placeholder="Ej. Cemento"></label>
- <label hidden>Horas<input name="hours" type="number" step=".01" min=".01" max="24" required disabled></label>
- <label hidden>m² ejecutados<input name="area" type="number" step=".01" min="0"></label>
+ <label hidden>Horas trabajadas<input name="hours" type="number" step=".01" min=".01" max="24" required disabled></label>
+ <label hidden>Descripción del trabajo realizado<textarea name="description" rows="3" maxlength="1000" required disabled placeholder="Ej. Colocación de solería, preparación del soporte y remates"></textarea></label>
  <label><span id="opsRate">Coste total sin IVA (€)</span><input name="rate" type="number" step=".01" min="0" required></label>
  <label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div>
  <button class="ops-submit">Guardar en el diario</button></form>
  ${byWorker.size?'<h3>Por trabajador</h3>':''}
- ${[...byWorker].map(([name,w])=>`<p><b>${esc(name)}</b> · ${w.dates.size} días · ${fmt(w.hours)} h · ${fmt(w.value)} € · ${fmt(w.area/w.dates.size)} m²/día</p>`).join('')}
+ ${[...byWorker.values()].map(w=>`<details class="ops-worker-days"><summary><b>${esc(w.name)}</b> · ${w.dates.size} día(s) · ${fmt(w.hours)} h · ${fmt(w.value)} €</summary>${w.entries.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<p><b>${esc(r.date)}</b> · ${fmt(journalHours(r))} h · ${fmt(expenseAmount(r))} €${r.paymentBasis==='day'?' / jornada':' (registro anterior)'}<br>${esc(r.description||r.memo||'Sin descripción registrada')}</p>`).join('')}</details>`).join('')}
  <h3>Diario · ${rows.length}</h3>
- ${rows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<article><b>${esc(r.name)} · ${fmt(cents(r.units*r.rate))} €</b><small>${esc(r.date)} · ${esc(r.kind)} ${r.kind==='Jornada'?fmt(r.units)+' h · '+fmt(r.area)+' m²':''}</small>${esc(r.memo||'')}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del diario">':''}<button data-ops="trash" data-key="${esc(r.id)}">Papelera</button></article>`).join('')||'<p>Aún no hay movimientos.</p>'}
+ ${rows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<article><b>${esc(r.name)} · ${fmt(expenseAmount(r))} €</b><small>${esc(r.date)} · ${esc(r.kind)} ${r.kind==='Jornada'?fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${r.kind==='Jornada'&&r.description?'<p>'+esc(r.description)+'</p>':''}${esc(r.memo||'')}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del diario">':''}<button data-ops="trash" data-key="${esc(r.id)}">Papelera</button></article>`).join('')||'<p>Aún no hay movimientos.</p>'}
  <details><summary>Papelera del diario</summary>${(d.journal||[]).filter(r=>r.removed).map(r=>`<button data-ops="restore" data-key="${esc(r.id)}">Recuperar ${esc(r.name)} · ${esc(r.date)}</button>`).join('')}</details>
  <small>El diario, las firmas y las versiones se guardan en este navegador. Exporta el informe para conservarlo fuera del dispositivo.</small></section>`
 }
 workspace.addEventListener('change',e=>{
  const f=e.target.form;
- if(e.target.id==='opsGoal'){
-  if(!e.target.reportValidity())return;
-  const d=dataFor(),old=d.targetArea;d.targetArea=num(e.target.value);
-  if(!persistData())d.targetArea=old;
-  renderModule();return
- }
  if(e.target.id==='opsState')return approve(dataFor(),e.target.value);
- if(e.target.dataset.opsLabourCost){
-  const d=dataFor(),job=d.budget.find(x=>x.type==='labor'&&x.id===e.target.dataset.opsLabourCost),raw=String(e.target.value??'').trim(),next=parseLabourCost(raw);
-  if(!job)return;
-  if(raw&&next===null){e.target.value=job.costUnitPrice??'';alert('Introduce un coste de personal válido.');return}
-  const old=job.costUnitPrice;job.costUnitPrice=next;
-  if(!persistData()){if(old===undefined)delete job.costUnitPrice;else job.costUnitPrice=old;e.target.value=old??'';return}
-  renderModule();const costsPanel=$('[data-ops-labour-cost]')?.closest('details');if(costsPanel)costsPanel.open=true;return;
- }
  if(e.target.dataset.opsCostCategory){
   const d=dataFor(),line=d.budget.find(x=>x.id===e.target.dataset.opsCostCategory&&x.type!=='labor');
   const next=e.target.value;if(!line||line.materialId||line.calculationGroupId||line.source==='materials-calculation'||line.source==='labour'||![...COST_CATEGORIES,'sale'].includes(next))return;
@@ -3097,12 +3126,12 @@ workspace.addEventListener('change',e=>{
  }
  if(f?.id!=='opsEntry'||e.target.name!=='kind')return;
  const k=e.target.value,work=k==='Jornada',note=['Antes','Durante','Después'].includes(k);
- for(const key of ['hours','area','rate']){
+ for(const key of ['hours','description','rate']){
   const input=f.elements.namedItem(key);
   input.disabled=input.parentElement.hidden=key==='rate'?note:!work;
   input.value=''
  }
- $('#opsRate').textContent=work?'Coste por hora (€)':k==='Cobro'?'Cobro con IVA (€)':'Coste total sin IVA (€)';
+ $('#opsRate').textContent=work?'Coste por jornada (€)':k==='Cobro'?'Cobro con IVA (€)':'Coste total sin IVA (€)';
  $('#opsName').textContent=work?'Trabajador':'Concepto';
  f.elements.concept.placeholder=work?'Nombre del trabajador':'Concepto'
 });
@@ -3118,12 +3147,20 @@ workspace.addEventListener('submit',async e=>{
  e.preventDefault();
  const d=dataFor(),v=new FormData(f),name=v.get('concept').trim();
  if(!name)return alert('Indica el concepto o trabajador.');
+ const kind=v.get('kind'),date=v.get('date'),work=kind==='Jornada',daily=work?dailyJournalEntry({hours:v.get('hours'),rate:v.get('rate'),description:v.get('description')}):null;
+ if(work&&!daily)return alert('Indica las horas trabajadas, una descripción y el coste de la jornada.');
+ const existing=work?existingWorkerDay(d,name,date):[];
+ if(existing.length&&(existing.length!==1||existing[0].paymentBasis!=='day'))return alert('Ya hay registros anteriores de este trabajador en esa fecha. Revísalos en el diario antes de guardar una jornada nueva.');
+ const prior=existing[0];
+ if(prior&&!confirm('Ya existe una jornada de este trabajador en esta fecha. ¿Actualizar sus horas, descripción y coste sin contar otra jornada?'))return;
  const button=f.querySelector('button');if(button.disabled)return;button.disabled=true;
  try{
-  const row={id:uid(),kind:v.get('kind'),date:v.get('date'),name,units:num(v.get('hours'))||1,rate:num(v.get('rate')),area:num(v.get('area')),memo:v.get('memo'),photo:await smallPhoto(v.get('photo'))};
+  const photo=await smallPhoto(v.get('photo'));
   if(d!==dataFor()||!f.isConnected)return;
-  d.journal??=[];d.journal.unshift(row);
-  if(!persistData()){d.journal.shift();return}
+  if(work){const latest=existingWorkerDay(d,name,date);if(latest.length!==existing.length||latest[0]!==prior)return alert('El diario ha cambiado. Revisa la jornada antes de guardar.');}
+  const row={id:prior?.id||uid(),kind,date,name,units:1,rate:num(v.get('rate')),memo:v.get('memo'),photo:photo||prior?.photo||'',...daily};
+  const previous=d.journal;d.journal=[row,...(previous||[]).filter(r=>r!==prior)];
+  if(!persistData()){d.journal=previous;return}
   renderModule()
  }catch{alert('No se pudo guardar la anotación. Prueba con una foto más pequeña.')}finally{button.disabled=false}
 });
@@ -3132,6 +3169,16 @@ workspace.addEventListener('click',async e=>{
  const d=dataFor(),op=b.dataset.ops;
  if(!d)return;
  if(op==='history')return historyDialog(d);
+ if(op==='save-labour-plan'){
+  const job=d.budget.find(x=>x.type==='labor'&&x.id===b.dataset.opsLabourCost),panel=b.closest('[data-ops-labour-plan]');
+  if(!job||!panel)return;
+  const days=panel.querySelector('[data-ops-days]'),rate=panel.querySelector('[data-ops-day-rate]');
+  if(!days.reportValidity()||!rate.reportValidity())return;
+  const plan=dailyLabourCost(days.value,rate.value);if(!plan)return alert('Indica las jornadas previstas y el coste por día del equipo, o 0 en ambos campos.');
+  const old=d.budget;d.budget=old.map(x=>x===job?{...job,costBasis:'day',...plan,costUnitPrice:null}:x);
+  if(!persistData()){d.budget=old;return}
+  renderModule();const costsPanel=$('[data-ops-labour-cost]')?.closest('details');if(costsPanel)costsPanel.open=true;return;
+ }
  if(op==='toggle-costs'){
   if(!costs(d).complete)return closeCostsDialog(d);
   const old=d.costsComplete;d.costsComplete=false;if(!persistData())d.costsComplete=old;
@@ -3153,7 +3200,10 @@ workspace.addEventListener('click',async e=>{
   doc.body.append(report);doc.querySelector('button').onclick=()=>page.print();return
  }
  const row=d.journal?.find(r=>r.id===b.dataset.key);
- if(row){row.removed=op==='trash';if(!persistData())row.removed=!row.removed;renderModule()}
+ if(row){
+  if(op==='restore'&&row.kind==='Jornada'&&existingWorkerDay(d,row.name,row.date).some(r=>r.paymentBasis==='day'||row.paymentBasis==='day'))return alert('Ya existe una jornada activa de este trabajador en esta fecha. Evita duplicar el coste.');
+  row.removed=op==='trash';if(!persistData())row.removed=!row.removed;renderModule();
+ }
 });
 
 // Versiones locales independientes de las tablas de sincronización.
@@ -3960,11 +4010,6 @@ workspace.addEventListener('click',async event=>{
  if(action==='workspace-tab'){openSection(button.dataset.tab||'resumen',selectedProjectId);return}
  if(action==='voice-labour'){startVoiceEntry('labourForm');return}
  if(action==='parse-labour'){clearLabourPreview();applyLabourSpeech();return}
- if(action==='apply-yield'){
-  const f=$('#labourForm'),cost=num(f.elements.crew.value),rate=num(f.elements.namedItem('yield').value);
-  if(!(cost>0&&rate>0))return alert('Indica el coste del equipo y su producción diaria.');
-  f.elements.namedItem('costUnitPrice').value=(cost/rate).toFixed(2);clearLabourPreview();updateLabourTotal();return
- }
  if(action==='calculate-labour'||action==='send-labour-direct'||action==='save-labour-draft'){
   const f=$('#labourForm'),draft=readLabourForm(f,d,labourEditingId);if(!draft)return;
   if(action==='calculate-labour'){
@@ -4167,17 +4212,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=198"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=199"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v198')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v199')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v198');
+   sessionStorage.setItem('lqdd-sw-reloaded','v199');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=198',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=199',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=198'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=199'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
