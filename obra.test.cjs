@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={INSTALL_PRODUCTS,installationTask,installationLabourSuggestions,renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,applyMeasurementSpeech,renderMeasurementReview,startVoiceEntry,resetMeasurementDraft,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=209'));assert.ok(sw.includes(path+'?v=209'));}
- assert.ok(sw.includes('lqdd-obra-ai-v209'));assert.ok(script.includes("register('./sw.js?v=209'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=210'));assert.ok(sw.includes(path+'?v=210'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v210'));assert.ok(script.includes("register('./sw.js?v=210'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1999,4 +1999,95 @@ test('v209 · lista de fontanería enlazada: guardar, actualizar medición, edit
  assert.equal(root.mc.snapshot().s.installRows[0].amount,26);assert.equal(root.mc.snapshot().s.installRows[1].amount,3);
  click('saveBudget');assert.equal(d.materials.length,2);assert.equal(d.materials[0].calculated,2);assert.equal(d.budget.length,2);
  assert.equal(d.budget[0].quantity,2);assert.equal(d.budget[0].unitPrice,20);
+});
+
+test('v210 · todos los materiales de instalaciones tienen un trabajo asociado; sin merma ni accesorios duplicados',()=>{
+ const a=app(),d=a.dataFor(),c=a.materialsUI;
+ assert.ok(Object.values(a.INSTALL_PRODUCTS).length>=190);
+ for(const p of Object.values(a.INSTALL_PRODUCTS).filter(p=>p.job!=='miscellaneous'))assert.ok(a.installationTask(p)?.[0],p.id);
+ const electric=c.compute(c.restoreMaterialConfig({job:'electricity',installRows:[
+  {id:'w',product:'wire-15',amount:12,repeat:3,pack:25,waste:10},
+  {id:'e',product:'socket-1',amount:4,repeat:1,pack:1,waste:0},
+  {id:'c',product:'connector-3',amount:9,repeat:1,pack:1,waste:0}
+ ]})).items;
+ const water=c.compute(c.restoreMaterialConfig({job:'plumbing',installRows:[
+  {id:'m',product:'multi-16',amount:8,repeat:2,pack:25,waste:10},
+  {id:'f',product:'press16-elbow',amount:6,repeat:1,pack:1,waste:0},
+  {id:'t',product:'basin-tray',amount:2,repeat:1,pack:1,waste:0,variant:true,customName:'Plato de ducha modelo especial',customPrice:190,dimensions:[140,90]}
+ ]})).items;
+ d.materials.push(...electric,...water);
+ const suggestions=a.installationLabourSuggestions(d),get=key=>suggestions.find(x=>x.category===key);
+ assert.equal(get('el-wire').quantity,36);assert.equal(get('el-socket').quantity,4);assert.equal(get('el-box').quantity,'');
+ assert.equal(get('pl-pipe').quantity,16);assert.equal(get('pl-pipe').accessories,true);
+ assert.equal(get('pl-tray').quantity,2);assert.equal(get('pl-tray').rate,140);
+ assert.match(a.renderLabourArea(),/Trabajos de los materiales de esta obra/);
+ assert.match(a.renderLabourArea(),/select-installation-labour" data-id="pl-tray"/);
+ assert.match(a.renderLabourArea(),/Plato de ducha modelo especial/);
+ assert.doesNotMatch(c.fields(c.restoreMaterialConfig({job:'bathroom',installFamily:'shower',installProduct:'basin-tray'}),d),/Tarifas de mano de obra/);
+ assert.equal(d.budget.length,0);
+});
+test('v210 · plato, mampara e inodoro conservan modelo, medidas y precio hasta el presupuesto',()=>{
+ const a=app(),d=a.dataFor();a.openSection('materiales');const root=a.element('#mc'),form=a.element('#mcForm');root.isConnected=true;
+ const click=(mc,key='')=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ const change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{},type:'text'}}));
+ click('job','bathroom');change('installFamily','shower');change('installProduct','basin-tray');
+ assert.match(form.innerHTML,/Plato de ducha/);assert.doesNotMatch(form.innerHTML,/Lavabo \/ bidé · plato/);
+ assert.match(form.innerHTML,/mc-shower/);assert.match(form.innerHTML,/Largo \(cm\)/);assert.match(form.innerHTML,/Ancho \(cm\)/);
+ input('installName','Plato resina blanco modelo A');input('installDimA','147,5');input('installDimB','85');input('installUnitPrice','199,90');input('installAmount','1');click('installAdd');
+ change('installProduct','basin-screen');assert.match(form.innerHTML,/Alto \(cm\)/);
+ input('installName','Mampara corredera modelo B');input('installDimA','145');input('installDimB','200');input('installUnitPrice','220');input('installAmount','1');click('installAdd');
+ change('installFamily','sanitary');change('installProduct','wc-complete');input('installName','Inodoro marca y modelo del cliente');input('installUnitPrice','139');input('installAmount','2');click('installAdd');
+ assert.equal(root.mc.snapshot().s.installRows.length,3);click('saveBudget');
+ assert.equal(d.materials.length,3);assert.equal(d.budget.length,3);
+ assert.match(d.materials[0].name,/Plato resina blanco modelo A · 147,5 × 85 cm/);assert.equal(d.materials[0].unitPrice,199.9);
+ assert.match(d.materials[1].name,/Mampara corredera modelo B · 145 × 200 cm/);
+ assert.equal(d.materials[1].unitPrice,220);assert.equal(d.materials[2].name,'Inodoro marca y modelo del cliente');
+ assert.ok(d.budget.some(x=>x.name.includes('Inodoro marca y modelo del cliente')&&x.unitPrice===139&&x.quantity===2));
+ assert.deepEqual(Array.from(a.materialsUI.materialLinePhoto(d.materials[0])),['shower',0]);assert.deepEqual(Array.from(a.materialsUI.materialLinePhoto(d.materials[1])),['shower',1]);
+ assert.equal(a.installationLabourSuggestions(d).find(x=>x.category==='pl-wc').quantity,2);
+ const key=d.materials[0].calculationGroupId;
+ a.openSection('materiales');root.isConnected=true;click('edit',key);
+ const row=root.mc.snapshot().s.installRows[0];click('installEdit',row.id);
+ assert.match(form.innerHTML,/value="147.5"/);assert.match(form.innerHTML,/value="199,9"/);
+ input('installUnitPrice','215');input('installDimA','150');click('installAdd');click('saveBudget');
+ assert.equal(d.materials.length,3);assert.equal(d.budget.length,3);assert.equal(d.materials[0].unitPrice,215);
+ assert.match(d.budget[0].name,/150 × 85 cm/);
+});
+test('v210 · pulsar trabajo sugerido rellena el formulario de Mano de obra, sin guardar ni mezclar otros proyectos',async()=>{
+ const a=app(true);a.target('A');a.target('B');
+ const d=a.dataFor('A');d.materials=[{id:'one',name:'Mampara modelo cliente',ref:'install-basin-screen-1-X',installProductId:'basin-screen',installPack:1,installNet:2,quantity:2,calculated:2,unitPrice:180,materialUnit:'ud'}];
+ a.dataFor('B').materials=[{id:'other',name:'Inodoro',ref:'install-wc-complete-1',quantity:1,materialUnit:'ud'}];
+ a.element('#labourForm').elements={namedItem:()=>({value:''})};a.openSection('mano-obra','A');
+ let html=a.renderLabourArea();assert.match(html,/select-installation-labour" data-id="pl-screen"/);assert.doesNotMatch(html,/select-installation-labour" data-id="pl-wc"/);
+ const click=a.element('#projectWorkspace').events.click.find(fn=>fn.toString().includes('select-installation-labour'));
+ await click({target:{closest:()=>({dataset:{action:'select-installation-labour',id:'pl-screen'}})}});
+ html=a.renderLabourArea();
+ assert.match(html,/value="pl-screen" selected/);assert.match(html,/name="quantity"[^>]*value="2"/);
+ assert.match(html,/name="unitPrice"[^>]*value="90"/);assert.match(html,/value="ud" selected/);
+ assert.equal(d.budget.length,0);assert.equal(a.dataFor('B').budget.length,0);
+ const old=a.materialsUI.compute(a.materialsUI.restoreMaterialConfig({job:'plumbing',installRows:[{id:'legacy',product:'basin-screen',amount:1,repeat:1,pack:1,waste:0}]})).items[0];
+ assert.equal(old.ref,'install-basin-screen-1');assert.equal(old.name,'Mampara · 120 cm de ancho');
+});
+test('v210 · mobiliario separado y varios: material libre con unidad, precio y nombre exacto; históricos mixtos editables',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const plumbing=c.fields(c.restoreMaterialConfig({job:'plumbing'}),d);
+ assert.doesNotMatch(plumbing,/Muebles, espejos y complementos/);
+ const bathroom=c.fields(c.restoreMaterialConfig({job:'bathroom',installFamily:'bathFurniture',installProduct:'mirror-simple'}),d);
+ assert.match(bathroom,/Espejo/);assert.match(bathroom,/Muebles, espejos y complementos/);
+ const legacy=c.restoreMaterialConfig({job:'plumbing',installRows:[{id:'p',product:'basin-tray',amount:1,repeat:1,pack:1,waste:0},{id:'v',product:'multi-16',amount:6,repeat:1,pack:1,waste:5}]});
+ assert.equal(c.compute(legacy).items.length,2);assert.match(c.fields(legacy,d),/Platos de ducha y mamparas/);
+ a.openSection('materiales');const root=a.element('#mc'),form=a.element('#mcForm');root.isConnected=true;
+ const click=(mc,key='')=>root.events.click[0]({target:{closest:()=>({dataset:{mc,key}})}});
+ const change=(name,value)=>form.events.change[0]({target:{name,value,tagName:'SELECT'}});
+ const input=(name,value)=>root.events.input.forEach(fn=>fn({target:{name,value,tagName:'INPUT',dataset:{},type:'text'}}));
+ click('job','miscellaneous');assert.match(form.innerHTML,/Varios \/ otros materiales/);
+ assert.match(form.innerHTML,/name="installName"[^>]*value=""/);assert.match(form.innerHTML,/name="installUnitPrice"[^>]*value=""/);
+ input('installAmount','1');click('installAdd');assert.equal(root.mc.snapshot().s.installRows.length,0);
+ input('installName','Espejo antiguo recuperado');input('installUnitPrice','55');click('installAdd');
+ change('installProduct','misc-custom-kg');input('installName','Material a granel');input('installUnitPrice','2,5');input('installAmount','3,5');click('installAdd');
+ click('saveBudget');assert.equal(d.materials.length,2);assert.equal(d.budget.length,2);
+ assert.ok(d.budget.some(x=>x.name.includes('Espejo antiguo recuperado')&&x.unitPrice===55));
+ assert.ok(d.budget.some(x=>x.name.includes('Material a granel')&&x.quantity===3.5&&x.unit==='kg'&&x.unitPrice===2.5));
+ assert.equal(a.installationLabourSuggestions(d).length,0);
 });

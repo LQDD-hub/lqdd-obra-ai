@@ -1583,3 +1583,16 @@ dialog.ops{margin:auto}
 #mc .mc-install-labour .mc-line b{flex:1}
 #mc .mc-install-labour .mc-line strong{white-space:nowrap}
 #mc .mc-install-labour button{margin-top:8px}
+
+/* Fotos independientes de plato de ducha y mampara; catálogo real configurable. */
+#mc .mc-material-thumb.mc-shower{background-image:url('assets/materials-shower.webp');background-size:200% 100%}
+.labour-install-suggestions{border:1px solid #354c67;border-radius:12px;padding:12px;margin:0 0 16px;background:#122337;color:#e5edf7}
+.labour-install-suggestions>summary{font-weight:750;cursor:pointer}
+.labour-install-suggestions h4{margin:14px 0 6px}
+.labour-install-card{margin:6px 0 10px}
+.labour-install-choice{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:12px;width:100%;padding:10px 12px}
+.labour-install-choice span{min-width:0;display:grid;gap:4px}
+.labour-install-choice small{font-weight:400}
+.labour-install-choice b{white-space:nowrap;flex-shrink:0}
+.labour-install-card details{font-size:.86rem;padding:4px 8px}
+.labour-install-card ul{margin:6px 0;padding-left:22px;overflow-wrap:anywhere}
