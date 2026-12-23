@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=215'));assert.ok(sw.includes(path+'?v=215'));}
- assert.ok(sw.includes('lqdd-obra-ai-v215'));assert.ok(script.includes("register('./sw.js?v=215'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=216'));assert.ok(sw.includes(path+'?v=216'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v216'));assert.ok(script.includes("register('./sw.js?v=216'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2236,4 +2236,15 @@ test('v214 · imágenes de perfil completas, también al guardar una foto rectan
  const css=fs.readFileSync('styles.css','utf8');
  assert.match(css,/\[data-profile-avatar\] img,\.profile-avatar-preview img\{[^}]*object-fit:contain;[^}]*border-radius:0/);
  assert.doesNotMatch(css,/\[data-profile-avatar\] img[^}]*object-fit:cover/);
+});
+
+test('v216 · accesos ordenados según el flujo real de una obra',()=>{
+ const a=app(),expected=['mediciones','materiales','mano-obra','presupuestos','control','planos'],root=a.element('#projectWorkspace');
+ a.openSection('resumen');
+ assert.deepEqual([...root.innerHTML.matchAll(/class="work-shortcut" data-action="workspace-tab" data-tab="([^"]+)"/g)].map(m=>m[1]),expected);
+ a.openSection('mediciones');
+ const section=root.innerHTML.split('id="workSection"')[1].split('</select>')[0];
+ assert.deepEqual([...section.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['resumen',...expected]);
+ const home=fs.readFileSync('index.html','utf8');
+ assert.deepEqual([...home.matchAll(/class="tool-card compact-tool" data-(?:home-tab|view)="([^"]+)"/g)].map(m=>m[1]),expected);
 });
