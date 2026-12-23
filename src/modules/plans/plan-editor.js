@@ -224,7 +224,8 @@ async function sendToCreator(freshVector=false){
   if(original instanceof HTMLCanvasElement&&window.LQDDReadPlanLabels){msg('Completando lectura de letras y superficies…');await window.LQDDReadPlanLabels(original)}
   if(original!==base||origin!==key()||!original.isConnected)return;
   save(false);
-  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v228':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
+  const completeVector=pdfVectors&&window.LQDDPlanPdfVector?.detect(pdfVectors,{width,height,ratio,labels:original.lqddRoomLabels||[]},[],true)?.masked;
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v228.3':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:!completeVector&&$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;if(reread)reread.disabled=false;button.textContent=originalLabel}
 }
@@ -472,3 +473,4 @@ function watch(){
 
 window.LQDDPlanEditor={open,mount,startCopy,resetViewer,detectOpeningColorCandidates};document.addEventListener('DOMContentLoaded',watch);
 })();
+
