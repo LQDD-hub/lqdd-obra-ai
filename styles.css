@@ -1629,3 +1629,9 @@ dialog.ops{margin:auto}
 
 /* Aviso no interactivo mientras el editor de planos está en preparación. */
 .plan-upcoming{opacity:.68;cursor:default;pointer-events:none;transform:none!important}
+
+/* La muestra visual es navegable; el editor de planos permanece desactivado. */
+.plan-preview-link{color:inherit;text-decoration:none;cursor:pointer;pointer-events:auto}
+.plan-preview-label{display:flex;flex-direction:column;gap:3px;min-width:0}
+.plan-preview-label small{font-size:11px;color:#d9bd81;font-weight:700}
+.plan-preview-link:focus-visible{outline:2px solid #d9bd81;outline-offset:3px}
