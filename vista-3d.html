@@ -14,7 +14,7 @@
 <div class="toolbar"><button id="left" aria-label="Girar a la izquierda">↶ Girar</button><button id="right" aria-label="Girar a la derecha">Girar ↷</button><button id="walls" aria-pressed="true">Muros de fondo</button><button id="reset">Restablecer vista</button></div>
 <p class="hint">Arrastra con el dedo para girar e inclinar la estancia.</p>
 <p class="note"><strong>Muestra del nuevo visor.</strong> No crea ni guarda proyectos. Los materiales y la iluminación son simulados. El editor de planos está disponible en la aplicación.</p>
-</main><script src="src/modules/plans/plan-designer.js?v=228"></script><script src="src/modules/plans/plan-creator.js?v=228"></script><script>
+</main><script src="src/modules/plans/plan-designer.js?v=228"></script><script src="src/modules/plans/plan-creator.js?v=228.1"></script><script>
 (()=>{'use strict';const canvas=document.getElementById('sample'),api=window.LQDDModelPreview;let scene='bathroom',plan=api.create(scene),yaw=42,pitch=43,studio=true,drag=null,frame=0;
  function paint(detail=true){if(frame)cancelAnimationFrame(frame);frame=0;api.draw(canvas,plan,{yaw,pitch,studio,detail})}
  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint(!drag)})}
