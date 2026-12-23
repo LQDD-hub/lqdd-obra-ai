@@ -4550,6 +4550,7 @@ function classifyPlanText(text){
  const ignored=/\b(leyenda|cuadro de estancias|estancia dimensiones|superficie|proyecto:|plano:|escala grafica|unidades:|documento ficticio|codigo de tabique|pagina\s+\d+)\b/i;
  const addUnique=(target,value)=>{const v=String(value||'').replace(/\s+/g,' ').trim(),k=normalize(v);if(v&&k&&!target.some(x=>normalize(x)===k))target.push(v)};
  for(const line of lines){
+  if(/^\s*(?:plano de prueba|plano de vivienda|proyecto de vivienda)\b/i.test(line))continue;
   if(/\bsuperficie\s+(?:[uú]til|constr|construida|total)|\bsuma\s+de\s+superficies/i.test(line))continue;
   const matches=[...line.matchAll(roomRx)];
   for(let i=0;i<matches.length;i++){
@@ -4610,7 +4611,7 @@ function renderPlanAnalysis(name,analysis,file){
  const roomRows=rooms.map((r,i)=>{const checked=!r.conflict&&!!(r.area||(r.length&&r.width)),area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?(r.conflict?'Las lecturas difieren · comprobar':esc(r.source||'Superficie detectada')+' · confirmar'):'Superficie pendiente de confirmar')+'</small></span></label><label>Superficie (m²)<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="Introduce m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
  const openingRow=(label,i)=>'<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'"><span><strong>'+esc(label)+'</strong><small>Revisa la cantidad y marca para incluirla.</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="0" step="1" value="'+((i?visual.windows:visual.doors)||0)+'"></label></div>';
  const accordion=(id,title,items,body,empty)=>'<details class="plan-accordion" id="'+id+'"'+(id==='planRooms'?' open':'')+'><summary><span>'+title+'</span><small>'+items+'</small></summary><div class="plan-accordion-body">'+(body||'<p class="field-help">'+empty+'</p>')+'</div></details>';
- const dims=[...(parsed.dimensions||[]),...(visual.dimensions||[]).map(d=>(d.vertical?'↕ ':'↔ ')+Number(d.meters).toFixed(2).replace('.',',')+' m')];
+ const dims=[...(parsed.dimensions||[]),...(visual.dimensions||[]).map(d=>(d.text?'':d.vertical?'↕ ':'↔ ')+Number(d.meters).toFixed(2).replace('.',',')+' m')];
  const drawn=visual.walls||[],wallCount=drawn.length+parsed.walls.length;
  const measureNote=visual.scale?'<p class="field-help">'+esc(visual.scale)+' · Comprueba la escala. Las cotas con flechas se miden entre las marcas del dibujo.</p>':'';
  const roomBody=areaSummary+roomRows;
@@ -4683,7 +4684,7 @@ async function createSpanishOcrWorker(){
 async function enrichPlanLabels(canvas){
  const S=window.LQDDPlanSurfaces;if(!S)return;
  const digital=canvas.lqddRoomLabels||[];
- if(digital.length>=12&&digital.filter(t=>S.names(t.text).length).length>=2)return;
+ if(digital.length>=8&&digital.filter(t=>S.names(t.text).length).length>=2)return;
  if(!canvas.lqddLabelPromise)canvas.lqddLabelPromise=(async()=>{let worker;try{worker=await createSpanishOcrWorker();const result=await worker.recognize(canvas,{}, {text:true,blocks:true});const tokens=S.ocrTokens(result.data).filter(t=>t.height>0),merged=[...digital];for(const t of tokens){if(!digital.some(d=>Math.abs(d.x-t.x)<Math.max(d.width,t.width)/2&&Math.abs(d.y-t.y)<Math.max(d.height,t.height)*.7))merged.push(t)}for(const a of S.stackedAreas(merged,'OCR / PDF')){const label=merged.find(t=>Math.abs(t.x-a.x)<.5*t.height&&Math.abs(t.y-a.y)<.5*t.height&&S.names(t.text).some(r=>S.key(r.name)===S.key(a.name)));if(label&&!label.pdfArea)label.pdfArea=a.area}canvas.lqddRoomLabels=merged;}catch(e){console.warn('No se pudo completar el OCR; se conserva el texto digital.',e)}finally{await worker?.terminate()}})();
  await canvas.lqddLabelPromise;
 }
@@ -4724,7 +4725,7 @@ async function analyzePlanFile(file,force=false){
  const owner=cloudUser?.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(file.projectId);
  const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy||!isProjectActive(file.projectId)||file.projectId!==selectedProjectId)return;
  const cached=projectData[file.projectId]?.planTextAnalyses?.[file.cloudId]||file.analysis;
- if(!force&&cached?.visualVersion===4){renderPlanAnalysis(name,cached,file);return}
+ if(!force&&cached?.visualVersion===5){renderPlanAnalysis(name,cached,file);return}
  if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
  planAnalysisBusy=true;
  const showProgress=(message)=>{out.innerHTML='<div class="assistant-explainer">'+esc(message)+'</div>';};
@@ -4765,18 +4766,20 @@ async function analyzePlanFile(file,force=false){
       const digitalRows=rows(tokens),roomRows=region?rows(tokens.filter(local)):digitalRows;
       surfaceLists.push(areas,surfaceReader.readRows(roomRows,'PDF'));
       let scanned=false;
-      if(scale&&crop&&window.LQDDPlanPdfVector){
+      if(scale&&window.LQDDPlanPdfVector){
        try{
-        const V=window.LQDDPlanPdfVector;
+        const V=window.LQDDPlanPdfVector,cropRegion=crop||{x:0,y:0,width:canvas.width,height:canvas.height};
         const paths=V.extract(await page.getOperatorList({annotationMode:0}),viewport,pdfjs.OPS);
-        const detected=V.detect(paths,{width:crop.width,height:crop.height,sourceRegion:crop,ratio:scale.ratio});
+        const full=V.detect(paths,{width:canvas.width,height:canvas.height,ratio:scale.ratio,labels:tokens},[],true);
+        const detected=full?.masked?full:V.detect(paths,{width:cropRegion.width,height:cropRegion.height,sourceRegion:cropRegion,ratio:scale.ratio,labels:tokens.filter(t=>t.x>=cropRegion.x&&t.x<=cropRegion.x+cropRegion.width&&t.y>=cropRegion.y&&t.y<=cropRegion.y+cropRegion.height).map(t=>({...t,x:t.x-cropRegion.x,y:t.y-cropRegion.y}))});
         visual.scale=scale.source;
+        for(const t of tokens){if(/^\d{1,3}[.,]\d{1,3}$/.test(t.text.trim())&&visual.dimensions.length<80)visual.dimensions.push({meters:Number(t.text.replace(',','.')),vertical:false,text:true})}
         for(const d of detected.dimensions||[])if(visual.dimensions.length<80)visual.dimensions.push({vertical:d.vertical,meters:d.meters});
-        if(detected.hatched){recordPlanScan(visual,detected);scanned=true}
+        if(detected.hatched||detected.masked){recordPlanScan(visual,detected);scanned=true}
        }catch(error){console.warn('Se conserva la lectura visual de la página.',error)}
       }
       // Avoid downloading and running OCR when the labelled drawing is already complete.
-      const complete=scanned&&region&&areas.length>=3&&tokens.filter(t=>local(t)&&surfaceReader.names(t.text).length).length===areas.length;
+      const complete=tokens.length>=8&&tokens.filter(t=>surfaceReader.names(t.text).length).length>=2;
       let ocrText='',ocrTokens=[];
       if(!complete){
        if(!ocrAttempted){
@@ -4817,7 +4820,7 @@ async function analyzePlanFile(file,force=false){
    }finally{await worker.terminate();}
   }
   const averageConfidence=ocrConfidences.length?ocrConfidences.reduce((sum,value)=>sum+value,0)/ocrConfidences.length:null;
-  const analysis={visualVersion:4,...(roomText?{roomText:roomText.slice(0,100000)}:{}),visual,roomAreas:surfaceReader.mergeSurfaces(...surfaceLists),extracted:extracted.trim().slice(0,100000),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
+  const analysis={visualVersion:5,...(roomText?{roomText:roomText.slice(0,100000)}:{}),visual,roomAreas:surfaceReader.mergeSurfaces(...surfaceLists),extracted:extracted.trim().slice(0,100000),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
   if(!active())return;const saved=await saveFileAnalysis(id,analysis);if(!active()||!saved)return;file.analysis=analysis;
   if(file.cloudId){const d=dataFor(file.projectId);if(d){d.planTextAnalyses??={};d.planTextAnalyses[file.cloudId]=analysis;persistData()}}
   if(active()&&selectedProjectId===file.projectId&&out.isConnected)renderPlanAnalysis(name,analysis,file);
@@ -4895,13 +4898,13 @@ async function renderFiles(){
    const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES')+' · '+(file.cloudState==='synced'?'En nube privada':'Pendiente de enviar');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
-    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=(projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===4?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
+    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=(projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===5?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
    const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Abrir plano';view.addEventListener('click',()=>openPlanViewer(file));
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){try{await deleteFile(file.id);renderFiles()}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
    const copy=document.createElement('button');copy.type='button';copy.className='file-open pc-open-copy';copy.textContent='Editar plano';
    copy.onclick=async()=>{if(await openPlanViewer(file))window.LQDDPlanEditor?.startCopy()};
-   actions.append(copy,view,analyze);if((projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===4){const retry=document.createElement('button');retry.type='button';retry.className='file-open';retry.textContent='Volver a analizar';retry.onclick=()=>analyzePlanFile(file,true);actions.append(retry)}actions.append(download,remove);row.append(info,actions);list.append(row);
+   actions.append(copy,view,analyze);if((projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===5){const retry=document.createElement('button');retry.type='button';retry.className='file-open';retry.textContent='Volver a analizar';retry.onclick=()=>analyzePlanFile(file,true);actions.append(retry)}actions.append(download,remove);row.append(info,actions);list.append(row);
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
@@ -5215,7 +5218,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=228.2"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=228.3"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
    if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v211')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
