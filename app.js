@@ -818,7 +818,18 @@ function closeRouteDetail(options={}){
  if(activeRoute?.nested&&activeRoute.depth>0){backToPrevious();return}
  openSection(activeWorkTab,selectedProjectId,{...options,replace:true,force:true});
 }
+// La navegación del teléfono y la flecha de la aplicación respetan el nivel abierto de Planos.
+function backWithinPlans(){
+ if(!activeRoute||!(activeRoute.workTab==='planos'||activeRoute.view==='planos'))return false;
+ if(window.LQDDPlanBack?.())return true;
+ const viewer=$('#planViewer');
+ if(activePlanViewer&&viewer&&!viewer.hidden){closePlanViewer();return true}
+ const dxf=$('#dxfImportPanel');
+ if(dxf&&!dxf.hidden&&dxf.innerHTML){dxf.hidden=true;dxf.innerHTML='';dxf.onchange=null;return true}
+ return false;
+}
 function backToPrevious(){
+ if(backWithinPlans())return;
  if(activeRoute?.depth>0&&window.history){window.history.back();return}
  if(currentView==='obra'&&activeWorkTab!=='resumen'&&project()){openSection('resumen',selectedProjectId);return}
  showView('inicio');
@@ -903,6 +914,10 @@ function keepAppHistory(){
 window.addEventListener('popstate',event=>{
  sidebar.classList.remove('open');
  const state=event.state;
+ // popstate ya ha retrocedido una entrada; si solo cerramos un panel,
+ // recupera la misma ruta sin reconstruir el DOM ni perder el borrador.
+ const backward=!state?.lqddApp||Number(state.depth)<Number(activeRoute?.depth);
+ if(backward&&backWithinPlans()){writeRoute(activeRoute);return}
  if(state?.lqddApp&&state.routeVersion===2&&(MODULES[state.view]||state.view==='informes')){
   showView(state.view,{fromBack:true,tab:state.workTab,projectId:state.projectId,measurementId:state.measurementId,quoteOpen:state.quoteOpen,key:state.key,depth:state.depth,nested:state.nested});
  }else showView('inicio',{fromBack:true,key:uid(),depth:0});
@@ -4732,6 +4747,11 @@ async function analyzePlanFile(file,force=false){
  finally{planAnalysisBusy=false}
 }
 let activePlanViewer=null;
+function closePlanViewer(){
+ window.LQDDPlanEditor?.resetViewer();if(activePlanViewer?.url)URL.revokeObjectURL(activePlanViewer.url);
+ activePlanViewer=null;const panel=$('#planViewer');if(panel)panel.hidden=true;
+ const editor=$('#lqddPlanEditor');if(editor)editor.hidden=true;
+}
 async function openPlanViewer(file){
  try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return false}
  if(!isProjectActive(file.projectId)||selectedProjectId!==file.projectId)return false;
@@ -4827,7 +4847,7 @@ workspace.addEventListener('change',event=>{
 });
 workspace.addEventListener('click',async event=>{
  const control=event.target.closest('[data-viewer]');if(!control)return;const action=control.dataset.viewer,state=activePlanViewer;
- if(action==='close'){window.LQDDPlanEditor?.resetViewer();if(state?.url)URL.revokeObjectURL(state.url);activePlanViewer=null;const panel=$('#planViewer');if(panel)panel.hidden=true;const editor=$('#lqddPlanEditor');if(editor)editor.hidden=true;return}
+ if(action==='close'){closePlanViewer();return}
  if(action==='copy'){window.LQDDPlanEditor?.startCopy();return}
  if(action==='download'){if(!state)return;const a=document.createElement('a');a.href=state.url;a.download=state.file.name;a.click();return}
  if(action==='fullscreen'){const target=$('#planViewer');try{if(document.fullscreenElement){await document.exitFullscreen()}else if(target?.requestFullscreen){await target.requestFullscreen()}}catch(error){console.warn('No se pudo cambiar la pantalla completa:',error)}return}
@@ -5117,7 +5137,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=223"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=224"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
    if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v211')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
@@ -5125,9 +5145,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=223',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=224',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=223'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=224'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
