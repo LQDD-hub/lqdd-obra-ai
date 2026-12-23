@@ -1962,7 +1962,8 @@ function tileChoiceOptions(s){
  return [['manual','Estimación por m² · envase opcional'],...list.map(([id,p])=>[id,p.name+' · caja '+fmt(p.coverage,4)+' m² · '+euros(p.price/p.coverage)+'/m²'])];
 }
 // Los selectores principales son los datos del cálculo; el catálogo solo ofrece envases compatibles.
-const tileFormState=s=>({...s,tileFamilyFilter:s.tileManualFamily||'',tileFormatFilter:s.texture==='custom'?'custom':s.texture});
+const tileFormState=s=>({...s,tileFamilyFilter:s.tileManualFamily||'',tileFormatFilter:s.texture||''});
+const newCeramicCalculation=job=>({...initial(),job,texture:'',tw:'',th:'',tileDimensionUnit:'cm'});
 function syncTileSelection(s){
  if(!tiles(s))return;
  const selected=tileProduct(s);
@@ -2135,7 +2136,7 @@ function compute(s){
   note=fmt(work)+' m² de placa · '+count+' montantes antes de merma. Estructura estimada para un tramo continuo. Revisa esquinas y refuerzos de huecos.'+cutAdvice(s,1.2,bh,sides);
  }else if(tiles(s)){
   const product=tileProduct(s),spacing=s.tileSpacing||'none';
-  if(!tileFormats.includes(s.texture)&&!product)throw new RangeError('format');
+  if(!tileFormats.includes(s.texture)&&!product)throw new RangeError('tileFormat');
   if(!product&&s.texture==='custom'&&!validCeramicDimensions(s))throw new RangeError('tileDimensions');
   const [w,h]=product?[product.w,product.h]:s.texture==='custom'?ceramicDimensions(s):s.texture.split('x').map(Number);
   const pack=product?product.pack:s.pack===''?0:read('pack',1,10000);
@@ -2316,7 +2317,7 @@ function fields(s,d){
   const browse=tileFormState(s);
   body='<div class="wide"><strong>Catálogo de cerámica · '+catalog.length+' opciones</strong><small style="display:block">Elige el tipo y el formato una sola vez. Precios orientativos sin IVA, editables en el desglose.</small>'+(s.job==='tileWall'?'<small>Para piezas pesadas o de exterior, verifica que el formato, adhesivo y soporte sean aptos para colocación vertical.</small>':'')+'</div>'+
    select('tileManualFamily','Tipo de cerámica',[['','Genérica'],...familyOptions])+
-   select('texture','Formato (cm)',tileFormats.map(v=>[v,v==='custom'?'Otro formato (personalizado)':formatLabel(v)]))+
+   select('texture','Formato (cm)',[['','Elige el formato'],...tileFormats.map(v=>[v,v==='custom'?'Otro formato (personalizado)':formatLabel(v)])])+
    (s.texture==='custom'?select('tileDimensionUnit','Unidad del tamaño',[['m','Metros (m) · 0,20 × 1,20'],['cm','Centímetros (cm) · 20 × 120']])+input('tw','Ancho ('+s.tileDimensionUnit+')',s.tileDimensionUnit==='m'?'0,20':'20')+input('th','Largo ('+s.tileDimensionUnit+')',s.tileDimensionUnit==='m'?'1,20':'120')+
     '<small class="wide" id="mcTileDimensions" aria-live="polite">'+esc(customTileHint(s))+'</small><button type="button" class="wide mc-link" id="mcTileUseMetres" data-mc="tileUseMetres" '+(tileMetreSuggestion(s)?'':'hidden')+'>Estas medidas son metros: corregir unidad</button>':'')+
    '<details class="wide mc-tile-catalog" '+(s.tileBrowse?'open':'')+'><summary>Elegir envase del catálogo (opcional)</summary><div class="mc-grid">'+
@@ -2388,7 +2389,7 @@ function detail(x,i,edit=false){
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(genericMaterialName(x.name))+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -2664,6 +2665,11 @@ function mount(){
   const field=e.target,k=field.name;
   if(!k||field.tagName!=='SELECT'&&field.type!=='checkbox')return;
   if(k==='tileFinishFilter'){s[k]=field.value;updateTileChoices();return}
+  if(k==='measurement'&&tiles(s)&&field.value!==s.measurement){
+   // Nueva medición, nuevo cálculo. No sobrescribir el anterior ni arrastrar sus medidas o envases.
+   s=newCeramicCalculation(s.job);editing=submitted='';compare=null;
+   fromMeasurement(field.value);form.innerHTML='';switchTab('calc');saveDraft(storageKey,s);return;
+  }
   edited();
   if(k==='tileDimensionUnit'){if(field.value==='m'&&tileMetreSuggestion(s))s.tileDimensionUnit='m';else changeTileDimensionUnit(s,field.value);refresh();return}
   const previousTexture=s.texture;
@@ -2755,7 +2761,11 @@ function mount(){
   else if(a==='job'){
    if(k===s.job)return;
    const wasFloor=floor(s),wasCeiling=s.job==='ceiling';s.job=k;
-   if(tiles(s)){if(!tileProduct(s))s.tileProduct='manual';s.tileQuery=s.tileFamilyFilter=s.tileFormatFilter=s.tileFinishFilter='';}
+   if(tiles(s)){
+    const {mode,area,length,height,measurement,open,structuralOpen,waste}=s;
+    s={...newCeramicCalculation(k),mode,area,length,height,measurement,open,structuralOpen,waste};
+    editing=submitted='';compare=null;
+   }
    if(k==='ceiling'&&!s.measurement){s.mode='size';s.length=s.height=s.area='';s.open=0;}
    if(wasCeiling&&k!=='ceiling'&&!s.measurement){s.mode='direct';s.length=s.height=s.area='';s.open=0;}
    if(isMason(s))setPiece(s,k==='block'?10568285:10455564);
@@ -2781,13 +2791,15 @@ function mount(){
    if(job){
     s.job=job;
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
-    if(config){
+    if(tiles(s)){
+     s=newCeramicCalculation(job);editing=submitted='';compare=null;
+    }else if(config){
      const {mode,area,length,height,measurement,open,prices,title}=s;
      s={...s,...restoreMaterialConfig(config),mode,area,length,height,measurement,open,prices,title,...(tiles(config)?{tileWedges:false,tileWorkArea:'',tilePliers:false}:{})};
     }else if(isMason(s))setPiece(s,job==='block'?10568285:10455564);
    }else msg('Revisa el tipo de trabajo antes de guardar.');
   }
-  fromMeasurement(id);refresh();saveDraft(storageKey,s);goto(bill?q('#mcPreview'):root)
+  fromMeasurement(id);form.innerHTML='';switchTab('calc');saveDraft(storageKey,s);goto(bill?q('#mcPreview'):root)
  }};
  refresh();
 }
