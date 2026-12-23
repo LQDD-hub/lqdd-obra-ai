@@ -16,9 +16,9 @@ test('Legal: privacy and terms are public and linked from the sign-in screen',()
  }
 });
 test('Legal: new cache and shared stylesheet match app cache version and preserve auth controls',()=>{
- assert.match(sw,/lqdd-obra-ai-v197-measurement-repeat/);
+ assert.match(sw,/lqdd-obra-ai-v198-measurement-repeat/);
  assert.ok(sw.includes("'./legal.css?v=1'"));
  for(const file of ['index.html','privacidad.html','condiciones.html'])assert.ok(fs.readFileSync(file,'utf8').includes('legal.css?v=1'));
  for(const id of ['authGoogle','authEmail','authPassword','authSubmit','authMode','authRecover'])assert.ok(home.includes('id="'+id+'"'));
- assert.match(home,/app\.js\?v=197/);
+ assert.match(home,/app\.js\?v=198/);
 });
