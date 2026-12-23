@@ -1508,3 +1508,24 @@ dialog.ops{margin:auto}
  .ops-cost-table th:first-child{padding-bottom:0}
  .ops .ops-category-toggle{min-height:40px}
 }
+
+/* Exportación de gastos y datos fiscales opcionales, sin recargar la pantalla. */
+.ops button.ops-export-pdf{display:block;width:100%;margin:0 0 10px;background:#056653;color:#fff}
+.ops button.ops-material-receipt{width:100%;margin-top:7px;white-space:normal}
+.ops .ops-receipt-data{display:grid;gap:3px}
+.ops .ops-receipt-fields{display:block;padding:9px 0;margin:6px 0 0}
+.ops .ops-receipt-fields summary{cursor:pointer;font-weight:650;color:#153755}
+.ops .ops-receipt-fields .ops-fields{margin-top:10px}
+.ops-report-dialog,.ops-receipt-dialog{max-height:90dvh;overflow-y:auto}
+.ops-report-dialog .ops-fields,.ops-receipt-dialog .ops-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ops-report-dialog .ops-report-check{display:flex;align-items:center;gap:9px;justify-content:flex-start}
+.ops-report-dialog .ops-report-check input{width:22px;min-height:22px;flex:none}
+.ops-report-dialog [data-report-preview]{background:#e8f1f7;color:#15354a;padding:10px;border-radius:8px;font-weight:650;overflow-wrap:anywhere}
+.ops-report-dialog .ops-actions,.ops-receipt-dialog .ops-actions{margin-top:7px}
+.ops-report-dialog .ops-actions .ops-submit,.ops-receipt-dialog .ops-actions .ops-submit{margin:0}
+.ops-report-dialog .ops-actions button:first-child,.ops-receipt-dialog .ops-actions button:first-child{background:#e5eff6;color:#153755}
+.ops-report-dialog [hidden],.ops-receipt-dialog [hidden]{display:none!important}
+@media(max-width:420px){.ops-report-dialog .ops-fields,.ops-receipt-dialog .ops-fields{grid-template-columns:1fr}}
+.ops-report-dialog h3,.ops-receipt-dialog h3{margin:0;color:#f5f8fc}
+.ops-report-dialog p,.ops-receipt-dialog p,.ops-report-dialog small,.ops-receipt-dialog small{color:#d2dde8}
+.ops-report-dialog .ops-report-check,.ops-report-dialog label,.ops-receipt-dialog label{color:#edf4fa}

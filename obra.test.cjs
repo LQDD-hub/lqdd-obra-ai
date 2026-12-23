@@ -16,7 +16,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  }
  const document=element('document');
  document.createElement=()=>element('temp');document.getElementById=k=>element('#'+k);document.body=element('body');
- const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,console,queueMicrotask,setTimeout:()=>0,clearTimeout:()=>{},
+ const context={document,window:element('window'),navigator:{},CustomEvent:class{},structuredClone,TextEncoder,Blob,URL,console,queueMicrotask,setTimeout:()=>0,clearTimeout:()=>{},
   FormData:class{constructor(f){this.f=f}get(k){return this.f[k]??''}},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]},alert:console.log,confirm:()=>true};
  context.window.print=()=>{};context.window.dispatchEvent=()=>{};context.window.scrollTo=(_x,y)=>{context.window.scrollY=y};
@@ -31,7 +31,7 @@ function app(withHistory=false,seed={},signedIn=true,rawLegacy=false){
  if(${signedIn})loadAccount({id:'user-test',email:'juan@example.test'});
  if(${signedIn}&&!${withHistory}&&!projects.length)projects.push({id:'test-project',name:'Proyecto de prueba'});selectedProjectId=projects[0]?.id||null;
  keepAppHistory();
- globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
+ globalThis.api={renderPlanAnalysis,strongNewPassword,draftRecords,applyDraftRecords,cloudVersionData,recoverVersion,loadCloudVersions,persistData,persistProjects,hasAccount,loadAccount,lockAccount,accountKey,verifySession,initCloud,signOutAccount,migrateLegacyForAccount,startGoogleLogin,submitAuth,updateAuthForm,syncCloudFromRemote,syncCloudToRemote,setCloud:client=>{cloudClient=client},isProjectActive,purgeOrphanedActiveData,permanentlyDeleteProject,createProject,storageProjectId,saveDraft,costPlan,expenseReportRange,buildExpenseReport,readReceipt,expenseReceiptDialog,expenseReportDialog,closedCostAmounts,closeCostSelection,readClosingAmounts,closeCostField,needsPlanReview,materialNeedsReview,budgetNeedsReview,supply,shoppingTotals,workOrder,quoteAmounts,costs,validStatus,stamp,renderControl,nextQuoteNumber,parseMeasurementSpeech,parseBatch,readMeasurementDraft,saveMeasurementToProject,materialsUI,dataFor,renderBudget,budgetPartGroups,budgetMeasurementId,renderProfessionalBudgetQuote,renderLabourArea,labourCategory,labourLinkIssue,labourMeasurementState,speechMeasurementMatch,readLabourForm,storeLabourJob,renderMeasurements,copyWork,spokenWorkName,openSection,project,showView,backToPrevious,routeState:()=>({currentView,activeWorkTab,selectedProjectId,viewingMeasurementId,activeRoute}),closeRouteDetail};
  globalThis.target=id=>{projects.push({id,name:id});chooseProject=callback=>callback({id,name:id})};
  })();`),context);
  return {...context.api,storage,element,target:context.target,history:context.window.history,window:context.window,importPlan:context.window.LQDDImportPlanMeasurements,setConfirm:fn=>context.confirm=fn,setPrompt:fn=>context.prompt=fn}
@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=201'));assert.ok(sw.includes(path+'?v=201'));}
- assert.ok(sw.includes('lqdd-obra-ai-v201'));assert.ok(script.includes("register('./sw.js?v=201'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=202'));assert.ok(sw.includes(path+'?v=202'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v202'));assert.ok(script.includes("register('./sw.js?v=202'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1753,4 +1753,62 @@ test('v201 · cierre antiguo: no duplica el importe combinado de transporte y ot
  assert.equal(d.costClosure.amounts.other,180);assert.equal(d.costClosure.amounts.transport,undefined);
  d.costClosure={basis:c.basis,amounts:a.readClosingAmounts(s.visible,k=>s.defaults[k],c.journal)};
  assert.equal(a.costs(d).complete,true);assert.equal(a.costs(d).costTotal,180);
+});
+
+test('v202 · informe por periodo y por obra, con IVA real informado y sin mezclar previsiones ni cobros',()=>{
+ const a=app(true);a.target('Obra A');a.target('Obra B');a.openSection('control','Obra A');
+ const da=a.dataFor('Obra A'),db=a.dataFor('Obra B');
+ da.materials=[{id:'m',name:'Material de obra',calculated:1,materialUnit:'ud',unitPrice:816.02}];
+ da.journal=[
+  {id:'m',kind:'Materiales',name:'Compra de cemento',date:'2026-10-01',units:1,rate:120,receipt:{issuer:'Comercio',issuerTaxId:'X000',document:'F-1',vat:25.2,date:'2026-10-02'}},
+  {id:'p',kind:'Jornada',name:'Manuel',date:'2026-12-23',units:1,hours:8,rate:50,paymentBasis:'day',description:'Tabique',receipt:{vat:0}},
+  {id:'t',kind:'Transporte',name:'Ibiza',date:'2026-12-31',units:1,rate:150,memo:'Gasolina'},
+  {kind:'Otros gastos',name:'Anterior',date:'2026-09-30',units:1,rate:30},
+  {kind:'Otros gastos',name:'Sin fecha',units:1,rate:10},
+  {kind:'Otros gastos',name:'Eliminado',date:'2026-12-01',units:1,rate:200,removed:true},
+  {kind:'Cobro',name:'Anticipo',date:'2026-11-01',units:1,rate:500},
+  {kind:'Antes',name:'Primera foto',date:'2026-12-01',units:1,rate:999}
+ ];
+ db.journal=[{kind:'Otros gastos',name:'Herramienta',date:'2026-12-20',units:1,rate:20,receipt:{vat:4.2}}];
+ const range=a.expenseReportRange('quarter','','','2026-12-23');assert.equal(range.from,'2026-10-01');assert.equal(range.to,'2026-12-31');
+ const r=a.buildExpenseReport(false,range,{holder:'Juan Pérez',taxId:'TEST'});
+ assert.equal(r.total,320);assert.equal(r.rows.length,3);assert.equal(r.vatKnown,25.2);assert.equal(r.vatUnknown,1);assert.equal(r.undated,1);assert.equal(r.rows[1].vat,0);assert.equal(r.rows[2].vat,null);
+ assert.equal(r.rows[0].document,'F-1');assert.equal(r.rows[0].receiptDate,'2026-10-02');
+ assert.equal(r.projects[0].categories[0].forecast,816.02);assert.equal(r.projects[0].categories[0].journal,120);
+ const all=a.buildExpenseReport(true,range);assert.equal(all.total,340);assert.equal(all.vatKnown,29.4);assert.equal(all.projects.length,2);
+ const historic=a.buildExpenseReport(false,a.expenseReportRange('all'));assert.equal(historic.total,360);assert.equal(historic.rows.length,5);
+ assert.equal(a.expenseReportRange('custom','2026-02-31','2026-03-01'),null);
+ assert.equal(a.expenseReportRange('custom','2026-12-31','2026-12-01'),null);
+ assert.equal(a.expenseReportRange('month','','','2028-02-15').to,'2028-02-29');
+ assert.match(a.renderControl(da),/Exportar gastos a PDF/);assert.match(a.renderControl(da),/Registrar compra real de materiales/);
+ assert.equal(da.journal.length,8);assert.equal(db.journal.length,1);
+});
+
+test('v202 · anotar y corregir justificantes conserva el gasto y mantiene tres tipos generales',async()=>{
+ const a=app(true);a.target('Obra');a.openSection('control','Obra');const d=a.dataFor('Obra');
+ d.materials=[{id:'m',name:'Cemento',calculated:1,materialUnit:'ud',unitPrice:300}];
+ const submit=a.element('#projectWorkspace').events.submit.find(fn=>fn.toString().includes("f.id!=='opsEntry'")),button={disabled:false};
+ const form={id:'opsEntry',kind:'Transporte',date:'2026-12-23',concept:'Gasolina',rate:'100',receiptIssuer:'Gasolinera',receiptTaxId:'TEST-NIF',receiptDocument:'F-10',receiptVat:'21,00',receiptDate:'2026-12-23',isConnected:true,querySelector:()=>button};
+ await submit({target:form,preventDefault(){}});assert.equal(d.journal.length,1);assert.equal(d.journal[0].receipt.vat,21);assert.equal(a.costs(d).journal.transport,100);
+ form.receiptVat='-1';await submit({target:form,preventDefault(){}});assert.equal(d.journal.length,1);
+ a.expenseReceiptDialog(d,d.journal[0]);const f=a.element('form');Object.assign(f,{receiptIssuer:'Gasolinera',receiptTaxId:'TEST-NIF',receiptDocument:'F-10-C',receiptVat:'20',receiptDate:'2026-12-23'});
+ await f.onsubmit({preventDefault(){}});assert.equal(d.journal.length,1);assert.equal(d.journal[0].receipt.document,'F-10-C');assert.equal(a.costs(d).journal.transport,100);
+ a.expenseReceiptDialog(d);Object.assign(f,{date:'2026-12-23',concept:'Cemento',rate:'150',memo:'Compra efectiva',receiptDocument:'MAT-1',receiptVat:'31.5',receiptIssuer:'Comercio'});
+ await f.onsubmit({preventDefault(){}});assert.equal(d.journal.length,2);assert.equal(d.journal[0].kind,'Materiales');assert.equal(d.journal[0].receipt.vat,31.5);assert.equal(a.costs(d).journal.materials,150);assert.equal(a.costs(d).forecast.materials,300);
+ const html=a.renderControl(d);assert.match(html,/MAT-1/);assert.match(html,/F-10-C/);assert.match(html,/<select name="kind"><option value="Jornada">Personal<\/option><option value="Transporte">Transporte<\/option><option value="Otros gastos">Otros gastos<\/option><\/select>/);
+});
+
+test('v202 · el botón descarga un PDF local real con el periodo seleccionado',async()=>{
+ const a=app(true);a.target('Obra PDF');a.openSection('control','Obra PDF');const d=a.dataFor('Obra PDF');
+ d.journal=[{kind:'Transporte',date:'2026-12-23',name:'Gasolina',units:1,rate:50,receipt:{vat:10.5}}];
+ const form=a.element('form');Object.assign(form,{scope:'project',period:'custom',from:'2026-12-01',to:'2026-12-31',holder:'Juan Pérez',taxId:'TEST',photos:'on',elements:{namedItem:k=>({value:form[k]})}});
+ a.window.LQDDExpensePdf=require('./src/modules/reports/expense-pdf.js');
+ const anchor=a.element('temp');let clicked=0;anchor.click=()=>clicked++;
+ const root=a.element('#projectWorkspace'),click=root.events.click.find(fn=>fn.toString().includes("op==='export-expenses'"));
+ await click({target:{closest:()=>({dataset:{ops:'export-expenses'}})}});
+ form.onsubmit({preventDefault(){}});assert.equal(clicked,1);assert.match(anchor.download,/^Gastos-Obra-PDF-\d{4}-\d{2}-\d{2}\.pdf$/);
+ const response=await fetch(anchor.href),contents=Buffer.from(await response.arrayBuffer());URL.revokeObjectURL(anchor.href);
+ assert.equal(response.headers.get('content-type'),'application/pdf');assert.equal(contents.subarray(0,8).toString(),'%PDF-1.4');
+ assert.ok(contents.toString('latin1').includes(Buffer.from('Gasolina').toString('hex')));
+ assert.equal(d.journal.length,1);
 });

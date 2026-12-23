@@ -3169,16 +3169,123 @@ function closeCostsDialog(d){
   dialog.close();renderModule();
  };
 }
+function receiptFields(v={}){
+ return `<div class="ops-fields"><label>Emisor / acreedor (opcional)<input name="receiptIssuer" maxlength="160" value="${esc(v.issuer||'')}"></label><label>NIF del emisor (opcional)<input name="receiptTaxId" maxlength="30" value="${esc(v.issuerTaxId||'')}"></label><label>N.º de factura o justificante<input name="receiptDocument" maxlength="100" value="${esc(v.document||'')}"></label><label>Fecha del justificante (opcional)<input type="date" name="receiptDate" value="${esc(v.date||'')}"></label><label>IVA según justificante (€)<input name="receiptVat" type="number" step=".01" min="0" max="10000000000" value="${v.vat===undefined||v.vat===null?'':esc(v.vat)}" placeholder="Sin informar"></label></div><small>No calculamos el IVA ni su deducción. Introduce 0 solo si sabes que no hay IVA.</small>`;
+}
+function readReceipt(v){
+ const text=(key,max)=>String(v.get(key)||'').trim().slice(0,max);
+ const raw=String(v.get('receiptVat')??'').trim(),vat=raw?parseLabourCost(raw):null;
+ if(raw&&vat===null)return null;
+ return {issuer:text('receiptIssuer',160),issuerTaxId:text('receiptTaxId',30),document:text('receiptDocument',100),date:text('receiptDate',10),vat:vat===null?null:cents(vat)};
+}
+function receiptHasData(r){return !!r&&(!!r.issuer||!!r.issuerTaxId||!!r.document||!!r.date||r.vat!==null&&r.vat!==undefined)}
+function receiptDetails(r){
+ const x=r.receipt;if(!receiptHasData(x))return '';
+ return `<div class="ops-receipt-data">${x.issuer?'<small>Emisor: '+esc(x.issuer)+'</small>':''}${x.issuerTaxId?'<small>NIF: '+esc(x.issuerTaxId)+'</small>':''}${x.document?'<small>Justificante: '+esc(x.document)+'</small>':''}${x.date?'<small>Fecha del justificante: '+esc(x.date)+'</small>':''}${x.vat!==null&&x.vat!==undefined?'<small>IVA informado: '+fmt(x.vat)+' €</small>':''}</div>`;
+}
+function expenseReceiptDialog(d,row=null){
+ if(row&&(!journalCategory(row)||row.removed))return;
+ const dialog=document.createElement('dialog'),owner=cloudUser?.id,epoch=authEpoch;
+ dialog.className='dialog save-target ops ops-receipt-dialog';
+ dialog.innerHTML=`<form><h3>${row?'Datos del justificante':'Registrar compra real de materiales'}</h3>
+ ${row?`<p><strong>${esc(row.name||journalLabel(row))}</strong> · ${fmt(expenseAmount(row))} € sin IVA</p>`:'<p>Registra cada compra efectiva una sola vez. No vuelvas a anotar el cálculo automático: la previsión y las compras reales se comparan sin duplicarlas.</p><div class="ops-fields"><label>Fecha de compra<input name="date" type="date" value="'+todayLocal()+'" required></label><label>Concepto<input name="concept" maxlength="100" required placeholder="Ej. Cemento y arena"></label><label>Importe sin IVA (€)<input name="rate" type="number" min="0" max="10000000000" step=".01" required></label><label>Notas<input name="memo" maxlength="400"></label></div>'}
+ ${receiptFields(row?.receipt||{})}<label>${row?.photo?'Sustituir foto (opcional)':'Foto del justificante (opcional)'}<input name="photo" type="file" accept="image/*"></label><small>Conserva el documento original, aunque adjuntes una foto.</small>
+ <div class="ops-actions"><button type="button" data-cancel-receipt>Cancelar</button><button type="submit" class="ops-submit">Guardar</button></div><p data-receipt-status role="status"></p></form>`;
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+ const form=dialog.querySelector('form'),status=dialog.querySelector('[data-receipt-status]'),button=form.querySelector('button[type="submit"]');
+ dialog.querySelector('[data-cancel-receipt]').onclick=()=>dialog.close();
+ form.onsubmit=async e=>{
+  e.preventDefault();if(button.disabled)return;
+  const v=new FormData(form),receipt=readReceipt(v),name=String(v.get('concept')||'').trim(),rate=parseLabourCost(v.get('rate')),date=v.get('date');
+  if(!receipt||(!row&&(!name||rate===null||!date))){status.textContent='Revisa el concepto, la fecha y los importes.';return}
+  button.disabled=true;status.textContent='Guardando…';
+  try{
+   const photo=await smallPhoto(v.get('photo'));
+   if(!dialog.open||!sameAccount(owner,epoch)||d!==dataFor()||(row&&(!d.journal?.includes(row)||row.removed)))return;
+   const previous=d.journal;
+   if(row)d.journal=previous.map(r=>r===row?{...row,receipt,photo:photo||row.photo||''}:r);
+   else d.journal=[{id:uid(),kind:'Materiales',date,name,units:1,rate,memo:String(v.get('memo')||''),photo,receipt},...(previous||[])];
+   if(!persistData()){d.journal=previous;status.textContent='No se pudo guardar. Comprueba el espacio disponible.';return}
+   opsExpanded().add(row?journalCategory(row):'materials');dialog.close();renderModule();
+  }catch{status.textContent='No se pudo guardar. Prueba con una foto más pequeña.'}finally{button.disabled=false}
+ };
+}
+function expenseReportRange(preset,from='',to='',now=todayLocal()){
+ const [year,month]=now.split('-').map(Number),pad=n=>String(n).padStart(2,'0'),end=(y,m)=>y+'-'+pad(m)+'-'+pad(new Date(y,m,0).getDate());
+ if(preset==='all')return {from:'',to:'',label:'Todo el historial'};
+ if(preset==='month'){from=year+'-'+pad(month)+'-01';to=end(year,month)}
+ if(preset==='quarter'){const start=Math.floor((month-1)/3)*3+1;from=year+'-'+pad(start)+'-01';to=end(year,start+2)}
+ if(preset==='year'){from=year+'-01-01';to=year+'-12-31'}
+ const dateOk=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ if(!['month','quarter','year','custom'].includes(preset)||!dateOk(from)||!dateOk(to)||from>to)return null;
+ const human=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+ return {from,to,label:human(from)+' – '+human(to)};
+}
+function buildExpenseReport(all,range,options={}){
+ const chosen=projects.filter(p=>isProjectActive(p.id)&&(all||p.id===selectedProjectId));
+ const categories=COST_CATEGORIES.map(k=>({key:k,label:COST_LABELS[k],amount:0})),rows=[],summaries=[];
+ let undated=0,vatKnown=0,vatUnknown=0;
+ for(const p of chosen){
+  const d=projectData[p.id]||{measurements:[],materials:[],budget:[]},cost=costs(d);
+  summaries.push({name:p.name,costTotal:cost.costTotal,complete:cost.complete,categories:COST_CATEGORIES.map(k=>({label:COST_LABELS[k],planned:cost.planned[k],journal:cost.journal[k],forecast:cost.forecast[k]}))});
+  for(const r of cost.rows){
+   const category=journalCategory(r);if(!category)continue;
+   const date=String(r.date||''),validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date;
+   if((range.from||range.to)&&!validDate){undated++;continue}
+   if(range.from&&date<range.from||range.to&&date>range.to)continue;
+   const amount=expenseAmount(r),v=r.receipt||{},tax=parseLabourCost(v.vat),vat=tax===null?null:cents(tax);
+   const item=categories.find(x=>x.key===category);item.amount=cents(item.amount+amount);
+   if(vat===null)vatUnknown++;else vatKnown=cents(vatKnown+vat);
+   rows.push({date:validDate?date:'',category:COST_LABELS[category],project:p.name,name:r.name,amount,vat,description:r.description,memo:r.memo,hours:r.kind==='Jornada'?fmt(journalHours(r)):null,daily:r.paymentBasis==='day',issuer:v.issuer,issuerTaxId:v.issuerTaxId,document:v.document,receiptDate:v.date,photo:r.photo});
+  }
+ }
+ rows.sort((a,b)=>a.date.localeCompare(b.date)||String(a.project).localeCompare(String(b.project))||String(a.name).localeCompare(String(b.name)));
+ return {scope:all?'Todas las obras ('+chosen.length+')':chosen[0]?.name||'Obra',period:range.label,generated:todayLocal(),holder:options.holder||'',taxId:options.taxId||'',includePhotos:options.includePhotos!==false,categories,rows,projects:summaries,total:cents(categories.reduce((s,x)=>s+x.amount,0)),vatKnown,vatUnknown,undated};
+}
+function expenseReportDialog(d){
+ const owner=cloudUser?.id,epoch=authEpoch,dialog=document.createElement('dialog'),profile=currentProfile(),quote=d.budgetQuote||{};
+ dialog.className='dialog save-target ops ops-report-dialog';
+ dialog.innerHTML=`<form><h3>Exportar gastos a PDF</h3><p>Descarga los gastos anotados y sus justificantes. El periodo utiliza la fecha del gasto registrada. Las previsiones se muestran aparte.</p>
+ <div class="ops-fields"><label>Obras<select name="scope"><option value="project">Esta obra</option><option value="all">Todas mis obras</option></select></label>
+ <label>Periodo<select name="period"><option value="all">Todo el historial</option><option value="month">Este mes</option><option value="quarter">Este trimestre</option><option value="year">Este año</option><option value="custom">Elegir fechas</option></select></label>
+ <label data-report-date hidden>Desde<input name="from" type="date" disabled></label><label data-report-date hidden>Hasta<input name="to" type="date" disabled></label>
+ <label>Nombre o empresa<input name="holder" maxlength="160" value="${esc(profile.company||profile.fullName||quote.businessName||'')}"></label><label>NIF (opcional)<input name="taxId" maxlength="30" value="${esc(quote.businessTaxId||'')}"></label></div>
+ <label class="ops-report-check"><input name="photos" type="checkbox" checked> Incluir fotos de los justificantes</label>
+ <p data-report-preview aria-live="polite"></p><small>Informe de control interno, no sustituye a facturas, libros registro ni declaraciones de IVA o IRPF. Guarda los justificantes originales.</small>
+ <div class="ops-actions"><button type="button" data-cancel-report>Cancelar</button><button type="submit" class="ops-submit">Descargar PDF</button></div></form>`;
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
+ const form=dialog.querySelector('form'),preview=dialog.querySelector('[data-report-preview]'),button=form.querySelector('button[type="submit"]');
+ const get=()=>{const v=new FormData(form),range=expenseReportRange(v.get('period'),v.get('from'),v.get('to'));return range?buildExpenseReport(v.get('scope')==='all',range,{holder:v.get('holder'),taxId:v.get('taxId'),includePhotos:v.get('photos')==='on'}):null};
+ function refresh(){
+  const custom=form.elements.namedItem('period').value==='custom';
+  for(const label of form.querySelectorAll('[data-report-date]')){label.hidden=!custom;label.querySelector('input').disabled=!custom;label.querySelector('input').required=custom}
+  const report=get();button.disabled=!report;
+  preview.textContent=report?report.rows.length+' gasto(s) · '+fmt(report.total)+' € sin IVA'+(report.vatUnknown?' · '+report.vatUnknown+' sin IVA informado':''):'Selecciona un intervalo de fechas válido.';
+ }
+ form.addEventListener('change',refresh);refresh();
+ dialog.querySelector('[data-cancel-report]').onclick=()=>dialog.close();
+ form.onsubmit=e=>{
+  e.preventDefault();if(!sameAccount(owner,epoch)||dataFor()!==d)return;
+  const report=get();if(!report)return;
+  try{
+   const pdf=window.LQDDExpensePdf?.createPdf(report);if(!pdf)throw Error('PDF no disponible');
+   const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'})),a=document.createElement('a');
+   const scope=String(report.scope).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'obra';
+   a.href=url;a.download='Gastos-'+scope+'-'+todayLocal()+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);dialog.close();
+  }catch{preview.textContent='No se pudo generar el PDF. Prueba sin fotos o con un periodo más corto.'}
+ };
+}
 function renderExpense(r,workerEntry=false){
  const isWork=r.kind==='Jornada',isPhoto=['Antes','Durante','Después'].includes(r.kind);
  const amount=isPhoto?'':fmt(expenseAmount(r))+' €';
  const concept=workerEntry?(r.description||r.date||r.name):(r.name||journalLabel(r));
- return `<details class="ops-expense"><summary><span>${esc(concept||'Sin concepto')}</span><strong>${amount}</strong></summary><div class="ops-expense-detail"><small>${esc(r.date||'Sin fecha')} · ${esc(journalLabel(r))}${isWork?' · '+fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${isWork&&r.description?'<p>'+esc(r.description)+'</p>':''}${r.memo?'<p>'+esc(r.memo)+'</p>':''}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del concepto">':''}${r.id?'<button type="button" data-ops="trash" data-key="'+esc(r.id)+'">Papelera</button>':''}</div></details>`;
+ return `<details class="ops-expense"><summary><span>${esc(concept||'Sin concepto')}</span><strong>${amount}</strong></summary><div class="ops-expense-detail"><small>${esc(r.date||'Sin fecha')} · ${esc(journalLabel(r))}${isWork?' · '+fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${isWork&&r.description?'<p>'+esc(r.description)+'</p>':''}${r.memo?'<p>'+esc(r.memo)+'</p>':''}${receiptDetails(r)}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del concepto">':''}${r.id&&journalCategory(r)?'<button type="button" data-ops="receipt" data-key="'+esc(r.id)+'">Datos del justificante</button>':''}${r.id?'<button type="button" data-ops="trash" data-key="'+esc(r.id)+'">Papelera</button>':''}</div></details>`;
 }
 function renderCategoryEntries(rows,k){
  const entries=rows.filter(r=>journalCategory(r)===k).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- if(!entries.length)return '<p class="ops-empty">Aún no hay gastos anotados'+(k==='materials'?'. El coste previsto se obtiene de Materiales.':'.')+'</p>';
- if(k!=='labour')return entries.map(r=>renderExpense(r)).join('');
+ const materialReceipt=k==='materials'?'<button type="button" class="ops-material-receipt" data-ops="material-receipt">Registrar compra real de materiales</button>':'';
+ if(!entries.length)return '<p class="ops-empty">Aún no hay gastos anotados'+(k==='materials'?'. El coste previsto se obtiene de Materiales.':'.')+'</p>'+materialReceipt;
+ if(k!=='labour')return entries.map(r=>renderExpense(r)).join('')+materialReceipt;
  const workers=new Map();
  for(const r of entries){const key=workerKey(r.name),w=workers.get(key)||{name:r.name,entries:[],hours:0,value:0,dates:new Set()};w.entries.push(r);w.hours+=journalHours(r);w.value=cents(w.value+expenseAmount(r));w.dates.add(r.date);workers.set(key,w)}
  return [...workers.values()].map(w=>w.entries.length===1?renderExpense(w.entries[0]):`<details class="ops-expense ops-worker-days"><summary><span>${esc(w.name)}<small>${w.dates.size} día(s) · ${fmt(w.hours)} h</small></span><strong>${fmt(w.value)} €</strong></summary><div class="ops-expense-detail">${w.entries.map(r=>renderExpense(r,true)).join('')}</div></details>`).join('');
@@ -3202,6 +3309,7 @@ function renderControl(d){
  ${!hasQuote?'<p>Incorpora tus partidas al presupuesto para calcular el beneficio.</p>':''}
  <div class="ops-cost-breakdown">
  <h4>Conceptos y gastos · sin IVA</h4>
+ <button type="button" class="ops-export-pdf" data-ops="export-expenses">Exportar gastos a PDF</button>
  <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">${complete?'Definitivo':'Computado'}</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td data-label="Previsto">${fmt(expected)} €</td><td data-label="Anotado">${fmt(spent)} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
  <details class="ops-entry-panel"><summary>Añadir gasto</summary><form id="opsEntry"><div class="ops-fields">
  <label>Tipo<select name="kind"><option value="Jornada">Personal</option><option value="Transporte">Transporte</option><option value="Otros gastos">Otros gastos</option></select></label>
@@ -3211,6 +3319,7 @@ function renderControl(d){
  <label>Descripción del trabajo realizado<textarea name="description" rows="3" maxlength="1000" required placeholder="Ej. Colocación de solería, preparación del soporte y remates"></textarea></label>
  <label><span id="opsRate">Coste por jornada (€)</span><input name="rate" type="number" step=".01" min="0" max="10000000000" required></label>
  <label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div>
+ <details class="ops-receipt-fields"><summary>Datos del justificante (opcional)</summary>${receiptFields()}</details>
  <button class="ops-submit">Guardar gasto</button></form></details>
  <p>${complete?'Se utilizan los costes definitivos confirmados.':'Se computa el mayor importe entre lo previsto y lo anotado en cada categoría, sin duplicar gastos.'} El beneficio se calcula sobre la venta sin IVA. El trabajo propio no se descuenta como personal contratado. Aún pueden faltar cuotas e impuestos.</p>
  ${needsCloseReview?'<p class="ops-cost-alert">El cierre anterior no tiene importes definitivos revisados o los costes han cambiado. Se muestra la previsión hasta que confirmes el nuevo cierre.</p>':''}
@@ -3270,7 +3379,8 @@ workspace.addEventListener('submit',async e=>{
  if(work&&!daily)return alert('Indica las horas trabajadas, una descripción y el coste de la jornada.');
  const existing=work?existingWorkerDay(d,name,date):[];
  if(existing.length&&(existing.length!==1||existing[0].paymentBasis!=='day'))return alert('Ya hay registros anteriores de este trabajador en esa fecha. Revísalos en el diario antes de guardar una jornada nueva.');
- const prior=existing[0];
+ const prior=existing[0],receipt=kind!=='Cobro'?readReceipt(v):null;
+ if(kind!=='Cobro'&&!receipt)return alert('Indica un IVA válido o deja ese campo en blanco.');
  if(prior&&!confirm('Ya existe una jornada de este trabajador en esta fecha. ¿Actualizar sus horas, descripción y coste sin contar otra jornada?'))return;
  const button=f.querySelector('button');if(button.disabled)return;button.disabled=true;
  try{
@@ -3278,6 +3388,7 @@ workspace.addEventListener('submit',async e=>{
   if(d!==dataFor()||!f.isConnected)return;
   if(work){const latest=existingWorkerDay(d,name,date);if(latest.length!==existing.length||latest[0]!==prior)return alert('El diario ha cambiado. Revisa la jornada antes de guardar.');}
   const row={id:prior?.id||uid(),kind,date,name,units:1,rate,memo:v.get('memo'),photo:photo||prior?.photo||'',...daily};
+  if(kind!=='Cobro'){if(receiptHasData(receipt)){row.receipt={...(prior?.receipt||{}),...Object.fromEntries(Object.entries(receipt).filter(([,v])=>v!==null&&v!==''))};if(row.receipt.vat===undefined)row.receipt.vat=null}else if(prior?.receipt)row.receipt=prior.receipt}
   const previous=d.journal;d.journal=[row,...(previous||[]).filter(r=>r!==prior)];
   if(!persistData()){d.journal=previous;return}
   const category=journalCategory(row);if(category)opsExpanded().add(category);
@@ -3293,6 +3404,8 @@ workspace.addEventListener('click',async e=>{
   const expanded=opsExpanded(),open=!expanded.has(k);if(open)expanded.add(k);else expanded.delete(k);
   b.setAttribute('aria-expanded',String(open));const panel=document.getElementById('ops-category-'+k);if(panel)panel.hidden=!open;return;
  }
+ if(op==='export-expenses')return expenseReportDialog(d);
+ if(op==='material-receipt')return expenseReceiptDialog(d);
  if(op==='history')return historyDialog(d);
  if(op==='save-labour-plan'){
   const job=d.budget.find(x=>x.type==='labor'&&x.id===b.dataset.opsLabourCost),panel=b.closest('[data-ops-labour-plan]');
@@ -3315,18 +3428,10 @@ workspace.addEventListener('click',async e=>{
   if(navigator.share){try{await navigator.share({text});return}catch(err){if(err.name==='AbortError')return}}
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');return
  }
- if(op==='report'){
-  const page=window.open('','_blank');if(!page)return alert('Permite ventanas emergentes para el informe.');
-  const report=b.closest('.ops').cloneNode(true);
-  report.querySelectorAll('.ops-category-toggle').forEach(el=>el.replaceWith(document.createTextNode(el.textContent)));
-  report.querySelectorAll('form,button,details,.ops-actions,label,.ops-category-content').forEach(el=>el.remove());
-  const doc=page.document;doc.title='Informe interno de obra';
-  doc.body.innerHTML='<style>body{font:15px system-ui;color:#183346}article{break-inside:avoid;padding:12px;border-top:1px solid #abc}small,strong{display:block}img{display:block;max-height:300px;max-width:100%}.ops-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.ops-grid>div{border:1px solid #ccdbe4;padding:8px}.ops-cost-table{border-collapse:collapse;width:100%;margin:12px 0;font-size:12px}.ops-cost-table th,.ops-cost-table td{padding:7px;border:1px solid #ccdbe4;text-align:left}.ops-cost-table tfoot{font-weight:bold}.ops-loss{color:#982727}.ops-cost-alert{font-weight:bold}@media print{button{display:none}}</style><button>Imprimir / Guardar PDF</button>';
-  report.querySelectorAll('img').forEach(img=>img.loading='eager');
-  doc.body.append(report);doc.querySelector('button').onclick=()=>page.print();return
- }
+ if(op==='report')return expenseReportDialog(d);
  const row=d.journal?.find(r=>r.id===b.dataset.key);
  if(row){
+  if(op==='receipt')return expenseReceiptDialog(d,row);
   if(op==='restore'&&row.kind==='Jornada'&&existingWorkerDay(d,row.name,row.date).some(r=>r.paymentBasis==='day'||row.paymentBasis==='day'))return alert('Ya existe una jornada activa de este trabajador en esta fecha. Evita duplicar el coste.');
   if(!['trash','restore'].includes(op))return;
   const old=row.removed;row.removed=op==='trash';if(!persistData())row.removed=old;const category=journalCategory(row);if(category)opsExpanded().add(category);renderModule();
@@ -4339,17 +4444,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=201"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=202"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v201')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v202')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v201');
+   sessionStorage.setItem('lqdd-sw-reloaded','v202');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=201',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=202',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=201'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=202'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
