@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=190'));assert.ok(sw.includes(path+'?v=190'));}
- assert.ok(sw.includes('lqdd-obra-ai-v190'));assert.ok(script.includes("register('./sw.js?v=190'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js']){assert.ok(html.includes(path+'?v=191'));assert.ok(sw.includes(path+'?v=191'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v191'));assert.ok(script.includes("register('./sw.js?v=191'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -1198,4 +1198,75 @@ test('El logo del menú usa la imagen original embebida de 192×192, sin depende
  assert.equal(img.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
  assert.equal(img.readUInt32BE(16),192);assert.equal(img.readUInt32BE(20),192);
  assert.equal(require('node:crypto').createHash('sha256').update(img).digest('hex'),'a0d75a42980bac2fd88ca5e624a30f3a58fcf8b54cc60f00fca20be3fede685a');
+});
+
+test('Cerámica de catálogo: cajas completas y precio por caja, sin mezclar m² y unidades',()=>{
+ const a=app(),c=a.materialsUI,d=a.dataFor();
+ const s={...c.initial(),job:'tileFloor',tileProduct:'25073697',mode:'size',length:5,height:5,waste:5,tileSpacing:'none'};
+ const r=c.quote(s,d,c.compute(s)),tile=r.items[0];
+ assert.equal(r.area,25);assert.equal(tile.calculated,19);assert.equal(tile.materialUnit,'ud');assert.equal(tile.unitPrice,11.25);
+ assert.equal(tile.calculated*tile.unitPrice,213.75);assert.match(tile.packInfo,/27,36 m²/);
+ assert.equal(c.quote({...s,prices:{[tile.priceKey]:'12,50'}},d,c.compute(s)).items[0].unitPrice,'12,50');
+ const w={...s,job:'tileWall',tileProduct:'25106481',length:8,height:2.5,open:2,waste:10,tileSpacing:'cross3'};
+ const wall=c.quote(w,d,c.compute(w));
+ assert.equal(wall.area,18);assert.equal(wall.items[0].calculated,13);
+ assert.equal(wall.items[0].unitPrice,15.4);assert.match(wall.items[0].packInfo,/21,06 m²/);
+ assert.equal(wall.items.find(x=>x.ref===10482626).calculated,1);
+ assert.ok(wall.items.every(x=>Number(x.unitPrice)>0));
+});
+
+test('Formato propio: área neta, merma única, cajas enteras, rejuntado y consumos editables',()=>{
+ const c=app().materialsUI,s={...c.initial(),job:'tileWall',mode:'size',length:'4,5',height:'3,2',open:'1,4',waste:5,texture:'30x60',pack:9,tileSpacing:'cross2',tileDouble:true};
+ const r=c.compute(s);
+ assert.equal(r.area,13);assert.equal(r.items[0].materialUnit,'m²');assert.equal(r.items[0].calculated,14.58);
+ assert.match(r.items[0].packInfo,/9 cajas de 9/);
+ assert.equal(r.items.find(x=>x.name.startsWith('Adhesivo')).calculated,4);
+ assert.equal(r.items.find(x=>x.name.startsWith('Rejuntado')).calculated,1);
+ assert.ok(Math.abs(r.items.find(x=>x.name.startsWith('Rejuntado')).quantity*5-1.664)<1e-8);
+ assert.equal(c.compute({...s,tileGroutMode:'manual',grout:1}).items.find(x=>x.name.startsWith('Rejuntado')).calculated,3);
+ assert.throws(()=>c.compute({...s,pack:'2,5'}),/pack/);
+});
+
+test('Solería: remates separados, encolado, nivelación sin duplicar crucetas y cuñas reutilizables',()=>{
+ const c=app().materialsUI,s={...c.initial(),job:'tileFloor',mode:'size',length:5,height:5,waste:5,texture:'60x60',tileSpacing:'level2',tileWedges:true,tileWorkArea:6,tilePliers:true,tileDouble:true,tileSkirtingLength:10,tileTrimLength:5,tileSealLength:12};
+ const r=c.compute(s),items=r.items;
+ const item=prefix=>items.find(x=>x.name.startsWith(prefix));
+ assert.equal(r.area,25);assert.equal(item('Rodapié').calculated,5);assert.match(item('Rodapié').packInfo,/12 m lineales de compra/);
+ assert.equal(item('Adhesivo').calculated,7);
+ assert.equal(item('Calzos').calculated,1);assert.equal(item('Cuñas').calculated,1);assert.equal(item('Alicate').calculated,1);
+ assert.ok(!item('Crucetas'));assert.equal(item('Cantonera').calculated,3);assert.equal(item('Sellador').calculated,2);
+ assert.ok(!c.compute({...s,tileWedges:false,tilePliers:false}).items.some(x=>/^(Cuñas|Alicate)/.test(x.name)));
+ assert.ok(!c.compute({...s,job:'tileWall'}).items.some(x=>x.name.startsWith('Rodapié')));
+ assert.throws(()=>c.compute({...s,tileWorkArea:26}),/tileWorkArea/);
+});
+
+test('Solería desde mediciones: guarda accesorios y precios y envía el coste una sola vez al presupuesto',()=>{
+ const a=app(),d=a.dataFor(),c=a.materialsUI;
+ a.openSection('mediciones');
+ a.saveMeasurementToProject(d,{...a.readMeasurementDraft({...draft,name:'Solería salón',length:5,width:4,doorCount:0}),name:'Solería salón'});
+ const m=d.measurements[0];assert.equal(m.result,20);
+ a.openSection('materiales');const root=a.element('#mc');root.isConnected=true;root.mc.load(m.id);
+ const state=root.mc.snapshot();
+ root.mc.restore({...state,s:{...state.s,tileProduct:'25073697',tileSpacing:'level3',tileWedges:false,tileSkirtingLength:12}});
+ assert.match(a.element('#mcForm').innerHTML,/Separación y nivelación/);
+ assert.match(a.element('#mcPreview').innerHTML,/20 m² netos/);
+ assert.match(a.element('#mcPreview').innerHTML,/caja 1,44 m²/);
+ const click=mc=>root.events.click[0]({target:{closest:()=>({dataset:{mc}})}});
+ click('saveBudget');click('saveBudget');
+ assert.equal(d.materials[0].calculated,15);
+ assert.ok(d.materials.some(x=>x.name.startsWith('Rodapié')));
+ assert.equal(d.budget.length,d.materials.length);
+ assert.ok(d.budget.every(x=>x.measurementId===m.id));
+ assert.ok(Math.abs(d.budget.reduce((n,x)=>n+x.quantity*x.unitPrice,0)-d.materials.reduce((n,x)=>n+x.calculated*x.unitPrice,0))<1e-8);
+});
+
+test('Los cálculos de cerámica anteriores mantienen el consumo manual y no añaden accesorios al reabrirse',()=>{
+ const a=app(),c=a.materialsUI;
+ a.openSection('materiales');const root=a.element('#mc');
+ const s={...c.initial(),job:'tileWall',area:10,grout:.8,texture:'30x60'};
+ delete s.tileSpacing;delete s.tileGroutMode;
+ root.mc.restore({s,tab:'calc'});
+ const restored=root.mc.snapshot().s;
+ assert.equal(restored.tileSpacing,'none');assert.equal(restored.tileGroutMode,'manual');
+ assert.equal(restored.grout,.8);assert.ok(!c.compute(restored).items.some(x=>x.name.startsWith('Crucetas')));
 });
