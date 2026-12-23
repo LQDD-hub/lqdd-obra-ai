@@ -688,7 +688,7 @@ const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['planos','Planos'],['medi
 function contextBar(){
  const section=currentView==='mano-obra'?'mano-obra':activeWorkTab;
  const sections=PROJECT_SECTIONS;
- return '<div class="work-context no-print"><label>Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+zonePicker(dataFor());
+ return '<div class="work-context no-print"><label class="work-context-project">Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+zonePicker(dataFor())+'<label class="work-context-section">Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
 }
 workspace.addEventListener('change',e=>{
  if(e.target.id==='workZone'){const d=dataFor();if(currentView==='mano-obra'&&(laborDraft||labourEditingId||$('#labourForm')?.elements?.namedItem('name')?.value)&&!confirm('¿Cambiar de zona? Guarda primero el trabajo si quieres conservarlo.')){e.target.value=activeZone(d);return}if(setProjectZone(d,e.target.value)){editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;updateRoute({measurementId:null});renderModule()}return}
@@ -702,13 +702,14 @@ function openBudgetReview(){
 
 function dataFor(id=selectedProjectId){if(!isProjectActive(id))return null;if(!projectData[id])projectData[id]={measurements:[],materials:[],budget:[]};const d=projectData[id];d.measurements ||= [];d.materials ||= [];d.budget ||= [];return d}
 // Las zonas pertenecen a la obra. Los registros antiguos no se modifican al consultarlos.
-const DEFAULT_ZONES=['Cocina','Baño','Salón','Dormitorios','Terraza','Varios'];
+const DEFAULT_ZONES=['Cocina','Baño','Salón','Dormitorios','Terraza'];
 const zoneKey=value=>String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ');
 function projectZones(d){
  const names=new Map(DEFAULT_ZONES.map(z=>[zoneKey(z),z]));
  for(const z of [...(Array.isArray(d?.zones)?d.zones:[]),...(d?.measurements||[]).map(x=>x.zone),...(d?.materials||[]).map(x=>x.zone),...(d?.budget||[]).map(x=>x.zone)]){
   if(typeof z==='string'&&z.trim()&&!names.has(zoneKey(z)))names.set(zoneKey(z),z.trim());
  }
+ if(d?.activeZone==='Varios'&&!names.has('varios'))names.set('varios','Varios');
  return [...names.values()].sort((a,b)=>a==='Varios'?1:b==='Varios'?-1:0);
 }
 function inferZone(d,name){
@@ -738,7 +739,7 @@ function activeZone(d){return d?.activeZone&&projectZones(d).includes(d.activeZo
 function zoneRecords(d,rows){const z=activeZone(d);return z?rows.filter(x=>zoneFor(d,x)===z):rows}
 function entryZone(d,row,prior){return row?.measurementId?zoneFor(d,row):prior?zoneFor(d,prior):activeZone(d)||inferZone(d,row?.calculationName||row?.name)||'Varios'}
 function setProjectZone(d,z){
- if(!d||z&&!projectZones(d).includes(z))return false;
+ if(!d||z&&z!=='Varios'&&!projectZones(d).includes(z))return false;
  const old=d.activeZone;d.activeZone=z;
  if(!persistData()){d.activeZone=old;return false}return true;
 }
@@ -749,10 +750,9 @@ function createProjectZone(d,name){
  if(!persistData()){d.zones=prior;return null}return z;
 }
 function zonePicker(d){
- return '<div class="project-zone-bar no-print"><label>Zona de trabajo<select id="workZone"><option value="">Todas las zonas</option>'+projectZones(d).map(z=>'<option value="'+esc(z)+'" '+(activeZone(d)===z?'selected':'')+'>'+esc(z)+'</option>').join('')+'</select></label><button type="button" class="small-button" data-action="create-zone">＋ Nueva zona</button></div><p class="zone-context-help no-print">'+(activeZone(d)?'Guardando en '+esc(activeZone(d))+' · las mediciones vinculadas conservan su zona.':'Elige la estancia antes de medir o calcular. Todas las zonas sirve para consultar la obra completa.')+'</p>';
-}
-function zoneOverview(d){
- return '<section class="project-zones"><h3>Zonas de la obra</h3><div class="project-zone-grid">'+projectZones(d).map(z=>'<button type="button" class="small-button project-zone-card '+(activeZone(d)===z?'zone-selected':'')+'" data-action="enter-zone" data-zone="'+esc(z)+'"><strong>'+esc(z)+'</strong><small>'+d.measurements.filter(x=>zoneFor(d,x)===z).length+' mediciones · '+new Set(d.materials.filter(x=>zoneFor(d,x)===z).map(materialGroupKey)).size+' cálculos</small></button>').join('')+'</div>'+zonePicker(d)+'</section>';
+ const current=activeZone(d);
+ const options=projectZones(d).map(z=>'<option value="'+esc(z)+'" '+(current===z?'selected':'')+'>'+esc(z==='Varios'&&!d.zones?.includes(z)?'Sin zona asignada':z)+'</option>').join('');
+ return '<div class="project-zone-field no-print"><div class="project-zone-bar"><label for="workZone">Zona de trabajo<select id="workZone"><option value="">Todas las zonas</option>'+options+'</select></label><button type="button" class="small-button zone-add-button" data-action="create-zone">＋ Añadir zona nueva</button></div>'+(!current?'<p class="zone-context-help">Elige una zona para medir o calcular.</p>':'')+'</div>';
 }
 function project(){return isProjectActive(selectedProjectId)?projects.find(p=>p.id===selectedProjectId)||null:null}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -963,7 +963,7 @@ workspace.addEventListener('input',event=>{
 });
 function projectSelect(){
   if(!projects.length)return '<div class="no-project"><h3>Primero crea tu proyecto</h3><p>Los planos, mediciones, materiales y presupuestos quedarán organizados dentro de cada obra.</p><button class="primary-button" data-action="new-project">＋ Crear proyecto</button></div>';
-  return '<div class="project-context"><label for="activeProject">Obra activa</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';
+  return '<div class="project-context project-context-compact"><label for="activeProject">Obra activa</label><select id="activeProject">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select>'+(currentView==='obra'?zonePicker(dataFor()):'')+'</div>';
 }
 function moduleTabs(){
  return '<nav class="module-tabs" aria-label="Apartados del proyecto">'+[['planos','Planos'],['mediciones','Mediciones'],['materiales','Materiales'],['presupuestos','Presupuesto']].map(([id,label])=>'<button type="button" data-view="'+id+'" class="'+(currentView===id?'active':'')+'">'+label+'</button>').join('')+'</nav>';
@@ -981,11 +981,11 @@ function renderModule(){
    if(currentView==='obra'&&activeWorkTab==='planos')renderFiles();
    return;
   }
-  let html=focusedWorkSection?'':'<div class="workspace-top"><div><p class="eyebrow">LQDD OBRA AI · GESTIÓN DE OBRA</p><h2>'+esc(MODULES[currentView][1])+'</h2><p class="field-help">Todo lo que añadas aquí queda vinculado al proyecto seleccionado.</p></div></div>'+projectSelect();
+  let html=currentView==='obra'?projectSelect():'<div class="workspace-top"><div><h2>'+esc(MODULES[currentView][1])+'</h2></div></div>'+projectSelect();
   if(!projects.length){workspace.innerHTML=html+'<section class="module-panel"><h3>Empieza creando tu primera obra</h3><p>Después podrás guardar sus planos, mediciones, materiales y presupuestos en el mismo proyecto.</p><button class="primary-button" id="emptyCreateProject">＋ Crear proyecto</button></section>';$('#emptyCreateProject')?.addEventListener('click',()=>$('#projectDialog').showModal());return;}
   if(projects.length){
     if(!project())selectedProjectId=projects[0].id;
-    const p=project();if(!focusedWorkSection)html+='<div class="active-project-title"><div><small>TRABAJANDO EN</small><strong>'+esc(p.name)+'</strong><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div>';
+    const p=project();if(currentView!=='obra')html+='<div class="active-project-title"><div><small>TRABAJANDO EN</small><strong>'+esc(p.name)+'</strong><span>'+esc(p.location||'Ubicación no indicada')+'</span></div><button class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div>';
     if(currentView==='obra')html+=renderWorkArea();
     if(currentView==='mano-obra')html+=renderLabourArea();
     if(currentView==='asistente')html+=renderAssistant();
@@ -999,7 +999,7 @@ function renderModule(){
 function renderWorkArea(){
  const d=dataFor(),budget=d.budget.filter(x=>x.type!=='labor'),total=budget.reduce((s,x)=>s+num(x.quantity)*num(x.unitPrice),0);
  const cards=[['mano-obra','€/h','Mano de obra','Tarifas y rendimientos'],['planos','▧','Planos','Consultar planos y estancias'],['mediciones','↔','Mediciones','Medir y dictar dimensiones'],['materiales','▤','Calculadora de materiales','Ladrillo, Pladur, cemento y más'],['presupuestos','€','Presupuestos','Partidas y costes de la obra'],['control','▥','Control de obra','Gastos, jornadas, cobros y fotos']];
- if(activeWorkTab==='resumen')return '<section class="work-home"><div class="work-home-heading"><p class="eyebrow">TU OBRA · ÁREA DE TRABAJO</p><h2>¿Qué necesitas hacer?</h2><p class="field-help">Selecciona la zona en la que vas a trabajar y abre el apartado que necesites.</p></div>'+zoneOverview(d)+'<div class="work-shortcut-grid">'+cards.map(([id,icon,label,desc])=>'<button type="button" class="work-shortcut" data-action="workspace-tab" data-tab="'+id+'"><span class="work-shortcut-icon">'+icon+'</span><strong>'+label+'</strong><small>'+desc+'</small><b>Abrir →</b></button>').join('')+'</div><section class="work-overview"><h3>Resumen de esta obra</h3><div class="work-overview-stats"><div><strong>'+d.measurements.length+'</strong><span>Mediciones</span></div><div><strong>'+d.materials.length+'</strong><span>Cálculos de materiales</span></div><div><strong>'+budget.length+'</strong><span>Partidas de presupuesto</span></div><div><strong>'+fmt(total)+' €</strong><span>Total de presupuesto</span></div></div></section></section>';
+ if(activeWorkTab==='resumen')return '<section class="work-home"><div class="work-home-heading"><h2>¿Qué necesitas hacer?</h2></div><div class="work-shortcut-grid">'+cards.map(([id,icon,label,desc])=>'<button type="button" class="work-shortcut" data-action="workspace-tab" data-tab="'+id+'"><span class="work-shortcut-icon">'+icon+'</span><strong>'+label+'</strong><small>'+desc+'</small><b>Abrir →</b></button>').join('')+'</div><section class="work-overview"><h3>Resumen de esta obra</h3><div class="work-overview-stats"><div><strong>'+d.measurements.length+'</strong><span>Mediciones</span></div><div><strong>'+d.materials.length+'</strong><span>Cálculos de materiales</span></div><div><strong>'+budget.length+'</strong><span>Partidas de presupuesto</span></div><div><strong>'+fmt(total)+' €</strong><span>Total de presupuesto</span></div></div></section><div class="project-summary-actions no-print"><button type="button" class="small-button danger-button" data-action="delete-project">Eliminar proyecto</button></div></section>';
  const body=activeWorkTab==='control'?renderControl(d):activeWorkTab==='planos'?renderPlans():activeWorkTab==='mediciones'?renderMeasurements():activeWorkTab==='materiales'?renderMaterials():renderBudget();
  return body;
 }
@@ -4836,12 +4836,13 @@ workspace.addEventListener('click',async event=>{
  if(action==='open-project'){openSection('resumen',button.dataset.projectId);return}
  if(action==='new-project'){openProjectCreation();return}
  if(!d)return;
- if(action==='create-zone'||action==='enter-zone'){
-  const name=action==='create-zone'?prompt('Nombre de la zona (ej. Baño principal, Habitación 2)'):button.dataset.zone;
-  if(!name)return;const z=action==='create-zone'?createProjectZone(d,name):name;if(!z){alert('Introduce un nombre de zona válido.');return}
+ if(action==='create-zone'){
+  if(currentView==='mano-obra'&&(laborDraft||labourEditingId||$('#labourForm')?.elements?.namedItem('name')?.value)&&!confirm('¿Cambiar de zona? Guarda primero el trabajo si quieres conservarlo.'))return;
+  const name=prompt('Nombre de la zona (ej. Baño principal, Habitación 2)');
+  if(!name)return;const z=createProjectZone(d,name);if(!z){alert('Introduce un nombre de zona válido.');return}
   if(!setProjectZone(d,z))return;
   editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;updateRoute({measurementId:null});
-  if(action==='enter-zone')openSection('mediciones',selectedProjectId,{force:true});else renderModule();return;
+  renderModule();return;
  }
  if(action==='change-measurement-zone'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;
@@ -5059,7 +5060,7 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=212"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=213"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
    if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v211')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
@@ -5067,9 +5068,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=212',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=213',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=212'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=213'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

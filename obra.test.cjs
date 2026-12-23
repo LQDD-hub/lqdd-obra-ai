@@ -571,8 +571,8 @@ test('Reenviar mediciones de plano · actualiza cotas aunque cantidad no cambie;
  assert.equal(a.importPlan(change,'Plano').count,0);
 });
 test('v186 · assets, caché y registro de service worker coordinados',()=>{
- const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=212'));assert.ok(sw.includes(path+'?v=212'));}
- assert.ok(sw.includes('lqdd-obra-ai-v212'));assert.ok(script.includes("register('./sw.js?v=212'"));
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');for(const path of ['styles.css','app.js','src/modules/plans/plan-editor.js','src/modules/plans/plan-import.js','src/modules/plans/plan-designer.js','src/modules/plans/plan-creator.js','src/modules/reports/expense-pdf.js']){assert.ok(html.includes(path+'?v=213'));assert.ok(sw.includes(path+'?v=213'));}
+ assert.ok(sw.includes('lqdd-obra-ai-v213'));assert.ok(script.includes("register('./sw.js?v=213'"));
 });
 
 test('Valor de compra · existencias suficientes no anulan valor necesario, y no valoran sobrantes en almacén',()=>{
@@ -2120,7 +2120,7 @@ test('v211 · total final del micrófono calcula y muestra revisión con nombre 
 
 test('v212 · cada obra tiene zonas propias, un contexto de trabajo y borradores separados',()=>{
  const a=app(),d=a.dataFor();
- assert.deepEqual(Array.from(a.projectZones(d)),['Cocina','Baño','Salón','Dormitorios','Terraza','Varios']);
+ assert.deepEqual(Array.from(a.projectZones(d)),['Cocina','Baño','Salón','Dormitorios','Terraza']);
  assert.equal(a.createProjectZone(d,'  Baño principal  '),'Baño principal');
  assert.equal(a.createProjectZone(d,'BAÑO PRINCIPAL'),'Baño principal');
  assert.equal(d.zones.length,1);
@@ -2175,4 +2175,49 @@ test('v212 · conserva marcas, dimensiones y cantidades del mobiliario sin confu
  assert.equal(a.zoneFor(d,{name:'Mobiliario de baño · Lista de compra'}),'Varios');
  assert.equal(a.zoneFor(d,{name:'Suelo · Cocina'}),'Cocina');
  assert.equal(a.zoneFor(d,{zone:'Varios',name:'Suelo · Cocina'}),'Varios');
+});
+
+test('v213 · elección compacta de obra y zona desde Proyectos y desde cualquier apartado',async()=>{
+ const a=app(true);a.target('A');a.target('B');const root=a.element('#projectWorkspace');
+ a.createProjectZone(a.dataFor('A'),'Baño principal');a.setProjectZone(a.dataFor('A'),'Baño principal');
+ a.createProjectZone(a.dataFor('B'),'Patio interior');
+ a.showView('proyectos');
+ assert.match(root.innerHTML,/data-action="open-project" data-project-id="A"/);
+ const click=root.events.click.find(fn=>fn.toString().includes("action==='open-project'"));
+ await click({target:{closest:()=>({dataset:{action:'open-project',projectId:'A'}})}});
+ const html=root.innerHTML;
+ assert.ok(html.indexOf('id="activeProject"')<html.indexOf('id="workZone"'));
+ assert.equal((html.match(/id="workZone"/g)||[]).length,1);
+ assert.match(html,/value="Baño principal" selected/);
+ assert.match(html,/Añadir zona nueva/);
+ assert.doesNotMatch(html,/project-zone-grid|data-action="enter-zone"|value="Varios"|Patio interior|active-project-title/);
+ assert.match(html,/data-action="delete-project"/);
+ a.openSection('planos','A');
+ assert.equal((root.innerHTML.match(/id="workZone"/g)||[]).length,1);
+ assert.match(root.innerHTML,/value="Baño principal" selected/);
+ const change=root.events.change.find(fn=>fn.toString().includes("e.target.id==='workZone'"));
+ change({target:{id:'workContext',value:'B'}});
+ assert.match(root.innerHTML,/Patio interior/);
+ assert.doesNotMatch(root.innerHTML,/Baño principal/);
+ change({target:{id:'workZone',value:'Patio interior'}});
+ assert.equal(a.activeZone(a.dataFor('B')),'Patio interior');
+ a.openSection('mediciones','B');
+ assert.match(root.innerHTML,/value="Patio interior" selected/);
+ a.setPrompt(()=> 'Garaje');
+ await click({target:{closest:()=>({dataset:{action:'create-zone'}})}});
+ assert.equal(a.activeZone(a.dataFor('B')),'Garaje');
+ assert.match(root.innerHTML,/value="Garaje" selected/);
+ assert.ok(!a.projectZones(a.dataFor('A')).includes('Garaje'));
+});
+
+test('v213 · los registros antiguos de Varios siguen disponibles aunque ya no exista esa zona fija',()=>{
+ const a=app(),d=a.dataFor();
+ assert.ok(!a.projectZones(d).includes('Varios'));
+ d.measurements.push({id:'m',name:'Pared',zone:'Varios',result:6,unit:'m²'});
+ a.openSection('mediciones');
+ assert.match(a.element('#projectWorkspace').innerHTML,/value="Varios"[^>]*>Sin zona asignada/);
+ assert.equal(a.zoneFor(d,d.measurements[0]),'Varios');
+ assert.ok(a.setProjectZone(d,'Varios'));
+ assert.match(a.renderMeasurements(),/Pared/);
+ assert.equal(d.measurements.length,1);
 });
