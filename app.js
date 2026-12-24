@@ -2228,7 +2228,7 @@ function cementBill(push,kg,type,size){
  if(type==='grey'&&size===25)push(masonryProducts.cement[0],kg/25,'saco',masonryProducts.cement[1],masonryProducts.cement[2]);
  else packedProduct(push,{name,price},kg,size);
 }
-const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón',electricity:'Electricidad',plumbing:'Fontanería',bathroom:'Mobiliario de baño',miscellaneous:'Varios / otros'};
+const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón',electricity:'Electricidad',plumbing:'Fontanería',bathroom:'Mobiliario de baño',miscellaneous:'Espejos y complementos'};
 const boards={
  normal:['Estándar 250×120×1,3',2.5,6.36],long:['Estándar 300×120×1,3',3,9.24],
  thick:['Estándar 250×120×1,5',2.5,17.17],wet:['Hidrófuga 250×120×1,3',2.5,13.63],
