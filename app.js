@@ -2228,7 +2228,7 @@ function cementBill(push,kg,type,size){
  if(type==='grey'&&size===25)push(masonryProducts.cement[0],kg/25,'saco',masonryProducts.cement[1],masonryProducts.cement[2]);
  else packedProduct(push,{name,price},kg,size);
 }
-const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón',electricity:'Electricidad',plumbing:'Fontanería',bathroom:'Mobiliario de baño',miscellaneous:'Espejos y complementos'};
+const jobs={brick:'Ladrillos',block:'Bloques',drywall:'Yeso laminado · tabique',ceiling:'Yeso laminado · techo',tileWall:'Alicatado',tileFloor:'Solería',render:'Enfoscado',gypsum:'Yeso',concrete:'Hormigón',electricity:'Electricidad',plumbing:'Fontanería',bathroom:'Mobiliario de baño',miscellaneous:'Muebles, espejos y complementos'};
 const boards={
  normal:['Estándar 250×120×1,3',2.5,6.36],long:['Estándar 300×120×1,3',3,9.24],
  thick:['Estándar 250×120×1,5',2.5,17.17],wet:['Hidrófuga 250×120×1,3',2.5,13.63],
@@ -3004,7 +3004,7 @@ function mount(){
  }
  function refresh(){
   q('#mcCalc').inert=!activeZone(d)&&!editing&&!s.measurement;
-  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10],electricity:['installations',0],plumbing:['installations',15],bathroom:['shower',0],miscellaneous:null})[k])+'<span>'+esc(name)+'</span>',k===s.job?'on':'',k)).join('')+'</div>';
+  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10],electricity:['installations',0],plumbing:['installations',15],bathroom:['shower',0],miscellaneous:null})[k])+'<span>'+esc(name)+'</span>',(k==='miscellaneous'?s.job==='bathroom'&&s.installFamily==='bathFurniture':k===s.job&&!(k==='bathroom'&&s.installFamily==='bathFurniture'))?'on':'',k)).join('')+'</div>';
   if(form.innerHTML)remember();
   syncTileSelection(s);form.innerHTML=fields(s,d);preview();
  }
@@ -3418,7 +3418,13 @@ function mount(){
   if(a==='stopCompare'){compare=null;preview();msg('');return}
   if(a==='piece')setPiece(s,k);
   else if(a==='job'){
-   if(k===s.job)return;
+   if(k==='miscellaneous'){
+    if(s.job==='bathroom'&&s.installFamily==='bathFurniture')return;
+    if(s.job==='bathroom'){s.installFamily='bathFurniture';s.installProduct='';clearInstallEntry(s);normalizeInstallation(s);edited();refresh();return;}
+    if(installationJob(s.job)&&s.installRows.length&&!submitted&&!confirm('¿Cambiar de familia de trabajos? Si no guardas esta lista, se perderá.'))return;
+    const link=measure(s.measurement);s={...initial(),job:'bathroom',installFamily:'bathFurniture'};editing=submitted='';compare=null;normalizeInstallation(s);if(installationMeasurementUnit(link))fromMeasurement(link.id);edited();refresh();return;
+   }
+   if(k===s.job){if(k==='bathroom'&&s.installFamily==='bathFurniture'){s.installFamily='sanitary';s.installProduct='';clearInstallEntry(s);normalizeInstallation(s);edited();refresh();}return;}
    if(installationJob(k)||installationJob(s.job)){
     if(installationJob(s.job)&&s.installRows.length&&!submitted&&!confirm('¿Cambiar de familia de trabajos? Si no guardas esta lista, se perderá.'))return;
     const link=measure(s.measurement);s={...initial(),job:k};editing=submitted='';compare=null;
