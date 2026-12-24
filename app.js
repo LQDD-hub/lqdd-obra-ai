@@ -2351,7 +2351,7 @@ function validPurchaseQuantity(x,value){
 function applyPurchaseQuantity(s,x){
  const suggested=x.recommendedQuantity??qty(x),key=quantityKey(s,x),override=s.quantityOverrides?.[key];
  x.recommendedQuantity=suggested;
- x.calculated=override!==undefined&&validPurchaseQuantity(x,override)?number(override):suggested;
+ x.calculated=componentExcluded(s,x)?0:override!==undefined&&validPurchaseQuantity(x,override)?number(override):suggested;
  return x;
 }
 const cost=x=>qty(x)*num(x.unitPrice);
@@ -2795,6 +2795,11 @@ function materialLinePhoto(x){
  }
  return null;
 }
+function componentIndex(s,x){
+ const prefixes=s.job==='ceiling'?['Placa ','Perfil T-45','Clip perimetral','Horquilla','Empalme','Varilla','Tuerca','Arandela','Anclaje','Fijación','Tornillos','Cinta','Pasta','Banda','Sellador','Lana']:s.job==='drywall'?['Placa ','Montante','Canal','Tornillos 3','Tornillos metal','Cinta','Pasta','Banda','Lana']:[];
+ return prefixes.findIndex(p=>x.name.startsWith(p));
+}
+function componentExcluded(s,x){const i=componentIndex(s,x);return i>=0&&s.componentExclusions?.[s.job]?.[i]===true;}
 function systemComponents(s){
  const ceiling=s.job==='ceiling';
  // Las cantidades y la compra siguen dependiendo exclusivamente del cálculo original.
@@ -2807,7 +2812,7 @@ function systemComponents(s){
   ['Placa '+(boards[s.board]?.[0]||'estándar'),choicePhoto(s,'board',s.board)],['Montante C · '+s.profile+' mm',drywallPhoto(3)],['Canal U · '+s.profile+' mm',drywallPhoto(4)],['Tornillos de placa',drywallPhoto(14)],['Tornillos metal-metal',drywallPhoto(15)],
   ['Cinta de juntas',drywallPhoto(16)],['Pasta de juntas',drywallPhoto(17)],['Banda acústica',drywallPhoto(18)],['Lana mineral de '+(Number(s.profile)===48?'40':'60')+' mm'+(s.insulate?'':' (opcional)'),drywallPhoto(Number(s.profile)===48?21:22)]
  ];
- return '<details class="wide mc-system-components" '+(s.systemComponentsOpen?'open':'')+'><summary>Ver componentes del '+(ceiling?'techo':'tabique')+'</summary><div class="mc-system-list">'+components.map(([title,photo])=>'<div class="mc-system-item">'+materialThumb(photo)+'<span>'+esc(title)+'</span></div>').join('')+'</div></details>';
+ return '<details class="wide mc-system-components" '+(s.systemComponentsOpen?'open':'')+'><summary>Ver componentes del '+(ceiling?'techo':'tabique')+'</summary><div class="mc-system-list">'+components.map(([title,photo],i)=>'<label class="mc-system-item">'+materialThumb(photo)+'<span style="flex:1">'+esc(title)+'</span><input type="checkbox" aria-label="Comprar '+esc(title)+'" data-component-buy="'+i+'" style="width:22px;height:22px;flex:none" '+(s.componentExclusions?.[s.job]?.[i]?'':'checked')+'></label>').join('')+'</div></details>';
 }
 function installationFields(s,d){
  normalizeInstallation(s);
@@ -3335,7 +3340,7 @@ function mount(){
   if(k==='Binder'){s.BinderRate=masonryProducts[s.Binder]?.[3]||1.75;s.Override='';s.Litres=''}
   refresh();
  }
- form.addEventListener('change',e=>changeField(e.target));
+ form.addEventListener('change',e=>{const f=e.target;if(f.dataset.componentBuy!==undefined){s.componentExclusions??={};s.componentExclusions[s.job]??={};s.componentExclusions[s.job][f.dataset.componentBuy]=!f.checked;edited();preview();return;}changeField(f);});
  root.addEventListener('click',e=>{
   const b=e.target.closest('[data-mc]');if(!b||!root.isConnected)return;
   const {mc:a,key:k}=b.dataset,items=groups(d).get(k);
