@@ -2363,7 +2363,7 @@ function initial(){
  return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,title:'',installFamily:'',installProduct:'',installAmount:'',installRepeat:1,installPack:1,installWaste:5,installRows:[],installEditing:'',installFromMeasure:false,installName:null,installUnitPrice:null,installDimA:null,installDimB:null,
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
-  sides:1,profile:48,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,tileDimensionUnit:'cm',pack:'',glue:'C2',glueRate:4,grout:.5,
+  sides:1,profile:48,profileLength:3,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,tileDimensionUnit:'cm',pack:'',glue:'C2',glueRate:4,grout:.5,
   tileProduct:'manual',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',tileManualName:'',tileManualFamily:'',tileManualCoverage:'',tileSpacing:'cross2',tileCrossPerPiece:2,tileWedges:false,tileWedgeChoiceVersion:1,tileWorkArea:'',tilePliers:false,
   tileGroutMode:'auto',tileJointWidth:2,tileJointDepth:8,tileGroutFactor:1.6,tileDouble:false,tileBackRate:2,
   tileSkirtingLength:'',tileSkirtingPiece:60,tileSkirtingHeight:8,tileSkirtingPack:4,tileTrimLength:'',tileTrimBar:2.5,tileSealLength:'',tileSealYield:10,
@@ -2523,13 +2523,14 @@ function compute(s){
   note=ceilingBill(s,read,gross,push,items);
  }else if(s.job==='drywall'){
   const [board,bh,price]=boards[s.board],sides=read('sides',1,2);
-  const height=read('height',.1,3),length=dimensions?read('length',.01):(gross+(measured?num(s.structuralOpen):0))/height;
+  const stock=Number(s.profileLength||3); if(![2.5,2.6,2.8,3,3.5,4].includes(stock))throw new RangeError('height');
+  const height=read('height',.1,stock),length=dimensions?read('length',.01):(gross+(measured?num(s.structuralOpen):0))/height;
   const spacing=read('spacing',30,80)/100,prof=s.profile;
-  const count=ceil(length/spacing)+1,bar=height>1.5?count:ceil(count/Math.floor(3/height));
+  const count=ceil(length/spacing)+1,bar=ceil(count/Math.max(1,Math.floor(stock/height)));
   const channels=ceil(length*2/3);
   work=area*sides;
   push('Placa '+board+' cm',work/(1.2*bh),'ud',price,s.board==='wet'?10977540:s.board==='normal'?10043054:null);
-  push('Montante '+prof+' mm · 3 m',bar,'ud',({48:2.4,70:2.95,90:6.60})[prof]);
+  push('Montante '+prof+' mm · '+fmt(stock)+' m',bar,'ud',Math.round(({48:2.4,70:2.95,90:6.60})[prof]*stock/3*100)/100);
   push('Canal '+prof+' mm · 3 m',channels,'ud',({48:2.18,70:3.06,90:5.10})[prof]);
   push('Tornillos 3,5×25',work*20,'ud',.0059);
   push('Tornillos metal-metal',count*2,'ud',.0064);
@@ -2882,7 +2883,7 @@ function fields(s,d){
    '<label class="wide mc-check"><input type="checkbox" name="ceilingInsulate" '+(s.ceilingInsulate?'checked':'')+'> '+materialThumb(drywallPhoto(23))+'<span>Añadir lana mineral de 50 mm</span></label>'+systemComponents(s)+
    '<small class="wide">Estimación de compra, no dimensionamiento estructural. Verifica soporte, anclajes, distancias, juntas y cargas antes de ejecutar. Sin clasificación de fuego acreditada; no válido para zonas húmedas o exterior. Precios orientativos editables por unidad de compra. Confirma los envases, la compatibilidad y las fijaciones con el almacén.</small>';
  }else if(s.job==='drywall'){
-  body='<div class="wide mc-system-heading">'+materialThumb(drywallPhoto(24))+'<strong>Tabique de yeso laminado</strong></div>'+select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',[[48,'48 mm'],[70,'70 mm'],[90,'90 mm']],false)+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> '+materialThumb(drywallPhoto(Number(s.profile)===48?21:22))+'<span>Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</span></label>'+systemComponents(s);
+  body='<div class="wide mc-system-heading">'+materialThumb(drywallPhoto(24))+'<strong>Tabique de yeso laminado</strong></div>'+select('board','Placa (cm)',Object.entries(boards).map(([k,b])=>[k,b[0]]))+select('sides','Revestimiento',[[1,'Una cara'],[2,'Dos caras']],false)+select('profile','Perfil (mm)',[[48,'48 mm'],[70,'70 mm'],[90,'90 mm']],false)+select('profileLength','Longitud montante (m)',[[2.5,'2,50 m'],[2.6,'2,60 m'],[2.8,'2,80 m'],[3,'3,00 m'],[3.5,'3,50 m'],[4,'4,00 m']])+select('spacing','Separación de montantes (cm)',pairs([40,60]))+'<label class="wide mc-check"><input type="checkbox" name="insulate" '+(s.insulate?'checked':'')+'> '+materialThumb(drywallPhoto(Number(s.profile)===48?21:22))+'<span>Añadir lana mineral ('+(Number(s.profile)===48?'40':'60')+' mm)</span></label>'+systemComponents(s);
  }else if(tiles(s)){
   const selected=tileProduct(s),spacing=s.tileSpacing||'none',level=spacing.startsWith('level');
   const check=(key,title)=>'<label class="wide mc-check"><input type="checkbox" name="'+key+'" '+(s[key]?'checked':'')+'> '+title+'</label>';
@@ -3045,7 +3046,7 @@ function mount(){
    bill=quote(s,d,compute(s));
   }catch(e){
    if(!(e instanceof RangeError))throw e;
-   const hint=e.message==='saved'?'Elige una medición en m² o utiliza m² directos.':e.message==='height'&&s.job==='drywall'?'Indica la altura del tabique. Se admiten montantes de hasta 3 m.':messages[e.message]||'Revisa el formato, las dimensiones y los consumos de la pieza.';
+   const hint=e.message==='saved'?'Elige una medición en m² o utiliza m² directos.':e.message==='height'&&s.job==='drywall'?'Indica la altura del tabique. La altura no puede superar la longitud del montante seleccionado.':messages[e.message]||'Revisa el formato, las dimensiones y los consumos de la pieza.';
    box.innerHTML='<p class="mc-help">'+hint+'</p>';return;
   }
   box.innerHTML='<div class="mc-total"><span>'+(bill.installation?bill.items.length+' referencias de compra':fmt(bill.area,4)+' m² netos · '+fmt(bill.waste)+' % merma')+'</span><strong id="mcAmount"></strong><span id="mcRate"></span></div>'+
