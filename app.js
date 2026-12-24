@@ -1149,7 +1149,7 @@ const INSTALL_LABOUR=[
 const installationJob=job=>Object.hasOwn(INSTALL_FAMILIES,job);
 function installationProducts(job,family){return Object.values(INSTALL_PRODUCTS).filter(p=>p.job===job&&(!family||p.family===family))}
 function installationLegacyBathroom(s){return s.job==='plumbing'&&Array.isArray(s.installRows)&&s.installRows.some(r=>INSTALL_PRODUCTS[r.product]?.legacyPlumbing)}
-function installationFamilies(s){return installationLegacyBathroom(s)?{...INSTALL_FAMILIES.plumbing,...INSTALL_FAMILIES.bathroom}:INSTALL_FAMILIES[s.job]}
+function installationFamilies(s){if(s.job==='bathroom')return s.installFamily==='bathFurniture'?{bathFurniture:INSTALL_FAMILIES.bathroom.bathFurniture}:Object.fromEntries(Object.entries(INSTALL_FAMILIES.bathroom).filter(([k])=>k!=='bathFurniture'));return installationLegacyBathroom(s)?{...INSTALL_FAMILIES.plumbing,...INSTALL_FAMILIES.bathroom}:INSTALL_FAMILIES[s.job]}
 function installationStateProducts(s,family){return Object.values(INSTALL_PRODUCTS).filter(p=>(p.job===s.job||installationLegacyBathroom(s)&&p.legacyPlumbing)&&(!family||p.family===family))}
 function installationAllowed(s,p){return p&& (p.job===s.job||s.job==='plumbing'&&p.legacyPlumbing)}
 
@@ -2729,6 +2729,7 @@ function choicePhoto(s,key,val){
  return null;
 }
 function materialThumb(photo){
+ if(photo?.[0]==='furniture')return '<span class="mc-material-thumb" aria-hidden="true"><svg viewBox="0 0 64 64" width="100%" height="100%"><rect width="64" height="64" rx="8" fill="#e9e5df"/><rect x="18" y="4" width="28" height="25" rx="4" fill="#b9d1da" stroke="#82786c" stroke-width="2"/><rect x="9" y="37" width="46" height="22" rx="2" fill="#ae8057"/><path d="M10 48h44M28 43h8M28 53h8" stroke="#725236" stroke-width="2"/><rect x="6" y="32" width="52" height="7" rx="3" fill="#fff"/><path d="M24 33q8 7 16 0" fill="#c4d6db"/><path d="M32 32v-7q0-5 5-5v4" fill="none" stroke="#777" stroke-width="2"/></svg></span>';
  if(photo?.[0]==='shower'&&[0,1].includes(photo[1]))return '<span class="mc-material-thumb mc-shower" style="--mc-photo-x:'+(photo[1]*100)+'%;--mc-photo-y:0%" aria-hidden="true"></span>';
  if(!photo||!['masonry','supplies','drywall','installations'].includes(photo[0])||!Number.isInteger(photo[1])||photo[1]<0||photo[1]>=30)return '';
  const [sheet,i]=photo;
@@ -3004,7 +3005,7 @@ function mount(){
  }
  function refresh(){
   q('#mcCalc').inert=!activeZone(d)&&!editing&&!s.measurement;
-  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10],electricity:['installations',0],plumbing:['installations',15],bathroom:['shower',0],miscellaneous:null})[k])+'<span>'+esc(name)+'</span>',(k==='miscellaneous'?s.job==='bathroom'&&s.installFamily==='bathFurniture':k===s.job&&!(k==='bathroom'&&s.installFamily==='bathFurniture'))?'on':'',k)).join('')+'</div>';
+  q('#mcJobs').innerHTML='<div class="mc-jobs">'+Object.entries(jobs).map(([k,name])=>btn('job',materialThumb(({brick:['masonry',1],block:['masonry',15],drywall:['drywall',24],ceiling:['drywall',25],tileWall:['supplies',18],tileFloor:['supplies',21],render:['supplies',8],gypsum:['supplies',9],concrete:['supplies',10],electricity:['installations',0],plumbing:['installations',15],bathroom:['shower',0],miscellaneous:['furniture',0]})[k])+'<span>'+esc(name)+'</span>',(k==='miscellaneous'?s.job==='bathroom'&&s.installFamily==='bathFurniture':k===s.job&&!(k==='bathroom'&&s.installFamily==='bathFurniture'))?'on':'',k)).join('')+'</div>';
   if(form.innerHTML)remember();
   syncTileSelection(s);form.innerHTML=fields(s,d);preview();
  }
