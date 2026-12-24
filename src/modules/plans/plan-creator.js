@@ -2147,7 +2147,7 @@ function selectedDimension(){
  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1),t=o?.t??.5;
  const delta=drag?.original?len-Math.hypot(drag.original.x2-drag.original.x1,drag.original.y2-drag.original.y1):0;
  return {opening:o||null,door:o?.type==='door'?o:null,
-  label:o?(o.type==='door'?'Puerta':'Ventana')+' · '+fmt(o.width)+' m · eje '+fmt(t*len)+' m':(w.kind==='partition'?'Tabique':'Muro')+' · '+fmt(len)+' m'+(Math.abs(delta)>.004?' ('+(delta>0?'+':'')+fmt(delta)+' m)':'')};
+  label:o?(o.name||((o.type==='door'?'Puerta':'Ventana')+' '+String(current.openings.filter(x=>x.type===o.type).findIndex(x=>x.id===o.id)+1).padStart(2,'0')))+' · '+fmt(o.width)+' m · eje '+fmt(t*len)+' m':(w.name||((w.kind==='partition'?'Tabique':'Muro')+' '+String(current.walls.filter(x=>(x.kind==='partition')===(w.kind==='partition')).findIndex(x=>x.id===w.id)+1).padStart(2,'0')))+' · '+fmt(len)+' m'+(Math.abs(delta)>.004?' ('+(delta>0?'+':'')+fmt(delta)+' m)':'')};
 }
 function pieceOptions(){
  const counts={door:0,window:0,wall:0,partition:0};
@@ -2183,7 +2183,7 @@ function updateDimensionStrip(){
  if(contextHint)contextHint.hidden=!!selected||!!current.background;
  if(objectQuick)objectQuick.hidden=selected?.kind!=='element';
  if(wallQuick)wallQuick.hidden=selected?.kind!=='wall';
- if(label){label.textContent=dim?.label||'Toca una pieza o elígela en la lista';label.title=label.textContent}
+ if(label){label.textContent=dim?.label||'Toca una pieza o elígela en la lista';label.title=label.textContent;const piece=wall||dim?.opening;if(piece){const button=document.createElement('button');button.type='button';button.className='small-button';button.textContent='Nombre';button.onclick=()=>{const name=prompt('Nombre de la pieza',piece.name||'');if(name===null||name.trim()===String(piece.name||''))return;snapshot();piece.name=name.trim().slice(0,60);renderSelection();draw();status('Nombre actualizado. Pulsa Guardar.')};label.append(' ',button)}}
  if(!quick)return;
  const o=dim?.opening,door=dim?.door;
  quick.hidden=!o;const contextDoor=$('#pcDoorPresetQuick',root);if(contextDoor)contextDoor.hidden=!door;if(!o)return;
