@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 function createControlController(context){
-const {$,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace}=context;
+const {$,currentQuoteScope,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace}=context;
 const todayLocal=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const opsExpandedCategories=new Map();
 function opsExpanded(){const id=context.selectedProjectId;if(!opsExpandedCategories.has(id))opsExpandedCategories.set(id,new Set());return opsExpandedCategories.get(id)}
@@ -323,7 +323,7 @@ workspace.addEventListener('click',async e=>{
  if(op==='sign-professional')return signQuote(d,'professional');
  if(op==='sign')return signQuote(d);
  if(op==='share'){
-  const q=d.budgetQuote,amount=quoteAmounts(q,d.budget),text='Presupuesto '+q.number+' · '+q.businessName+' · '+project().name+' · '+fmt(amount.base)+' € sin IVA · Total '+fmt(amount.total)+' € con IVA';
+  const scoped=currentQuoteScope(d),q=scoped.budgetQuote;if(!q)return;const amount=quoteAmounts(q,scoped.budget),text='Presupuesto '+q.number+' · '+q.businessName+' · '+project().name+(scoped.scopeZone?' · '+scoped.scopeZone:'')+' · '+fmt(amount.base)+' € sin IVA · Total '+fmt(amount.total)+' € con IVA';
   if(navigator.share){try{await navigator.share({text});return}catch(err){if(err.name==='AbortError')return}}
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');return
  }

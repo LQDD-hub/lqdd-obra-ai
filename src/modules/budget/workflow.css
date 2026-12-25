@@ -1,0 +1,40 @@
+/* Presupuestos: controles de trabajo compactos, sin modificar la hoja imprimible. */
+.budget-workflow,.budget-flow{min-width:0}
+.budget-workflow .budget-project-heading{padding:10px 12px;margin:10px 0}
+.budget-workflow .budget-document-card{margin:8px 0}
+.budget-workflow .budget-document-card>summary{display:grid;grid-template-columns:minmax(0,1fr) max-content 16px;gap:8px;padding:12px;min-height:64px}
+.budget-workflow .budget-document-card>summary:after{margin:0;text-align:center}
+.budget-workflow .budget-document-card>summary small{font-size:.82rem;line-height:1.35;overflow-wrap:normal}
+.budget-workflow .budget-document-total{font-size:clamp(.85rem,3.8vw,1.05rem)}
+.budget-workflow .budget-lines{padding:0 12px;display:grid;gap:8px}
+.budget-workflow .budget-line-card{padding:12px 0;border-top:1px solid #354c67;min-width:0}
+.budget-workflow .budget-line-info{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start}
+.budget-workflow .budget-line-info b{color:#f5c45b;white-space:nowrap}
+.budget-workflow .budget-line-card>small{display:block;color:#aab8ca;margin-top:4px}
+.budget-workflow .budget-line-actions,.budget-workflow .budget-group-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.budget-workflow .budget-group-actions{padding:0 12px 12px;justify-content:flex-end}
+.budget-workflow .budget-line-actions button,.budget-workflow .budget-group-actions button,.budget-flow button,.budget-workflow .budget-total-actions button{min-height:44px;padding:8px 12px;font-size:.88rem;line-height:1.3;border-radius:10px}
+.budget-workflow .budget-line-actions button{width:auto;min-width:70px}
+.budget-workflow .budget-total-actions{gap:10px;margin-top:14px}
+.budget-workflow .budget-grand-total{padding:12px 14px}
+.budget-flow .quote-builder{padding:14px;margin:12px 0}
+.budget-flow .quote-builder-heading{align-items:center;gap:8px}
+.budget-flow .quote-builder-heading h3{margin:0;font-size:1.15rem}
+.budget-flow .quote-builder-heading p:not(.eyebrow){margin:4px 0 0;font-size:.85rem}
+.budget-flow .quote-builder-heading button{width:auto;flex:none}
+.budget-flow .quote-editor-grid{gap:8px;margin-top:12px}
+.budget-flow .quote-editor-grid>details{padding:0 12px!important;background:#12243a}
+.budget-flow .quote-editor-grid>details>summary{padding:12px 0!important;min-height:44px;font-size:1rem}
+.budget-flow .quote-editor-grid>details>section{padding-bottom:8px}
+.budget-flow .quote-field input,.budget-flow .quote-field textarea{font-size:16px;min-height:44px}
+.budget-flow .quote-final-actions{border:1px solid #405772;border-radius:16px;background:#0d1a2a;margin:16px 0 24px;padding:14px;display:grid;gap:10px}
+.budget-flow .quote-final-actions h3{margin:0;font-size:1.15rem}
+.budget-flow .quote-sign-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.budget-flow .quote-sign-actions button{display:grid;gap:3px;white-space:normal;overflow-wrap:normal}
+.budget-flow .quote-sign-actions small{font-size:.75rem;color:#c6d6e4;font-weight:500}
+.budget-flow .quote-status-label{display:grid;gap:5px;font-weight:600}
+.budget-flow .quote-status-label select{min-height:44px}
+.budget-flow .quote-final-actions .field-help{margin:0;font-size:.8rem}
+.budget-flow .quote-print-final{width:100%;min-height:46px;font-weight:800}
+@media(max-width:360px){.budget-workflow .budget-document-card>summary{gap:6px;padding:10px}.budget-flow .quote-builder,.budget-flow .quote-final-actions{padding:12px}}
+@media print{.budget-flow .quote-builder,.budget-flow .quote-final-actions{display:none!important}}

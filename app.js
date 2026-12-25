@@ -657,7 +657,7 @@ function contextBar(){
  return '<div class="work-context no-print"><label class="work-context-project">Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+zonePicker(dataFor())+'<label class="work-context-section">Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
 }
 workspace.addEventListener('change',e=>{
- if(e.target.id==='workZone'){const d=dataFor();if(currentView==='mano-obra'&&(laborDraft||labourEditingId||$('#labourForm')?.elements?.namedItem('name')?.value)&&!confirm('¿Cambiar de zona? Guarda primero el trabajo si quieres conservarlo.')){e.target.value=activeZone(d);return}if(setProjectZone(d,e.target.value)){editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;updateRoute({measurementId:null});renderModule()}return}
+ if(e.target.id==='workZone'){const d=dataFor();if(currentView==='mano-obra'&&(laborDraft||labourEditingId||$('#labourForm')?.elements?.namedItem('name')?.value)&&!confirm('¿Cambiar de zona? Guarda primero el trabajo si quieres conservarlo.')){e.target.value=activeZone(d);return}if(setProjectZone(d,e.target.value)){editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;if(currentView==='obra'&&activeWorkTab==='presupuestos'){d.budgetQuoteReady=false;updateRoute({quoteOpen:false})}updateRoute({measurementId:null});renderModule()}return}
  if(e.target.id==='workContext')openSection(currentView==='mano-obra'?'mano-obra':activeWorkTab,e.target.value);
  if(e.target.id==='workSection'&&PROJECT_SECTIONS.some(([id])=>id===e.target.value))openSection(e.target.value,selectedProjectId);
 });
@@ -972,22 +972,34 @@ function openMaterialMeasurement(id){$('#mc')?.mc?.load(id)}
 
 // Las compras y los costes de obra deben valorar las mismas referencias y no duplicar el stock.
 // Gestión por obra. El presupuesto usa las mismas líneas redondeadas que el documento.
+// Cada estancia emite su propio documento sin reutilizar números ni firmas de la obra completa.
+function quoteScope(d,zone=activeZone(d)){
+ if(!d||!zone||d.scopeZone)return d;
+ const key='zone:'+zoneKey(zone),view=Object.create(d),state=()=>d.zoneQuotes?.[key],ensure=()=>{d.zoneQuotes??={};return d.zoneQuotes[key]??={}};
+ Object.defineProperties(view,{scopeZone:{value:zone},scopeSource:{value:d},budget:{value:d.budget.filter(x=>zoneFor(d,x)===zone)},journal:{value:(d.journal||[]).filter(x=>x.zone&&zoneKey(x.zone)===zoneKey(zone))}});
+ for(const field of ['budgetQuote','approval','professionalSignature'])Object.defineProperty(view,field,{get:()=>state()?.[field],set:v=>{ensure()[field]=v},configurable:true});
+ return view;
+}
+function currentQuoteScope(d){return currentView==='obra'&&activeWorkTab==='presupuestos'?quoteScope(d):d}
 function nextQuoteNumber(year){
  const prefix=year+'-';
- const last=Math.max(num(localStorage.getItem(accountKey(prefix+'sequence'))),num(localStorage.getItem(accountKey('LQDD-'+prefix+'sequence'))),...Object.values(projectData).map(d=>{
-  const n=String(d?.budgetQuote?.number||'').replace(/^LQDD-(?=\d{4}-\d+$)/,'');
+ const numbers=Object.values(projectData).flatMap(d=>[d.budgetQuote,...Object.values(d.zoneQuotes||{}).map(r=>r.budgetQuote)]).map(q=>{
+  const n=String(q?.number||'').replace(/^LQDD-(?=\d{4}-\d+$)/,'');
   return n.startsWith(prefix)&&/^\d{5,}$/.test(n.slice(prefix.length))?num(n.slice(prefix.length)):0
- }));
+ });
+ const last=Math.max(num(localStorage.getItem(accountKey(prefix+'sequence'))),num(localStorage.getItem(accountKey('LQDD-'+prefix+'sequence'))),...numbers);
  return prefix+String(last+1).padStart(5,'0')
 }
 function issueQuote(d){
  if(d.budgetQuote)return;
- d.budgetQuote=defaultBudgetQuote();
+ const fresh=defaultBudgetQuote(),prior=d.scopeSource?.budgetQuote;d.budgetQuote=prior?{...prior,number:fresh.number,date:fresh.date}:fresh;
  const n=d.budgetQuote.number;
  try{localStorage.setItem(accountKey(n.slice(0,5)+'sequence'),String(Number(n.slice(5))))}catch{}
 }
 function stamp(d){
- return JSON.stringify([project()?.name,d.budgetQuote,d.budget.filter(x=>x.type!=='labor').map(x=>[x.name,x.unit,x.quantity,x.unitPrice])])
+ const parts=[project()?.name,d.budgetQuote,d.budget.filter(x=>x.type!=='labor').map(x=>[x.name,x.unit,x.quantity,x.unitPrice])];
+ if(d.scopeZone)parts.push(d.scopeZone);
+ return JSON.stringify(parts)
 }
 function validStatus(d){return d.approval?.version===stamp(d)?d.approval.state:'Borrador'}
 function professionalStamp(d){
@@ -1009,12 +1021,15 @@ function saveProfessionalSignature(d,version,ink){
 }
 function quoteActions(d){
  const status=validStatus(d);
- return `<section class="ops no-print"><h3>Seguimiento del presupuesto</h3>
- <label>Estado<select id="opsState">${['Borrador','Enviado','Aceptado','Rechazado','Cobrado'].map(s=>'<option '+(s===status?'selected':'')+'>'+s+'</option>').join('')}</select></label>
- <div class="ops-actions"><button data-ops="sign-professional">Firma del profesional</button><button data-ops="sign">Firma del cliente</button><button data-ops="share">Compartir resumen</button><button data-action="workspace-tab" data-tab="control">Ver costes</button></div>
- <small>Cada firma se vincula al presupuesto actual. Al modificarlo, se vuelve a borrador y las firmas dejan de mostrarse. Guarda el PDF firmado antes de editar. Numeración local por año.</small></section>`
+ return `<section class="quote-final-actions no-print" id="quoteFinalActions"><h3>Firmas y envío</h3>
+ <div class="quote-sign-actions"><button type="button" class="small-button" data-ops="sign-professional">Firma profesional <small>${signature(d,'professional')?'Firmado':'Pendiente'}</small></button><button type="button" class="small-button" data-ops="sign">Firma cliente <small>${signature(d)?'Firmado':'Pendiente'}</small></button></div>
+ <label class="quote-status-label">Estado<select id="opsState">${['Borrador','Enviado','Aceptado','Rechazado','Cobrado'].map(s=>'<option '+(s===status?'selected':'')+'>'+s+'</option>').join('')}</select></label>
+ <p class="field-help">Guarda el PDF firmado antes de modificar el documento; los cambios invalidan las firmas.</p>
+ <button type="button" class="small-button" data-ops="share">Compartir resumen</button>
+ <button type="button" class="primary-button quote-print-final" data-action="print-budget-quote">Imprimir / Guardar PDF</button></section>`
 }
 function approve(d,state,ink){
+ d=currentQuoteScope(d);if(!d?.budgetQuote)return;
  if(state!=='Borrador'&&budgetNeedsReview(d))return alert('Revisa las partidas y cálculos pendientes antes de cambiar el estado.');
  if(state!=='Borrador'&&!d.budget.some(x=>x.type!=='labor'))return alert('Añade partidas antes de cambiar el estado.');
  const old=d.approval,keep=validStatus(d)!=='Borrador'&&['Aceptado','Cobrado'].includes(state);
@@ -1023,6 +1038,7 @@ function approve(d,state,ink){
  renderModule()
 }
 function signQuote(d,role='client'){
+ d=currentQuoteScope(d);if(!d?.budgetQuote)return;const source=d.scopeSource||d;
  const professional=role==='professional';
  if(budgetNeedsReview(d))return alert('Revisa las partidas y cálculos pendientes antes de firmar.');
  if(!String(professional?d.budgetQuote.businessName||'':d.budgetQuote.clientName||'').trim())return alert(professional?'Completa el nombre del profesional o empresa para firmar.':'Completa el nombre del cliente para firmar.');
@@ -1039,9 +1055,9 @@ function signQuote(d,role='client'){
  c.onpointermove=e=>{if(e.pointerId===down){ctx.lineWidth=3;ctx.lineTo(...point(e));ctx.stroke();dirty=true}};
  c.onpointerup=c.onpointercancel=()=>down=null;
  cancel.onclick=()=>dialog.close();clear.onclick=()=>{ctx.clearRect(0,0,600,230);dirty=false};
- save.onclick=()=>{if(!dirty||dataFor()!==d||(professional?professionalStamp(d):stamp(d))!==version)return alert('Revisa el documento y firma antes de guardar.');if(professional){if(!saveProfessionalSignature(d,version,c.toDataURL()))return}else approve(d,'Aceptado',c.toDataURL());dialog.close()}
+ save.onclick=()=>{if(!dirty||dataFor()!==source||(d.scopeZone&&activeZone(source)!==d.scopeZone)||(professional?professionalStamp(currentQuoteScope(source)):stamp(currentQuoteScope(source)))!==version)return alert('Revisa el documento y firma antes de guardar.');if(professional){if(!saveProfessionalSignature(d,version,c.toDataURL()))return}else approve(d,'Aceptado',c.toDataURL());dialog.close()}
 }
-const controlController=globalThis.LQDDControlController.createControlController({$,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace,get authEpoch(){return authEpoch},get cloudUser(){return cloudUser},get projectData(){return projectData},get projects(){return projects},get selectedProjectId(){return selectedProjectId}});
+const controlController=globalThis.LQDDControlController.createControlController({$,currentQuoteScope,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace,get authEpoch(){return authEpoch},get cloudUser(){return cloudUser},get projectData(){return projectData},get projects(){return projects},get selectedProjectId(){return selectedProjectId}});
 const {todayLocal,opsExpandedCategories,opsExpanded,closeCostSelection,readClosingAmounts,closeCostField,closeCostsDialog,receiptFields,readReceipt,receiptHasData,receiptDetails,expenseReceiptDialog,expenseReportRange,buildExpenseReport,expenseReportDialog,renderExpense,renderCategoryEntries,renderControl,smallPhoto}=controlController;
 // Versiones locales independientes de las tablas de sincronización.
 const versionTimers=new Map();
@@ -1216,7 +1232,7 @@ async function historyDialog(d){
   const p=recoverVersion(id,rows[Number(b.dataset.index)]);if(p){dialog.close();renderProjects();openSection('control',p.id)}
  };
 }
-const budgetController=globalThis.LQDDBudgetController.createBudgetController({$,budgetAmount,budgetMeasurementId,budgetNeedsReview,budgetPartGroups,budgetPayments,budgetZoneGroups,cents,closeRouteDetail,currentProfile,dataFor,entryZone,esc,expenseAmount,fmt,isMeasurementBudgetLine,issueQuote,materialGroupKey,materialsUI,needsPlanReview,nextQuoteNumber,num,openBudgetReview,openSection,persistData,planReviewLabel,project,quoteActions,quoteAmounts,removeRepeatedHeading,renderModule,reviewNotice,sameLabourDescription,signature,uid,validStatus,zoneFor,zoneKey,get cloudUser(){return cloudUser},get selectedProjectId(){return selectedProjectId}});
+const budgetController=globalThis.LQDDBudgetController.createBudgetController({$,quoteScope,activeZone,budgetAmount,budgetMeasurementId,budgetNeedsReview,budgetPartGroups,budgetPayments,budgetZoneGroups,cents,closeRouteDetail,currentProfile,dataFor,entryZone,esc,expenseAmount,fmt,isMeasurementBudgetLine,issueQuote,materialGroupKey,materialsUI,needsPlanReview,nextQuoteNumber,num,openBudgetReview,openSection,persistData,planReviewLabel,project,quoteActions,quoteAmounts,removeRepeatedHeading,renderModule,reviewNotice,sameLabourDescription,signature,uid,validStatus,zoneFor,zoneKey,get cloudUser(){return cloudUser},get selectedProjectId(){return selectedProjectId}});
 const {defaultBudgetQuote,budgetWorkTitle,zoneBudgetComponent,quoteZoneComponents,budgetComponentName,quotePartComponents,budgetPaymentsHtml,renderProfessionalBudgetQuote,renderBudget}=budgetController;
 let activeVoiceRecognition=null;
 let activeVoiceFormId=null;
@@ -1401,9 +1417,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v242')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v243')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v242');
+   sessionStorage.setItem('lqdd-sw-reloaded','v243');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
