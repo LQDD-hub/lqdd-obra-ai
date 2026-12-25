@@ -1,0 +1,16 @@
+/* Compact management dropdown; selection and deletion are separate touch targets. */
+.project-zone-title{display:block;color:#aabed1;font-weight:650;margin-bottom:.5rem}
+.project-zone-dropdown{margin:0;min-width:0;border:1px solid #53677d;border-radius:12px;background:#101e2e;overflow:hidden}
+.project-zone-dropdown > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:.7rem;cursor:pointer;padding:.85rem .9rem;min-height:44px;font-weight:650;line-height:1.35}
+.project-zone-dropdown > summary::-webkit-details-marker{display:none}
+.project-zone-dropdown > summary::after{content:"";flex:0 0 8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:3px}
+.project-zone-dropdown[open] > summary::after{transform:rotate(225deg)}
+.project-zone-options{border-top:1px solid #35495e}
+.project-zone-option{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:stretch;min-height:48px}
+.project-zone-option+ .project-zone-option{border-top:1px solid #30445a}
+.project-zone-option.is-selected{background:#263c52;box-shadow:inset 3px 0 #f7b157}
+.project-zone-dropdown .project-zone-choice,.project-zone-dropdown .project-zone-trash{min-width:0;min-height:48px;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;cursor:pointer}
+.project-zone-dropdown .project-zone-choice{text-align:left;justify-content:flex-start;padding:.65rem .85rem;font-size:.95rem;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
+.project-zone-dropdown .project-zone-trash{padding:0;display:grid;place-items:center;font-size:1.15rem;color:#f6aaa6;border-left:1px solid #35495e}
+.project-zone-dropdown .project-zone-trash:hover{background:#542b35}
+.project-zone-dropdown summary:focus-visible,.project-zone-dropdown button:focus-visible{outline:2px solid #f7b157;outline-offset:-3px}

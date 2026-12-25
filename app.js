@@ -702,8 +702,18 @@ function createProjectZone(d,name){
 function zonePicker(d,manage=false){
  const current=activeZone(d);
  const count=z=>d.measurements.filter(m=>zoneFor(d,m)===z).length;
- const options=projectZones(d).map(z=>{const n=count(z);return '<option value="'+esc(z)+'" '+(current===z?'selected':'')+'>'+esc(z==='Varios'?'Sin zona asignada':z)+(manage?' · '+n+' '+(n===1?'medición':'mediciones'):'')+'</option>'}).join('');
- return '<div class="project-zone-field no-print"><div class="project-zone-bar" style="display:block"><label for="workZone">'+(manage?'Estancias del proyecto':'Zona de trabajo')+'<select id="workZone"><option value="">Todas las zonas'+(manage?' · '+d.measurements.length+' '+(d.measurements.length===1?'medición':'mediciones'):'')+'</option>'+options+'</select></label></div>'+(manage?'<div class="form-actions"><button type="button" class="small-button" data-action="create-zone">＋ Añadir estancia</button>'+(current?'<button type="button" class="small-button danger-button" data-action="delete-zone">Eliminar estancia</button>':'')+'</div>':(!current&&activeWorkTab!=='control'?'<p class="zone-context-help">Elige una estancia para medir o calcular. Se gestionan desde el resumen del proyecto.</p>':''))+'</div>';
+ const countLabel=n=>n+' '+(n===1?'medición':'mediciones');
+ const label=z=>z==='Varios'?'Sin zona asignada':z||'Todas las zonas';
+ if(manage){
+  const summary=label(current)+' · '+countLabel(current?count(current):d.measurements.length);
+  const rows=['',...projectZones(d)].map(z=>{
+   const name=label(z),selected=current===z;
+   return '<div class="project-zone-option'+(selected?' is-selected':'')+'"><button type="button" class="project-zone-choice" data-action="select-zone" data-zone="'+esc(z)+'" aria-pressed="'+selected+'"><span>'+esc(name+' · '+countLabel(z?count(z):d.measurements.length))+'</span></button>'+(z?'<button type="button" class="project-zone-trash" data-action="delete-zone" data-zone="'+esc(z)+'" aria-label="Eliminar '+esc(name)+'" title="Eliminar '+esc(name)+'">🗑︎</button>':'')+'</div>';
+  }).join('');
+  return '<div class="project-zone-field no-print"><div class="project-zone-bar" style="display:block"><span class="project-zone-title">Estancias del proyecto</span><details id="projectZoneList" class="project-zone-dropdown"><summary><span>'+esc(summary)+'</span></summary><div class="project-zone-options">'+rows+'</div></details></div><div class="form-actions"><button type="button" class="small-button" data-action="create-zone">＋ Añadir estancia</button></div></div>';
+ }
+ const options=projectZones(d).map(z=>'<option value="'+esc(z)+'" '+(current===z?'selected':'')+'>'+esc(label(z))+'</option>').join('');
+ return '<div class="project-zone-field no-print"><div class="project-zone-bar" style="display:block"><label for="workZone">Zona de trabajo<select id="workZone"><option value="">Todas las zonas</option>'+options+'</select></label></div>'+(!current&&activeWorkTab!=='control'?'<p class="zone-context-help">Elige una estancia para medir o calcular. Se gestionan desde el resumen del proyecto.</p>':'')+'</div>';
 }
 function applyLinkedRemoval(d,result){
  const before={...d},next=result.next;
@@ -744,7 +754,7 @@ function clearRemovedRecordState(id,result){
 function deleteProjectZone(d,zone){
  const result=zoneRemoval(d,zone);if(!result)return false;
  const c=result.counts,items=[c.measurements+' mediciones',c.materials+' cálculos de materiales',c.labour+' trabajos de mano de obra',c.budget+' partidas de presupuesto',...(c.openings?[c.openings+' huecos']:[]),...(c.journal?[c.journal+' registros de control']:[])];
- if(!confirm('¿Eliminar «'+zone+'»? Se borrarán '+items.join(', ')+'. Los planos compartidos y los demás datos del proyecto se conservarán. Esta acción no se puede deshacer desde esta pantalla.'))return false;
+ if(!confirm('¿Eliminar «'+(zone==='Varios'?'Sin zona asignada':zone)+'»? Se borrarán '+items.join(', ')+'. Los planos compartidos y los demás datos del proyecto se conservarán. Esta acción no se puede deshacer desde esta pantalla.'))return false;
  const before={...d};Object.assign(d,result.next);
  if(!persistData()){for(const key of Object.keys(d))if(!Object.hasOwn(before,key))delete d[key];Object.assign(d,before);return false}
  const prefix='lqdd-draft:'+selectedProjectId+':',suffix='@'+encodeURIComponent(zone);
@@ -1427,7 +1437,20 @@ workspace.addEventListener('click',async event=>{
  if(action==='open-project'){openSection('resumen',button.dataset.projectId);return}
  if(action==='new-project'){openProjectCreation();return}
  if(!d)return;
- if(action==='delete-zone'){if(currentView==='obra'&&activeWorkTab==='resumen'&&activeZone(d))deleteProjectZone(d,activeZone(d));return}
+ if(action==='select-zone'){
+  if(currentView!=='obra'||activeWorkTab!=='resumen')return;
+  const z=button.dataset.zone;if(typeof z!=='string'||z&&!projectZones(d).includes(z))return;
+  if(z!==activeZone(d)&&!setProjectZone(d,z))return;
+  editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;updateRoute({measurementId:null});
+  renderModule();return;
+ }
+ if(action==='delete-zone'){
+  if(currentView==='obra'&&activeWorkTab==='resumen'&&button.dataset.zone&&projectZones(d).includes(button.dataset.zone)){
+   const wasOpen=$('#projectZoneList')?.open;
+   if(deleteProjectZone(d,button.dataset.zone)&&wasOpen){const list=$('#projectZoneList');if(list)list.open=true}
+  }
+  return;
+ }
  if(action==='create-zone'){
   if(currentView!=='obra'||activeWorkTab!=='resumen')return;
   const name=prompt('Nombre de la estancia (ej. Baño principal, Habitación 2)');
@@ -1486,9 +1509,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v259')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v260')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v259');
+   sessionStorage.setItem('lqdd-sw-reloaded','v260');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

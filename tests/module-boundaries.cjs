@@ -149,7 +149,12 @@ assert.equal(current.createProjectZone(removeDefault.next,'Cocina'),'Cocina');as
 const scope=current.scopeTest('Garaje');
 assert(scope.summary.includes('Resumen · Garaje'));assert(scope.summary.includes('<strong>0</strong><span>Mediciones'));
 assert(scope.menu.includes('Cocina · 1 medición'));assert(scope.menu.includes('Garaje · 0 mediciones'));
-assert(scope.menu.includes('data-action="create-zone"'));assert(scope.menu.includes('data-action="delete-zone"'));
+assert(scope.menu.includes('data-action="create-zone"'));assert(scope.menu.includes('id="projectZoneList"'));
+assert(scope.menu.includes('data-action="delete-zone" data-zone="Garaje"'));
+assert(scope.menu.includes('data-action="delete-zone" data-zone="Cocina"'));
+assert(!scope.menu.includes('data-action="delete-zone" data-zone=""'));
+assert(scope.menu.includes('data-action="select-zone" data-zone="Garaje" aria-pressed="true"'));
+assert(index.includes('zone-picker.css?v=260')&&sw.includes('zone-picker.css?v=260'));
 assert(!scope.department.includes('data-action="create-zone"'));assert(!scope.department.includes('data-action="delete-zone"'));
 assert(scope.measurements.includes('No hay mediciones en Garaje'));assert(scope.measurements.includes('Todas las zonas'));
 const allScope=current.scopeTest('');assert(allScope.summary.includes('<strong>1</strong><span>Mediciones'));
