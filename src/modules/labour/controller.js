@@ -235,6 +235,28 @@ function updateLabourTotal(){
  updateLabourMeasurementStatus(f,dataFor());
 }
 
+// Entrada desde Materiales: conserva la medición, la zona y la cantidad de trabajo, no las cantidades de compra.
+function openFromMaterials(d,items){
+ if(!d||!items?.length)return false;
+ if(items.some(x=>materialNeedsReview(d,x))){alert('Revisa primero el cálculo de materiales.');return false}
+ const x=items[0],linked=d.measurements.find(m=>m.id===x.measurementId),job=x.mcConfig?.job||x.system;
+ const category=({brick:'tabique',block:'bloque',drywall:'pladur',ceiling:'pladur',tileFloor:'solado',tileWall:'alicatado',render:'enfoscado',gypsum:'yeso',concrete:'hormigon'})[job]||explicitLabourCategory(x.workSurface||x.calculationName||'');
+ if(linked){if(needsPlanReview(linked)){alert('Actualiza primero la medición desde Planos.');return false}return openMeasurementLabour(d,linked,category,x.calculationName)}
+ const zone=zoneFor(d,x);if(activeZone(d)!==zone&&!setProjectZone(d,zone))return false;
+ openSection('mano-obra',context.selectedProjectId,{force:true});
+ // Las instalaciones tienen varias cantidades incompatibles: sus sugerencias se muestran por separado.
+ if(['electricity','plumbing','bathroom','miscellaneous'].includes(job))return true;
+ if(category){const unit=LABOUR_CATEGORIES.find(c=>c[0]===category)?.[2]||'m²';context.labourNextDefaults={category,unit,name:x.calculationName||x.workSurface||labourCategoryLabel(category),unitPrice:LABOUR_RATES[category]||20,quantity:unit==='m²'&&num(x.workArea)>0?x.workArea:'',measurementId:null};renderModule()}
+ return true;
+}
+function openMeasurementLabour(d,m,category,name){
+ if(!m||needsPlanReview(m))return false;
+ if(activeZone(d)!==zoneFor(d,m)&&!setProjectZone(d,zoneFor(d,m)))return false;
+ openSection('mano-obra',context.selectedProjectId,{force:true});
+ const f=$('#labourForm');if(!f)return false;context.labourEditingId=null;f.elements.namedItem('measurementId').value=m.id;selectLabourMeasurement(f,d,m);if(category){f.elements.namedItem('category').value=category;f.elements.namedItem('unitPrice').value=LABOUR_RATES[category]||20;if(!explicitLabourCategory(m.name)&&name)f.elements.namedItem('name').value=name}
+ updateLabourTotal();return true;
+}
+
 function handleAction(action,button,d){
  if(action==='select-installation-labour'){
   const row=installationLabourSuggestions(d).find(x=>x.category===button.dataset.id&&(!button.dataset.zone||x.zone===button.dataset.zone));if(!row)return;
@@ -275,15 +297,14 @@ function handleAction(action,button,d){
  }
  if(action==='measurement-labour'){
   const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert('Actualiza primero la medición desde el plano de origen.');
-  if(activeZone(d)!==zoneFor(d,m))setProjectZone(d,zoneFor(d,m));openSection('mano-obra',context.selectedProjectId,{force:true});
-  const f=$('#labourForm');context.labourEditingId=null;f.elements.namedItem('measurementId').value=m.id;selectLabourMeasurement(f,d,m);updateLabourTotal();return
+  openMeasurementLabour(d,m);return
  }
 
 }
 function onFormChange(event){if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;if(!context.labourEditingId)event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';const f=event.target.form,m=dataFor()?.measurements.find(x=>x.id===f.elements.namedItem('measurementId')?.value),name=f.elements.namedItem('name');f.elements.namedItem('unit').value=/^(el|pl)-/.test(event.target.value)?unit:m?.unit||unit;if(name&&(!name.value||m&&name.value===m.name||LABOUR_CATEGORIES.some(c=>sameLabourDescription(c[1],name.value))))name.value=m&&event.target.value===explicitLabourCategory(m.name)?m.name:labourCategoryLabel(event.target.value);updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m)selectLabourMeasurement(event.target.form,dataFor(),m);updateLabourTotal()}
 }
 
-return {installationTask,installationLabourSuggestions,installationLabourCards,LABOUR_CATEGORIES,LABOUR_RATES,labourOptions,readLabourForm,labourSaleLine,labourMeasurementState,labourOption,labourMeasurementOptions,selectLabourMeasurement,updateLabourMeasurementStatus,sameLabourDescription,labourBudgetLink,storeLabourJob,saveLabourForm,labourResultHtml,renderLabourArea,explicitLabourCategory,labourCategory,labourCategoryLabel,labourLinkIssue,confirmLabourLink,speechMeasurementMatch,clearLabourPreview,updateLabourTotal,handleAction,onFormChange,handles:action=>["select-installation-labour","calculate-labour","send-labour-direct","save-labour-draft","clear-labour-draft","link-budget-labour","edit-labour","go-labour-budget","send-labour-budget","send-labour-pending","delete-labour","measurement-labour"].includes(action)};
+return {openFromMaterials,installationTask,installationLabourSuggestions,installationLabourCards,LABOUR_CATEGORIES,LABOUR_RATES,labourOptions,readLabourForm,labourSaleLine,labourMeasurementState,labourOption,labourMeasurementOptions,selectLabourMeasurement,updateLabourMeasurementStatus,sameLabourDescription,labourBudgetLink,storeLabourJob,saveLabourForm,labourResultHtml,renderLabourArea,explicitLabourCategory,labourCategory,labourCategoryLabel,labourLinkIssue,confirmLabourLink,speechMeasurementMatch,clearLabourPreview,updateLabourTotal,handleAction,onFormChange,handles:action=>["select-installation-labour","calculate-labour","send-labour-direct","save-labour-draft","clear-labour-draft","link-budget-labour","edit-labour","go-labour-budget","send-labour-budget","send-labour-pending","delete-labour","measurement-labour"].includes(action)};
 }
 globalThis.LQDDLabourController=Object.freeze({createLabourController});
 })();
