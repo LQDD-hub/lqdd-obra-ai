@@ -736,7 +736,7 @@ function showDashboard(){
 function setHeader(view){
   const item=MODULES[view]||MODULES.inicio;crumb.textContent=view==='obra'&&activeWorkTab!=='resumen'?({control:'Control de obra',planos:'Planos',mediciones:'Mediciones',materiales:'Materiales',presupuestos:'Presupuestos'}[activeWorkTab]||item[0]):item[0];pageTitle.textContent=item[1];
   $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  sidebar.classList.remove('open');
+  setSidebarOpen(false);
 }
 // Una entrada de historial representa la sección, su obra y el detalle abierto.
 const WORK_TABS=new Set(['resumen','control','planos','mediciones','materiales','presupuestos']);
@@ -807,7 +807,7 @@ function showView(view,options={}){
   if(!isProjectActive(selectedProjectId))selectedProjectId=null;
   return showView('proyectos',{replace:!!options.fromBack||!!options.replace,force:true});
  }
- if(!options.fromBack&&sameRoute(prior,target)&&!options.force){sidebar.classList.remove('open');return;}
+ if(!options.fromBack&&sameRoute(prior,target)&&!options.force){setSidebarOpen(false);return;}
  captureRouteUI(prior);
  const nested=!!prior&&prior.view===target.view&&prior.workTab===target.workTab&&prior.projectId===target.projectId&&((!!target.measurementId&&!prior.measurementId)||(target.quoteOpen&&!prior.quoteOpen));
  const route=options.fromBack?{...target,key:options.key||uid(),depth:options.depth||0,nested:!!options.nested}:
@@ -872,7 +872,7 @@ function keepAppHistory(){
 }
 // Do not rewrite the URL before Supabase reads OAuth and confirmation tokens.
 window.addEventListener('popstate',event=>{
- sidebar.classList.remove('open');
+ setSidebarOpen(false);
  const state=event.state;
  // popstate ya ha retrocedido una entrada; si solo cerramos un panel,
  // recupera la misma ruta sin reconstruir el DOM ni perder el borrador.
@@ -885,11 +885,26 @@ window.addEventListener('popstate',event=>{
 $('#appBackButton')?.addEventListener('click',backToPrevious);
 window.addEventListener('keydown',event=>{
   if(event.key==='Escape' && sidebar.classList.contains('open')){
-    sidebar.classList.remove('open');
+    setSidebarOpen(false);
     event.preventDefault();
   }
 });
-$('#menuButton')?.addEventListener('click',()=>sidebar.classList.toggle('open'));
+function setSidebarOpen(open){
+ sidebar.classList.toggle('open',open);
+ const button=$('#menuButton');
+ button?.setAttribute('aria-expanded',String(open));
+ button?.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');
+}
+function dismissSidebarOutside(event){
+ if(!sidebar.classList.contains('open')||sidebar.contains(event.target)||$('#menuButton')?.contains(event.target))return;
+ // First tap dismisses the drawer only, never activates the underlying control.
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ setSidebarOpen(false);
+}
+// Capture before target handlers and delegated navigation can activate the underlying page.
+document.addEventListener('click',dismissSidebarOutside,true);
+$('#menuButton')?.addEventListener('click',()=>setSidebarOpen(!sidebar.classList.contains('open')));
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
 function openProjectCreation(){if(!hasAccount()){openCloudDialog();return}dialog.showModal()}
@@ -1446,9 +1461,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v250')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v251')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v250');
+   sessionStorage.setItem('lqdd-sw-reloaded','v251');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
