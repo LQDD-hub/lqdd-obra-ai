@@ -14,7 +14,7 @@ function darkness(args){
  return Math.min(...values)<(Math.max(...values)<=1?.73:185)
 }
 function extract(list,viewport,OPS){
- const names=new Map(Object.entries(OPS||{}).map(([k,v])=>[v,k])),lines=[],curves=[],polygons=[],rectangles=[],stack=[];
+ const names=new Map(Object.entries(OPS||{}).map(([k,v])=>[v,k])),lines=[],curves=[],doorPaths=[],polygons=[],rectangles=[],stack=[];
  let state={m:Array.from(viewport.transform),width:1,strokeDark:true,fillDark:true,strokeAlpha:1,fillAlpha:1,dashed:false},paths=[],path=null,clipping=false,annotation=0,limited=false,count=0;
  const save=()=>stack.push({...state,m:[...state.m]});
  const restore=()=>{if(stack.length)state=stack.pop()};
@@ -46,6 +46,10 @@ function extract(list,viewport,OPS){
   const sw=Math.abs(state.width)*Math.sqrt(Math.abs(state.m[0]*state.m[3]-state.m[1]*state.m[2]));
   for(const p of paths){
    if(stroke&&state.strokeDark&&state.strokeAlpha>.1&&!state.dashed){
+    if(p.segments.length&&doorPaths.length<1500&&(p.segments.some(s=>s.points)||p.segments.length>=5)){
+     const points=[p.start,...p.segments.flatMap(s=>s.points?s.points.slice(1):[s.b])];
+     if(points.length>=5&&points.length<=600&&points.every(within))doorPaths.push(points);
+    }
     for(const s of p.segments){if(!within(s.a)||!within(s.b))continue;
      if(++count>LIMIT){limited=true;break}
      if(s.points)curves.push(s.points);else lines.push({...s,width:sw});
@@ -85,7 +89,7 @@ function extract(list,viewport,OPS){
    if(name.startsWith('close'))close();paint(/stroke/i.test(name),/fill/i.test(name))
   }
  }
- return {lines,curves,polygons,rectangles,limited};
+ return {lines,curves,doorPaths,polygons,rectangles,limited};
 }
 function distanceTo(p,w){
  const a={x:w.x1,y:w.y1},b={x:w.x2,y:w.y2},v=sub(b,a),len=dot(v,v);if(!len)return dist(p,a);
@@ -184,11 +188,12 @@ function detect(vector,geometry,raster=[],maskedOnly=false){
  const strokes=vector.lines.filter(l=>inside(l.a)&&inside(l.b)).map(l=>({a:metric(l.a),b:metric(l.b),width:l.width*ratio}));
  const all=strokes.filter(l=>dist(l.a,l.b)>.045);
  const curves=vector.curves.filter(c=>c.every(inside)).map(c=>c.map(metric));
- const masked=filledMaskPlan(vector,geometry,metric,inside,curves,all);if(masked)return {...masked,curves,lines:all,dimensions:tickDimensions(all)};
+ const doorPaths=(vector.doorPaths||[]).filter(c=>c.every(inside)).map(c=>c.map(metric));
+ const masked=filledMaskPlan(vector,geometry,metric,inside,curves,all);if(masked)return {...masked,curves,doorPaths,lines:all,dimensions:tickDimensions(all)};
  if(maskedOnly)return null;
  const dimensions=tickDimensions(all);
  const hatch=!vector.limited&&sourceRegion&&hatchedPlan({lines:strokes,curves});
- if(hatch)return {...hatch,hatched:true,curves,lines:all,dimensions};
+ if(hatch)return {...hatch,hatched:true,curves,doorPaths,lines:all,dimensions};
  if(typeof raster==='function')raster=raster();
  const walls=[],pairs=[],add=w=>{if(!walls.some(z=>overlap(w,z)))walls.push(w)};
  // Solid narrow polygons and unusually thick strokes are wall candidates, not confirmed measurements.
@@ -216,7 +221,7 @@ function detect(vector,geometry,raster=[],maskedOnly=false){
  const joined=(a,b)=>a!==b&&Math.abs((a.x2-a.x1)*(b.y2-b.y1)-(a.y2-a.y1)*(b.x2-b.x1))>.04&&[{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}].some(p=>distanceTo(p,b)<.25);
  for(const p of pairs)if(raster.some(r=>overlap(p,r))||[...pairs,...walls].some(w=>joined(p,w)||joined(w,p)))add(p);
  if(walls.length<4)for(const w of singleStrokeWalls(all,geometry))add(w);
- return {walls:walls.slice(0,160),curves,lines:all,dimensions};
+ return {walls:walls.slice(0,160),curves,doorPaths,lines:all,dimensions};
 }
 // Some plotters export a solid wall as a pack of closely spaced parallel
 // strokes. Treat the whole band as one axis, never pair its individual stripes.
@@ -368,6 +373,69 @@ function symbolGaps(walls,geometry){
  }
  return out.slice(0,35);
 }
+// Fit the actual centre of a swing arc rather than assuming it is exactly
+// on the wall axis. This accommodates door frames, offset hinges and CAD pens.
+function fitDoorArc(points){
+ if(points.length<5)return null;
+ const a=points[0],b=points[Math.floor(points.length/2)],c=points.at(-1),u=sub(b,a),v=sub(c,a);
+ const d=2*(u.x*v.y-u.y*v.x);if(Math.abs(d)<1e-8)return null;
+ const center={x:a.x+(dot(u,u)*v.y-dot(v,v)*u.y)/d,y:a.y+(u.x*dot(v,v)-v.x*dot(u,u))/d};
+ const radius=dist(a,center);if(radius<.42||radius>2.65)return null;
+ const angle=p=>Math.atan2(p.y-center.y,p.x-center.x);
+ let sweep=0,previous=angle(a),bad=0;
+ for(const p of points.slice(1)){const next=angle(p),step=Math.atan2(Math.sin(next-previous),Math.cos(next-previous));sweep+=step;previous=next;if(Math.abs(dist(center,p)-radius)>Math.max(.035,radius*.075))bad++}
+ if(bad>points.length*.12||Math.abs(sweep)<Math.PI*65/180||Math.abs(sweep)>Math.PI*115/180)return null;
+ return {center,radius,a,c};
+}
+function doorArcs(geometry){
+ const paths=[...(geometry.doorPaths||[]),...(geometry.curves||[])].filter(p=>Array.isArray(p)&&p.length>=5).slice(0,1800);
+ const arcs=[],add=arc=>{if(arc&&!arcs.some(q=>dist(q.center,arc.center)<.075&&Math.abs(q.radius-arc.radius)<.075&&Math.min(dist(q.a,arc.a)+dist(q.c,arc.c),dist(q.c,arc.a)+dist(q.a,arc.c))<.24))arcs.push(arc)};
+ for(const p of paths)add(fitDoorArc(p));
+ // Some exporters paint consecutive Béziers separately. Pair connected pieces;
+ // the circle and sweep tests below reject corners and unrelated joined paths.
+ const fragments=paths.filter(p=>p.length<=90).slice(0,600);
+ for(let i=0;i<fragments.length;i++)for(let j=i+1;j<fragments.length;j++){
+  const p=fragments[i],q=fragments[j];
+  if(dist(p.at(-1),q[0])<.025)add(fitDoorArc([...p,...q.slice(1)]));
+  else if(dist(p.at(-1),q.at(-1))<.025)add(fitDoorArc([...p,...q.slice(0,-1).reverse()]));
+  else if(dist(p[0],q[0])<.025)add(fitDoorArc([...p].reverse().concat(q.slice(1))));
+  else if(dist(p[0],q.at(-1))<.025)add(fitDoorArc([...q,...p.slice(1)]));
+ }
+
+ return arcs;
+}
+function matchDoorArcs(gaps,geometry){
+ const arcs=doorArcs(geometry),lines=geometry.lines||[],used=new Set();
+ const leafFor=(arc,tip)=>{
+  const tolerance=Math.max(.08,Math.min(.20,arc.radius*.16));
+  return lines.some(l=>Math.abs(dist(l.a,l.b)-arc.radius)<=tolerance&&((dist(l.a,arc.center)<=tolerance&&dist(l.b,tip)<=tolerance)||(dist(l.b,arc.center)<=tolerance&&dist(l.a,tip)<=tolerance)));
+ };
+ const candidates=[];
+ for(const [ai,arc] of arcs.entries())for(const [tip,jamb] of [[arc.a,arc.c],[arc.c,arc.a]]){
+  if(!leafFor(arc,tip))continue;
+  for(const [gi,g] of gaps.entries()){
+   if(g.type==='window')continue;
+   const a={x:g.x1,y:g.y1},b={x:g.x2,y:g.y2},w=dist(a,b);if(w<.42||w>2.65)continue;
+   const tolerance=Math.max(.12,Math.min(.27,w*.22)),radiusError=Math.abs(arc.radius-w);
+   if(radiusError>Math.max(.10,w*.18))continue;
+   for(const [hinge,other,right] of [[a,b,false],[b,a,true]]){
+    const dh=dist(hinge,arc.center),dj=dist(other,jamb);if(dh>tolerance||dj>tolerance)continue;
+    const axis=sub(other,hinge),leaf=sub(tip,arc.center);
+    if(Math.abs(dot(axis,leaf))/(w*arc.radius)>.42)continue;
+    const n={x:-(b.y-a.y)/w,y:(b.x-a.x)/w};
+    candidates.push({ai,gi,right,outside:dot(leaf,n)<0,score:dh+dj+radiusError});
+   }
+  }
+ }
+ const matched=new Set();
+ for(const hit of candidates.sort((a,b)=>a.score-b.score)){
+  if(used.has(hit.ai)||matched.has(hit.gi))continue;
+  const g=gaps[hit.gi];if(!g.type){g.type='door';g.confidence='pdf-vector-arc-leaf';g.right=hit.right;g.outside=hit.outside}
+  used.add(hit.ai);matched.add(hit.gi);
+ }
+ // Store unmatched swing symbols separately: no opening is invented or counted.
+ return arcs.filter((a,i)=>!used.has(i)).map(a=>({x:a.center.x,y:a.center.y,radius:a.radius,leaf:leafFor(a,a.a)||leafFor(a,a.c)})).slice(0,40);
+}
 function classify(g,geometry,orientation){
  const a={x:g.x1,y:g.y1},b={x:g.x2,y:g.y2},w=g.width;if(!(w>.4))return null;
  const u={x:(b.x-a.x)/w,y:(b.y-a.y)/w},n={x:-u.y,y:u.x};
@@ -395,5 +463,5 @@ function classify(g,geometry,orientation){
  if(offsets.some((v,i)=>offsets.slice(i+1).some(q=>Math.abs(q-v)>.03&&Math.abs(q-v)<.24)))return 'window';
  return null;
 }
-return {extract,detect,classify,overlap,openingLabels,dimensionScale,symbolGaps};
+return {extract,detect,classify,overlap,openingLabels,dimensionScale,symbolGaps,matchDoorArcs};
 });

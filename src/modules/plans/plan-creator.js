@@ -170,6 +170,7 @@ function rescaleImportedPlan(plan,factor){
  elements(plan).forEach(o=>xy(o,['x','y','width','depth']));
  (plan.sourceRoomLabels||[]).forEach(o=>xy(o,['x','y']));
  (plan.scanReview?.gaps||[]).forEach(o=>xy(o,['x1','y1','x2','y2','width']));
+ (plan.scanReview?.unmatchedDoorArcs||[]).forEach(o=>xy(o,['x','y','radius']));
  xy(plan.background,['width','height']);
  plan.background.scaleConfirmed=true;plan.background.graphicalScale=false;plan.background.scaleSource='Escala calibrada con una cota real';
  return true;
@@ -435,7 +436,7 @@ function recognizePdfCanvas(canvas,ref,vectors,geometry){
  const V=window.LQDDPlanPdfVector;
  try{
   const result=V.detect(vectors,geometry,()=>readRaster().walls);
-  if(result.hatched||result.masked)return {walls:result.walls,gaps:result.gaps,vectorWalls:result.walls.length};
+  if(result.hatched||result.masked)return {walls:result.walls,gaps:result.gaps,vectorWalls:result.walls.length,unmatchedDoorArcs:V.matchDoorArcs(result.gaps,result)};
   const base=readRaster(),schematic=result.walls.some(w=>w.vectorSource==='pdf-schematic-axis');
   const walls=result.walls.length?(schematic?result.walls:[...result.walls,...base.walls.filter(w=>!result.walls.some(v=>scanWallOverlap(v,w)))]):base.walls;
   const gaps=scanGaps(walls);
@@ -444,9 +445,9 @@ function recognizePdfCanvas(canvas,ref,vectors,geometry){
    const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.25);
    if(match){if(gap.type)match.type=gap.type}else gaps.push(gap)
   }
-  for(const gap of V.symbolGaps?.(walls,result)||[]){const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.22);if(match){match.type='door';match.confidence='pdf-vector-symbol'}else gaps.push(gap)}
-  for(const g of gaps){const type=V.classify(g,result,g);if(type){g.type=type;g.confidence='pdf-vector-symbol'}}
-  return {walls,gaps,vectorWalls:result.walls.length,dimensions:result.dimensions};
+  for(const g of gaps){const type=V.classify(g,result,g);if(type&&!(g.type==='window'&&type==='door')){g.type=type;g.confidence='pdf-vector-symbol'}}
+  const unmatchedDoorArcs=V.matchDoorArcs(gaps,result);
+  return {walls,gaps,vectorWalls:result.walls.length,dimensions:result.dimensions,unmatchedDoorArcs};
  }catch(error){console.warn('Se conserva el reconocimiento visual del PDF.',error);return readRaster()}
 }
 window.LQDDPlanRecognizePdf=recognizePdfCanvas;
@@ -464,7 +465,8 @@ function mergeScan(plan,detected){
   gaps.push({...g,id:uid(),key,state:'pending'});
  }
  const addedGaps=gaps.length-(prev.gaps||[]).length;
- plan.scanReview={pending:!!(newer.length||addedGaps||prev.pending),walls:(prev.walls||0)+newer.length,gaps,scanned:true};
+ const unmatchedDoorArcs=detected.unmatchedDoorArcs??prev.unmatchedDoorArcs??[];
+ plan.scanReview={pending:!!(newer.length||addedGaps||unmatchedDoorArcs.length||prev.pending),walls:(prev.walls||0)+newer.length,gaps,unmatchedDoorArcs,scanned:true};
  return {walls:newer.length,gaps:addedGaps};
 }
 // Las interrupciones entre ejes alineados se mantienen como huecos sin clasificar.
@@ -2341,7 +2343,7 @@ function draw(options={}){
    c.font='600 11px sans-serif';c.textAlign='center';c.fillStyle='#9a4f07';c.fillText(fmt(b.width)+' m', (a.x+z.x)/2,a.y-10);c.save();c.translate(z.x+12,(a.y+z.y)/2);c.rotate(Math.PI/2);c.fillText(fmt(b.height)+' m',0,0);c.restore();c.restore();
   }
  }
- if(!clean&&current.scanReview?.pending&&!drag)paintScanMarkers(c,scanMarkers(current,p=>xy(p,g),g.w,g.h,scanActiveId),scanActiveId);
+ if(!clean&&current.scanReview?.pending&&!drag){paintScanMarkers(c,scanMarkers(current,p=>xy(p,g),g.w,g.h,scanActiveId),scanActiveId);paintUnmatchedDoorArcs(c,current,p=>xy(p,g))}
  if(!clean&&joinGuide){const p=xy(joinGuide,g);c.beginPath();c.arc(p.x,p.y,7,0,Math.PI*2);c.fillStyle='#10b981';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke()}
  if(!clean){updateDimensionStrip();updateHistoryButtons();if(!drag){drawTechnical();updatePiecePreview();}drawSectionLine(c,g);
  if(referenceOnly&&current.background&&underlay&&underlayId===current.background.id){const ref=current.background,p=xy({x:-ref.width/2,y:-ref.height/2},g);c.save();c.globalAlpha=1;c.fillStyle='#f5f7fa';c.fillRect(0,0,g.w,g.h);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(underlay,p.x,p.y,ref.width*scale,ref.height*scale);c.restore()}
@@ -3112,6 +3114,10 @@ function paintScanMarkers(c,markers,activeId){
  }
  c.restore();
 }
+function paintUnmatchedDoorArcs(c,plan,project){
+ if(!plan.scanReview?.pending)return;
+ c.save();for(const arc of plan.scanReview.unmatchedDoorArcs||[]){const p=project(arc);c.beginPath();c.arc(p.x,p.y,11,0,Math.PI*2);c.fillStyle='#b77919';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.fillStyle='#fff';c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('?',p.x,p.y)}c.restore();
+}
 function scanPreviewProjection(plan,entry,w,h,zoom){
  let cx=0,cy=0,ww=plan.background?.width||1,hh=plan.background?.height||1;
  if(zoom&&entry){const g=entry.gap;cx=(g.x1+g.x2)/2;cy=(g.y1+g.y2)/2;ww=hh=Math.max(2.4,g.width*3.1)}
@@ -3133,7 +3139,7 @@ function drawScanPreview(){
   c.strokeStyle='#475569';c.lineCap='round';
   for(const z of current.walls){const a=project({x:z.x1,y:z.y1}),b=project({x:z.x2,y:z.y2});c.lineWidth=Math.max(1,(z.thickness||.15)*k);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke()}
  }
- const markers=scanMarkers(current,project,w,h,scanActiveId);paintScanMarkers(c,markers,scanActiveId);
+ const markers=scanMarkers(current,project,w,h,scanActiveId);paintScanMarkers(c,markers,scanActiveId);paintUnmatchedDoorArcs(c,current,project);
  canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),hit=hitScanMarker(markers,{x:e.clientX-r.left,y:e.clientY-r.top});if(hit){selectScanGap(hit.gap.id);draw()}};
  const legend=$('#pcScanLegend',root);if(legend)legend.textContent=ref&&underlay&&underlayId===ref.id?'Plano original · naranja: hueco seleccionado':'Trazado detectado · naranja: hueco seleccionado';
 }
@@ -3164,6 +3170,7 @@ function renderScanReview(){
   const {gap:g,number}=entry,i=items.findIndex(e=>e.gap.id===g.id),id=safe(g.id),hint=g.type==='door'?'Posible puerta':g.type==='window'?'Posible ventana':'Sin clasificar';
   content+='<div class="pc-scan-nav"><button type="button" class="small-button" data-pc-scan-prev '+(i===0?'disabled':'')+' aria-label="Hueco anterior">‹</button><select id="pcScanSelect" aria-label="Elegir hueco">'+items.map(e=>'<option value="'+safe(e.gap.id)+'" '+(e.gap.id===g.id?'selected':'')+'>Hueco '+e.number+'</option>').join('')+'</select><button type="button" class="small-button" data-pc-scan-next '+(i===items.length-1?'disabled':'')+' aria-label="Hueco siguiente">›</button></div><div class="pc-scan-preview"><canvas id="pcScanPreview" aria-label="Plano con huecos numerados"></canvas><div class="pc-scan-view"><button type="button" class="small-button" data-pc-scan-view="overview" aria-pressed="'+!scanZoom+'">Plano completo</button><button type="button" class="small-button" data-pc-scan-view="zoom" aria-pressed="'+scanZoom+'">Acercar hueco</button></div><small id="pcScanLegend"></small></div><div class="pc-scan-row"><strong>Hueco '+number+' · '+fmt(g.width)+' m'+(calibrated(current)?'':' (provisional)')+' · '+hint+'</strong><div><button type="button" class="primary-button" data-pc-scan-door="'+id+'">Puerta</button><button type="button" class="primary-button" data-pc-scan-window="'+id+'">Ventana</button><button type="button" class="small-button" data-pc-scan-ignore="'+id+'">Descartar</button></div><button type="button" class="small-button" data-pc-scan-locate>Ver hueco en el editor</button></div>';
  }else if(review?.pending)content+='<p class="field-help">No quedan huecos pendientes. Revisa los muros, la escala y las alturas antes de confirmar.</p>';
+ if(review?.pending&&review.unmatchedDoorArcs?.length)content+='<p class="field-help">'+review.unmatchedDoorArcs.length+' arco(s) sin hueco asociado, marcados con ? en el plano. Revisa el original: no se cuentan como puertas.</p>';
  if(!calibrated(current)){
   const ref=current.background,den=Number(ref.scaleDenominator),detected=ref.graphicalScale;
   content+='<p class="field-help">Escala '+(detected?'detectada, pendiente de confirmar'+(den>0?' · 1:'+den:''):'sin calibrar')+'. Comprueba una cota real antes de terminar.</p>'+(detected?'<button type="button" class="primary-button" data-pc-confirm-scale>Usar escala detectada'+(den>0?' · 1:'+den:'')+'</button>':'')+'<button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con un muro</button><details><summary>Calibración por dos puntos</summary><button type="button" class="small-button" data-pc-calibrate>Calibrar con una cota</button></details>';
@@ -3190,7 +3197,7 @@ function reviewScan(){
  if(scanEntries(current).length){showScanReview();status('Revisa cada hueco antes de confirmar. No se descartan sugerencias automáticamente.',true);return false}
  if(!calibrated()){showScanReview();status('Confirma la escala detectada o calibra con una cota antes de terminar.',true);return false}
  if(!current.scanReview?.pending)return true;
- if(!confirm('¿Has revisado las medidas reales, los muros y los huecos? Las alturas y espesores sugeridos deben verificarse en obra.'))return false;
+ if(!confirm('¿Has revisado las medidas reales, los muros y los huecos?'+(current.scanReview?.unmatchedDoorArcs?.length?' Comprueba también los arcos marcados con ?, que no se cuentan como puertas.':'')+' Las alturas y espesores sugeridos deben verificarse en obra.'))return false;
  snapshot();current.scanReview.pending=false;renderScanReview();closeEditorDrawer();draw();status('Revisión confirmada. Pulsa Guardar para conservarla.');return true;
 }
 function organizeWorkspace(){
@@ -3218,7 +3225,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v261</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v262</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
