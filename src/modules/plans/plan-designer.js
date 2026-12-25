@@ -1,10 +1,10 @@
 /* LQDD · Distribuciones locales, sin servicios externos ni cambios de estructura. */
 ((host)=>{
 'use strict';
-const kinds={living:['Salón','#e6dac5'],kitchen:['Cocina','#d3e6de'],bathroom:['Cuarto de baño','#d6e8f4'],bedroom:['Dormitorio','#e3dcf4'],storage:['Trastero','#eadfd1'],laundry:['Lavadero','#d9e3df'],hall:['Pasillo / recibidor','#e8e8e3'],office:['Despacho','#dce9e7'],dining:['Comedor','#f0dfc8'],terrace:['Terraza / patio','#f1e4cb'],other:['Sin definir','#e8ebee']};
+const kinds={livingKitchen:['Salón-cocina','#e5d7c0'],living:['Salón','#e6dac5'],kitchen:['Cocina','#d3e6de'],bathroom:['Cuarto de baño','#d6e8f4'],bedroom:['Dormitorio','#e3dcf4'],storage:['Trastero','#eadfd1'],laundry:['Lavadero','#d9e3df'],hall:['Pasillo / recibidor','#e8e8e3'],office:['Despacho','#dce9e7'],dining:['Comedor','#f0dfc8'],terrace:['Terraza / patio','#f1e4cb'],other:['Sin definir','#e8ebee']};
 const styles=[{id:'comfort',name:'Cómoda',info:'Muebles principales y zona libre para circular.'},{id:'space',name:'Espaciosa',info:'Piezas más compactas y menos muebles.'},{id:'storage',name:'Más almacenamiento',info:'Prioriza armarios y almacenamiento si caben.'},{id:'family',name:'Familiar',info:'Zona de estar, comedor y equipamiento más completo cuando hay espacio.'}];
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-function labelType(s){s=norm(s);if(/\b(cocina|kitchen)\b/.test(s))return 'kitchen';if(/\b(bano|aseo|wc|bathroom|toilet)\b/.test(s))return 'bathroom';if(/\b(dormitorio|habitacion|bedroom|dorm\.?|hab\.?)\b/.test(s))return 'bedroom';if(/\b(salon|estar|living|sala)\b/.test(s))return 'living';if(/\b(lavadero|lavanderia|laundry)\b/.test(s))return 'laundry';if(/\b(trastero|almacen|despensa|vestidor|storage)\b/.test(s))return 'storage';if(/\b(pasillo|recibidor|hall|distribuidor|entrada|corredor)\b/.test(s))return 'hall';if(/\b(despacho|estudio|office)\b/.test(s))return 'office';if(/\b(comedor|dining)\b/.test(s))return 'dining';if(/\b(terraza|balcon|patio|terrace|balcony)\b/.test(s))return 'terrace';return null}
+function labelType(s){s=norm(s);const kitchen=/\b(cocina|kitchen)\b/.test(s),living=/\b(salon|estar|living|sala|comedor|dining)\b/.test(s);if(kitchen&&living)return 'livingKitchen';if(kitchen)return 'kitchen';if(/\b(bano|aseo|wc|bathroom|toilet)\b/.test(s))return 'bathroom';if(/\b(dormitorio|habitacion|bedroom|dorm\.?|hab\.?)\b/.test(s))return 'bedroom';if(/\b(salon|estar|living|sala)\b/.test(s))return 'living';if(/\b(lavadero|lavanderia|laundry)\b/.test(s))return 'laundry';if(/\b(trastero|almacen|despensa|vestidor|storage)\b/.test(s))return 'storage';if(/\b(pasillo|recibidor|hall|distribuidor|entrada|corredor)\b/.test(s))return 'hall';if(/\b(despacho|estudio|office)\b/.test(s))return 'office';if(/\b(comedor|dining)\b/.test(s))return 'dining';if(/\b(terraza|balcon|patio|terrace|balcony)\b/.test(s))return 'terrace';return null}
 function inside(p,pts){let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit}return hit}
 function bounds(pts){const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}}
 function dist(p,a,b){const x=b.x-a.x,y=b.y-a.y,l=x*x+y*y,t=l?Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/l)):0;return Math.hypot(p.x-a.x-x*t,p.y-a.y-y*t)}
@@ -23,6 +23,10 @@ function roomLabelAt(room,labels){
  for(const l of candidates){const text=cleanLabel(l.text),k=norm(text).replace(/[\s/–—-]+/g,'');if(!k)continue;const old=normalized.get(k);if(!old||l.positionedRoom&&!old.positionedRoom)normalized.set(k,{...l,text})}
  const distinct=[...normalized.values()];
  if(distinct.length===1)return distinct[0];
+ // A compound label may also appear as an OCR fragment in the same contour.
+ const combined=distinct.filter(x=>labelType(x.text)==='livingKitchen');
+ if(combined.length===1&&distinct.every(x=>combined.includes(x)||['living','kitchen','dining'].includes(labelType(x.text))))return combined[0];
+
  // A short recognized fragment and the full positioned name may overlap; never choose between separate competing names.
  const full=distinct.filter(x=>distinct.every(y=>x===y||(norm(x.text).startsWith(norm(y.text)+' ')&&Math.hypot(x.x-y.x,x.y-y.y)<.2)));
  return full.length===1?full[0]:null;
@@ -32,11 +36,13 @@ function recognize(plan,rooms){const ranked=[...rooms].sort((a,b)=>b.area-a.area
  const typedName=labelType(named),pdfType=labelType(pdf?.text),evidence=typedName||pdfType|| (items.some(t=>['toilet','shower','rectangularShower','bath','basin','vanity'].includes(t))?'bathroom':items.some(t=>['hob','fridge','counter','sink'].includes(t))?'kitchen':items.some(t=>['bed','singleBed'].includes(t))?'bedroom':items.includes('sofa')?'living':null);
  const b=bounds(r.points),narrow=Math.min(b.right-b.left,b.bottom-b.top)<1.55;
  const ambiguous=!pdf&&(plan.sourceRoomLabels||[]).some(l=>(l.pdfArea>0||labelType(l.text))&&inside(l,r.points));
- const type=saved&&kinds[saved]?saved:evidence|| (pdf||ambiguous?'other':narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
- return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved?'Confirmado':typedName?'Nombre de estancia':pdf?'Texto del PDF / anotación':evidence?'Mobiliario existente':'Sugerencia por forma y superficie',confirmed:!!(saved||evidence||pdf),index:i};
+ const mixed=typedName==='livingKitchen'||pdfType==='livingKitchen';
+ const type=mixed&&(!saved||['living','kitchen','dining','livingKitchen'].includes(saved))?'livingKitchen':saved&&kinds[saved]?saved:evidence|| (pdf||ambiguous?'other':narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
+ return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved&&saved===type?'Confirmado':typedName?'Nombre de estancia':pdf?'Texto del PDF / anotación':evidence?'Mobiliario existente':'Sugerencia por forma y superficie',confirmed:!!(saved||evidence||pdf),index:i};
  });const bedrooms=proposals.filter(r=>r.type==='bedroom'),used=new Set(bedrooms.map(r=>/^dormitorio\s+(\d+)$/i.exec(r.name)?.[1]).filter(Boolean).map(Number));let counter=1;for(const r of bedrooms){if(!/^dormitorio$/i.test(r.name))continue;while(used.has(counter))counter++;r.name='Dormitorio '+counter;used.add(counter++)}return proposals}
 const planName=(plan,r)=>plan.roomNames?.[r.key];
 const recipes={
+ livingKitchen:{comfort:['sofa','tv','fridge','sink','hob','counter','coffeeTable','table','chair','chair','plant'],space:['sofa','tv','fridge','sink','hob','counter','coffeeTable'],storage:['sofa','tv','fridge','sink','hob','counter','counter','coffeeTable','table','chair','chair'],family:['sofa','tv','fridge','sink','hob','counter','table','chair','chair','coffeeTable','chair','chair','plant']},
  living:{comfort:['sofa','tv','coffeeTable','armchair','plant'],space:['sofa','tv','coffeeTable'],storage:['sofa','tv','coffeeTable','wardrobe','plant'],family:['sofa','tv','coffeeTable','armchair','armchair','plant']},
  bedroom:{comfort:['bed','wardrobe','table','chair'],space:['bed','wardrobe'],storage:['bed','wardrobe','wardrobe'],family:['bed','wardrobe','table','chair','plant']},
  kitchen:{comfort:['fridge','sink','counter','hob','counter'],space:['fridge','sink','counter','hob'],storage:['fridge','sink','counter','hob','counter','washer'],family:['fridge','sink','counter','hob','counter','table','chair','chair']},
@@ -58,7 +64,7 @@ function relationshipCost(o,items){
  if(o.type==='armchair'){const tv=nearest(['tv']),sofa=nearest(['sofa']);if(tv&&facing(o,tv)<.50)return Infinity;if(sofa)return Math.abs(d(sofa)-1.65)*1.5+(tv?(1-facing(o,tv))*2:0)}
  if(o.type==='coffeeTable'){const sofa=nearest(['sofa']),tv=nearest(['tv']);if(!sofa)return Infinity;const face=facing(sofa,o);if(face<.75||tv&&d(tv)>Math.hypot(tv.x-sofa.x,tv.y-sofa.y))return Infinity;return Math.abs(d(sofa)-(sofa.depth/2+o.depth/2+.38))*5+(1-face)*3}
  if(o.type==='chair'){const table=nearest(['table','roundTable']);if(!table)return Infinity;const face=facing(o,table);if(face<.82)return Infinity;const a=(table.angle||0)*Math.PI/180,dx=o.x-table.x,dy=o.y-table.y,x=Math.abs(dx*Math.cos(a)+dy*Math.sin(a)),y=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a));const gap=Math.hypot(Math.max(0,x-table.width/2),Math.max(0,y-table.depth/2));if(gap>o.depth/2+.40)return Infinity;return Math.abs(gap-(o.depth/2+.10))*7+(1-face)*3}
- if(kitchenTypes.includes(o.type)){const unit=nearest(kitchenTypes);if(unit){const a=frontOf(o),b=frontOf(unit),parallel=a.x*b.x+a.y*b.y;return Math.abs(d(unit)-(o.width+unit.width)/2-.06)*2+(parallel<.8?.8:0)}}
+ if(kitchenTypes.includes(o.type)){const unit=nearest(kitchenTypes);if(unit){const a=frontOf(o),b=frontOf(unit),parallel=a.x*b.x+a.y*b.y;return Math.abs(d(unit)-(o.width+unit.width)/2-.06)*5+(parallel<.8?.6:0)}}
  return 0;
 }
 function candidatePositions(room,o,profile,index){
@@ -72,33 +78,71 @@ function candidatePositions(room,o,profile,index){
  return list;
 }
 function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements||[]).filter(o=>!o.designerGenerated),wallObstacles=plan.walls.map(wallBox),doors=openingBoxes(plan),furniture=[],unplaced=[],count={};
- for(const room of rooms){const type=room.type,recipe=[...(recipes[type]?.[profile.id]||[])],placed=[],b=bounds(room.points);const inRoom=existing.filter(o=>inside(o,room.points)&&!catalog[o.type]?.[6]);
+ for(const room of rooms){const type=room.type,recipe=[...(recipes[type]?.[profile.id]||[])],b=bounds(room.points);const inRoom=existing.filter(o=>inside(o,room.points)&&!catalog[o.type]?.[6]);
  if(type==='living'&&/comedor|dining/.test(norm(room.name)))recipe.push('table','chair','chair',...(profile.id==='family'?['chair','chair']:[]));
  const nearby=o=>{const radius=Math.hypot(o.width,o.depth)/2+.2;return o.x+radius>=b.left&&o.x-radius<=b.right&&o.y+radius>=b.top&&o.y-radius<=b.bottom};
  const localWalls=wallObstacles.filter(nearby),localExisting=existing.filter(o=>!catalog[o.type]?.[6]&&nearby(o));
- const obstacles=[...localWalls,...doors.filter(nearby),...localExisting,...furniture.filter(nearby)],reserved=[];
+ const obstacles=[...localWalls,...doors.filter(nearby),...localExisting,...furniture.filter(nearby)];
+ const placeRoom=(recipe,bias=0,compactMixed=false,zone=null)=>{
+ const placed=[],reserved=[],missing=[];
  const seenExisting={};for(const o of inRoom)seenExisting[o.type]=(seenExisting[o.type]||0)+1;
  for(let j=0;j<recipe.length;j++){let type=recipe[j];if(type==='bed'&&(/individual|infantil|single/.test(norm(room.name))||room.area<8))type='singleBed';if(seenExisting[type]>0){seenExisting[type]--;continue}
   const equivalent={vanity:['basin'],basin:['vanity'],shower:['rectangularShower','bath'],rectangularShower:['shower','bath'],bed:['singleBed'],singleBed:['bed'],table:['roundTable'],roundTable:['table']};
   const already=(equivalent[type]||[]).find(t=>seenExisting[t]>0);if(already){seenExisting[already]--;continue}
   const alternatives={vanity:['basin'],rectangularShower:['shower']};
   const d=catalog[type];if(!d)continue;const base={type,width:d[2],depth:d[3],height:d[4],name:'',designerGenerated:true,designerRoom:room.key};
-  const fixed=['sink','hob','fridge','washer','toilet','basin','vanity','shower','rectangularShower','bath','bidet'].includes(type),compact=profile.id==='space'&&!fixed&&(type==='table'||type==='sofa'||type==='wardrobe');if(compact){base.width=Math.round(base.width*.82*100)/100;base.depth=Math.round(base.depth*.92*100)/100}
-  let best=null,bestFront=null,score=Infinity;const p=profile.id==='comfort'?0:profile.id==='space'?1:profile.id==='storage'?2:3,needWall=wallTypes.has(type);
+  const fixed=['sink','hob','fridge','washer','toilet','basin','vanity','shower','rectangularShower','bath','bidet'].includes(type),compact=profile.id==='space'&&!fixed&&(type==='table'||type==='sofa'||type==='wardrobe');if(compact||compactMixed&&!fixed&&['sofa','table','coffeeTable','wardrobe','tv'].includes(type)){base.width=Math.round(base.width*.82*100)/100;base.depth=Math.round(base.depth*.92*100)/100}
+  let best=null,bestFront=null,score=Infinity;const p=((profile.id==='comfort'?0:profile.id==='space'?1:profile.id==='storage'?2:3)+bias)%4,needWall=wallTypes.has(type);
   for(const cand of candidatePositions(room,base,profile,j)){
     if(!polygonFits(cand,room.points)||obstacles.some(z=>overlaps(cand,z,z.isOpening?.02:.025))||placed.some(z=>overlaps(cand,z,.09))||reserved.some(z=>overlaps(cand,z,.02)))continue;
+    const kitchenPiece=kitchenTypes.includes(type);
+    const direction=frontOf(cand),back={x:cand.x-direction.x*cand.depth/2,y:cand.y-direction.y*cand.depth/2};
+    const backGap=Math.min(...room.points.map((a,i)=>dist(back,a,room.points[(i+1)%room.points.length])));
+    // Appliances and base cabinets belong against a wall, not as floating islands.
+    if(kitchenPiece&&['kitchen','livingKitchen','laundry'].includes(room.type)){
+     if(backGap>.31||!inside({x:back.x+direction.x*.12,y:back.y+direction.y*.12},room.points))continue;
+    }
+    let zoningCost=0;
+    if(zone){
+     const pos=zone.axis==='x'?(cand.x-b.left)/Math.max(.1,b.right-b.left):(cand.y-b.top)/Math.max(.1,b.bottom-b.top);
+     const kitchenSide=zone.reverse?1-pos:pos;
+     // Keep the kitchen at one end and the sofa/TV at the other; the dining
+     // table may sit in between. Penalize the wrong side, rather than altering walls.
+     const mismatch=kitchenPiece?Math.max(0,kitchenSide-.40):['sofa','tv','coffeeTable','armchair'].includes(type)?Math.max(0,.61-kitchenSide):0;
+     zoningCost=mismatch*35;
+     if(kitchenPiece){const sofa=[...inRoom,...placed].find(o=>o.type==='sofa'),tv=[...inRoom,...placed].find(o=>o.type==='tv');
+      if(sofa&&tv&&dist(cand,sofa,tv)<Math.min(.70,Math.min(cand.width,cand.depth)/2+.34))continue;
+     }else if(type==='tv'){const sofa=[...inRoom,...placed].find(o=>o.type==='sofa');if(sofa&&[...inRoom,...placed].some(o=>kitchenTypes.includes(o.type)&&dist(o,sofa,cand)<Math.min(.70,Math.min(o.width,o.depth)/2+.34)))continue}
+    }
     let front=null;
     // Keep an explicit access zone in front of furniture that needs it.
     if(['wardrobe','toilet','basin','fridge','counter','sink','hob','shower','rectangularShower','vanity','bidet','bed','singleBed','sofa'].includes(type)){const a=cand.angle*Math.PI/180;front={...cand,x:cand.x-Math.sin(a)*(cand.depth/2+.26),y:cand.y+Math.cos(a)*(cand.depth/2+.26),depth:.5,width:Math.min(cand.width,.75)};if(!polygonFits(front,room.points)||localWalls.some(z=>overlaps(front,z))||placed.some(z=>overlaps(front,z))||localExisting.some(z=>overlaps(front,z)))continue}
     const dx=(cand.x-b.left)/Math.max(.1,b.right-b.left),dy=(cand.y-b.top)/Math.max(.1,b.bottom-b.top),edge=Math.min(...room.points.map((a,i)=>dist(cand,a,room.points[(i+1)%room.points.length])));
     let cost=needWall?(cand.wall?0:1.6)+edge*.6:Math.hypot(dx-.5,dy-.5)*1.3;
-    const relation=relationshipCost(cand,[...inRoom,...placed]);if(!Number.isFinite(relation))continue;cost+=relation;
+    const relation=relationshipCost(cand,[...inRoom,...placed]);if(!Number.isFinite(relation))continue;cost+=relation+zoningCost+(kitchenPiece?backGap*4:0);
     cost+=(p===0?dx+dy:p===1?(1-dx)+dy:p===2?dx+(1-dy):(1-dx)+(1-dy))*.65+(Math.sin((cand.x*73.1+cand.y*94.3+j*3+p)*12.7)+1)*.025;
     if(cost<score){score=cost;best=cand;bestFront=front}
   }
-  if(best){delete best.wall;placed.push(best);if(bestFront)reserved.push(bestFront);count[room.key]=(count[room.key]||0)+1;}else if(alternatives[type]?.length&&catalog[alternatives[type][0]])recipe.splice(j+1,0,alternatives[type][0]);else unplaced.push({room:room.name,type});
+  if(best){delete best.wall;placed.push(best);if(bestFront)reserved.push(bestFront);}else if(alternatives[type]?.length&&catalog[alternatives[type][0]])recipe.splice(j+1,0,alternatives[type][0]);else missing.push({room:room.name,type});
  }
- furniture.push(...placed);
+ return {placed,missing};
+ };
+ let chosen;
+ if(type==='livingKitchen'){
+  const essentials=['sofa','tv','fridge','sink','hob','counter'];
+  const score=result=>{const all=[...inRoom,...result.placed],types=new Set(all.map(o=>o.type)),kitchen=all.filter(o=>kitchenTypes.includes(o.type));
+   const span=kitchen.reduce((m,o)=>Math.max(m,...kitchen.map(q=>Math.hypot(o.x-q.x,o.y-q.y))),0);
+   const sink=kitchen.find(o=>o.type==='sink'),hob=kitchen.find(o=>o.type==='hob'),gap=sink&&hob?Math.hypot(sink.x-hob.x,sink.y-hob.y):0;
+   return essentials.filter(t=>types.has(t)).length*100+(['sofa','tv'].every(t=>types.has(t))?50:0)+result.placed.length-result.missing.length*.1-span*2-Math.max(0,gap-1.8)*5;
+  };
+  const kitchenFirst=[...recipe.filter(t=>t==='counter').slice(0,1),'sink','hob','fridge',...recipe.filter(t=>t==='counter').slice(1),...recipe.filter(t=>!['fridge','sink','hob','counter'].includes(t))];
+  const axis=b.right-b.left>=b.bottom-b.top?'x':'y',other=axis==='x'?'y':'x';
+  // Try both ends, then the perpendicular direction and a compact alternative.
+  const options=[[axis,false,kitchenFirst,false],[axis,true,kitchenFirst,false],[other,false,kitchenFirst,false],[other,true,kitchenFirst,false],[axis,false,recipe,true],[axis,true,recipe,true]];
+  for(let i=0;i<options.length;i++){const [axis,reverse,order,compact]=options[i],candidate=placeRoom([...order],i%4,compact,{axis,reverse});if(!chosen||score(candidate)>score(chosen))chosen=candidate;if(i>=1&&score(chosen)>=650&&chosen.missing.length<=1)break}
+ }else chosen=placeRoom([...recipe]);
+ if(chosen.placed.length)count[room.key]=(count[room.key]||0)+chosen.placed.length;
+ furniture.push(...chosen.placed);unplaced.push(...chosen.missing);
  }
  return {...profile,items:furniture,unplaced,count,rooms};
 }

@@ -8,7 +8,7 @@ const core=paths.slice(0,paths.findIndex(x=>x.startsWith('app.js')));
 for(const p of core.filter(x=>/v=2(?:3[0123456789]|4[0123456789])/.test(x)))assert(sw.includes("'./"+p+"'"),'offline asset '+p);
 assert(sw.includes("'./src/modules/control/workflow.css?v=245'"));
 assert(!index.includes('data-view="mano-obra"'));assert.deepEqual([...index.matchAll(/data-home-tab="([^"]+)"/g)].map(x=>x[1]),['mediciones','materiales','mano-obra','presupuestos','control','planos']);assert(!index.includes('IA en preparación'));assert(read('app.js').includes("['mano-obra','Mano de obra']"));
-assert(index.includes('plan-creator.js?v=262')&&sw.includes('plan-creator.js?v=262'));
+assert(index.includes('plan-creator.js?v=264')&&sw.includes('plan-creator.js?v=264'));
 const fixture={measurements:[{id:'m1',name:'Cocina solería',unit:'m²',length:4,width:3,height:0,quantity:1,result:12,zone:'Cocina'}],materials:[{id:'mat1',name:'Azulejo ejemplo',measurementId:'m1',quantity:13,calculated:13,materialUnit:'m²',unitPrice:10,zone:'Cocina'}],budget:[{id:'b1',name:'Suministro',materialId:'mat1',measurementId:'m1',quantity:13,unit:'m²',unitPrice:10}],zones:['Garaje'],budgetQuoteReady:true,budgetQuote:{number:'2026-00001',date:'2026-12-25',businessName:'Empresa ejemplo',vatRate:21,discountRate:0,paymentTerms:'A convenir'},journal:[{kind:'Cobro',units:1,rate:30,date:'2026-01-01'}]};
 function loadApp(source,scriptPaths){
  const instrument=s=>s.replace('return {render,mount,purchaseQuantity,genericMaterialName,measurementJob,previewActions};','return {render,mount,purchaseQuantity,genericMaterialName,measurementJob,previewActions,initial,compute,normalizeInstallation,quote,sum,cost,validPurchaseQuantity};');

@@ -54,3 +54,31 @@ assert(automatic.items.some(o=>o.designerRoom==='k'&&o.type==='hob'));
 assert(automatic.items.some(o=>o.designerRoom==='b'&&o.type==='toilet'));
 assert(automatic.items.some(o=>o.designerRoom==='d'&&o.type==='bed'));
 console.log('PASS automatic placement from positioned PDF names, no manual room assignments.');
+
+// A compound room must contain the equipment of both uses, even for an old
+// plan where the reader had saved the room simply as a kitchen.
+for(const text of ['Salón-cocina','Cocina - salón','Salón comedor cocina','Living / kitchen'])assert.equal(D.labelType(text),'livingKitchen',text);
+assert.equal(D.labelType('Cocina'),'kitchen');assert.equal(D.labelType('Salón-comedor'),'living');
+for(const [w,h] of [[4.8,6],[6,4.8]]){
+ const room=makeRoom('mixed','Salón-cocina','livingKitchen',0,0,w,h);
+ const walls=room.points.map((a,i)=>{const b=room.points[(i+1)%4];return {id:'m'+i,x1:a.x,y1:a.y,x2:b.x,y2:b.y,thickness:.15}});
+ const mixed={walls,openings:[{wallId:'m0',t:.2,width:.9,type:'door'},{wallId:'m2',t:.5,width:1.2,type:'window'}],roomNames:{mixed:'Salón-cocina'},roomUses:{mixed:'kitchen'},elements:[]};
+ const before=JSON.stringify(mixed),identified=D.identify(mixed,[room]);
+ assert.equal(identified[0].type,'livingKitchen');
+ for(const profile of D.styles){
+  const result=D.furnish(mixed,identified,catalog,profile.id),types=result.items.map(o=>o.type);
+  for(const t of ['sofa','tv','fridge','sink','hob','counter'])assert(types.includes(t),profile.id+' '+t);
+  const sofa=result.items.find(o=>o.type==='sofa'),tv=result.items.find(o=>o.type==='tv');
+  assert(facing(sofa,tv)>=.68&&facing(tv,sofa)>=.68);
+  for(const o of result.items){
+   assert(D.polygonFits(o,room.points));assert(D.openingBoxes(mixed).every(box=>!D.overlaps(o,box,.02)));
+   assert(result.items.every(z=>z===o||!D.overlaps(o,z)));
+   if(['fridge','sink','hob','counter'].includes(o.type)){
+    const a=o.angle*Math.PI/180,bx=o.x+Math.sin(a)*o.depth/2,by=o.y-Math.cos(a)*o.depth/2;
+    assert(Math.min(bx,by,w-bx,h-by)<=.311,'Kitchen equipment must be against a wall');
+   }
+  }
+ }
+ assert.equal(JSON.stringify(mixed),before);
+}
+console.log('PASS mixed living/kitchen: four styles, orthogonal layouts, legacy classification, door clearance, sofa-TV orientation and kitchen wall placement.');
