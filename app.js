@@ -11,7 +11,7 @@ const {labourUnitPrice,parseLabourCost,dailyLabourCost,labourCostConfirmed,labou
 const {INSTALL_FAMILIES,INSTALL_PRODUCTS,INSTALL_LABOUR,installationJob,installationProducts,installationLegacyBathroom,installationFamilies,installationStateProducts,installationAllowed,installationMeasurementUnit,installationJobFor,installationProductForRecord}=globalThis.LQDDInstallationCatalog;
 const {budgetNeedsReview,quoteAmounts,budgetAmount,isMeasurementBudgetLine,budgetMeasurementId,removeRepeatedHeading,createBudgetGrouping}=globalThis.LQDDBudgetTotals;
 const {COST_LABELS,COST_CATEGORIES,journalCategory,journalLabel,expenseAmount,journalHours,workerKey,dailyJournalEntry,existingWorkerDay,classifyBudgetCost,costPlan,costBasis,closedCostAmounts,costs,budgetPayments}=globalThis.LQDDControlCosts;
-const {budgetPartGroups,budgetZoneGroups}=createBudgetGrouping({labourLinkIssue});
+const {budgetPartGroups,budgetZoneGroups}=createBudgetGrouping({labourLinkIssue:(...args)=>labourLinkIssue(...args)});
 const workspace = $('#projectWorkspace');
 const content = $('.content');
 const sidebar = $('#sidebar');
@@ -975,237 +975,8 @@ function renderWorkArea(){
 }
 // Catálogo genérico: precios de compra estimados sin IVA (23/12/2026), no tarifas de proveedor.
 // Secciones, diámetros y protecciones los elige el profesional; no se dimensiona la instalación.
-function installationTask(p){
- const id=p.id,f=p.family;
- // [category, countable]: fittings and spare components guide selection but do not count as another installation.
- if(p.job==='electricity'){
-  if(f==='wire')return id.startsWith('data-')?['el-data',false]:['el-wire',true];
-  if(f==='conduit')return ['el-tube',true];
-  if(f==='box')return ['el-box',!id.startsWith('connector-')];
-  if(f==='mechanism')return id.startsWith('socket-')?['el-socket',true]:id.startsWith('switch-')?['el-switch',true]:['el-mechanism',false];
-  if(f==='light')return ['el-lamp',true];
-  if(f==='panel')return id.startsWith('cabinet-')?['el-board',true]:['el-protection',true];
- }else if(p.job==='plumbing'){
-  if(['multilayer','pex','ppr','copper','pressure'].includes(f))return ['pl-pipe',p.unit==='m'];
-  if(f==='drain')return ['pl-drain',p.unit==='m'];
-  if(f==='fitting')return ['pl-pipe',false];
-  if(f==='valve')return id.startsWith('hose-')?['pl-tap',false]:id==='valve-washer'?['pl-appliance',true]:['pl-valve',true];
- }else if(p.job==='bathroom'){
-   if(id.startsWith('trap-'))return id==='trap-shower'?['pl-drain-point',false]:['pl-trap',id==='trap-basin'||id==='trap-sink'];
-   if(id.startsWith('tap-'))return ['pl-tap',true];
-   if(id.startsWith('wc-'))return [id==='wc-mechanism'?'pl-cistern':'pl-wc',true];
-   if(id.startsWith('mirror-'))return ['pl-mirror',true];
-   if(id.startsWith('vanity-'))return ['pl-furniture',true];
-   if(id.startsWith('bathacc-'))return [id==='bathacc-seat'?'pl-seat':'pl-accessory',true];
-   if(id.startsWith('bath-'))return ['pl-bath',true];
-   return [({'basin-basin':'pl-basin','basin-bidet':'pl-bidet','basin-sink':'pl-sink','basin-tray':'pl-tray','basin-screen':'pl-screen'})[id],true];
- }
- return null;
-}
-function installationLabourSuggestions(d){
- const out=new Map();
- for(const x of zoneRecords(d,d.materials||[])){
-  const p=installationProductForRecord(x),task=p&&installationTask(p);if(!task?.[0])continue;
-  const [category,countable]=task,service=INSTALL_LABOUR.find(r=>r[0]===category);if(!service)continue;
-  const zone=zoneFor(d,x),key=category+'|'+zone;
-  const row=out.get(key)||{category,zone,label:service[1],unit:service[2],rate:service[3],quantity:0,materials:[],review:false,accessories:false};
-  const needReview=materialNeedsReview(d,x);row.review||=needReview;row.accessories||=!countable;
-  // v209 records store the required, unrounded quantity divided by the purchase format.
-  // Never count purchased excess, waste or accessory pieces as installation length.
-  const legacyPack=Number(String(x.ref||'').slice(('install-'+p.id+'-').length).split('-')[0]);
-  const pack=p.packs.includes(Number(x.installPack))?Number(x.installPack):p.packs.includes(legacyPack)?legacyPack:1;
-  const net=x.installNet!=null?Number(x.installNet):Number(x.quantity)*pack;
-  if(countable&&!needReview&&Number.isFinite(net)&&net>0)row.quantity+=net;
-  row.materials.push(x.name||p.name);out.set(key,row);
- }
- return [...out.values()].map(row=>({...row,quantity:row.review?'':row.quantity>0?Number(row.quantity.toFixed(3)):'',existing:(d.budget||[]).filter(x=>x.type==='labor'&&x.category===row.category&&zoneFor(d,x)===row.zone).length}));
-}
-function installationLabourCards(d){
- const suggestions=installationLabourSuggestions(d);if(!suggestions.length)return '';
- const groups=['Electricidad','Fontanería','Mobiliario de baño'];
- return '<details class="labour-install-suggestions" open><summary>Trabajos de los materiales de esta obra</summary><p class="field-help">Selecciona un trabajo para revisar su cantidad y tarifa. No se guarda ningún trabajo automáticamente. Los accesorios y las tareas incluidas en otra partida no deben cobrarse dos veces.</p>'+groups.map(label=>{
-  const rows=suggestions.filter(x=>x.label.startsWith(label+' · '));if(!rows.length)return '';
-  return '<h4>'+label+'</h4>'+rows.map(x=>'<div class="labour-install-card"><button type="button" class="small-button labour-install-choice" data-action="select-installation-labour" data-id="'+esc(x.category)+'" data-zone="'+esc(x.zone)+'"><span><strong>'+esc(x.label.split(' · ')[1])+'</strong><small>'+(!activeZone(d)?esc(x.zone)+' · ':'')+(x.review?'Revisar medición':x.quantity?fmt(x.quantity,3)+' '+esc(x.unit)+' estimados':'Indica cantidad')+(x.existing?' · '+x.existing+' guardado(s)':'')+'</small></span><b>'+fmt(x.rate)+' €/'+esc(x.unit)+'</b></button><details><summary>Materiales relacionados</summary><ul>'+[...new Set(x.materials)].map(name=>'<li>'+esc(name)+'</li>').join('')+'</ul>'+(x.accessories?'<small>Los accesorios no suman unidades de ejecución.</small>':'')+'</details></div>').join('');
- }).join('')+'</details>';
-}
-const LABOUR_CATEGORIES=[
- ['alicatado','Colocación de azulejo / alicatado','m²'],
- ['solado','Colocación de solería / pavimento','m²'],
- ['rodapie','Colocación de rodapié','ml'],
- ['tabique','Levantado de tabique de ladrillo','m²'],
- ['bloque','Fábrica de bloque','m²'],
- ['enfoscado','Enfoscado / revoco','m²'],
- ['yeso','Guarnecido y enlucido de yeso','m²'],
- ['pladur','Tabique o trasdosado de Pladur','m²'],
- ['pintura','Pintura de paramentos','m²'],
- ['demolicion','Demolición / picado','m²'],
- ['rozas','Apertura y tapado de rozas','ml'],
- ['hormigon','Vertido y extendido de hormigón','m³'],
- ['impermeabilizacion','Impermeabilización','m²'],
- ['fontanero','Fontanería','h'],['electricista','Electricidad','h'],['otro','Otro trabajo','m²'],...INSTALL_LABOUR.map(([key,label,unit])=>[key,label,unit])
-];
-const LABOUR_RATES={...Object.fromEntries(INSTALL_LABOUR.map(([key,,,rate])=>[key,rate])),fontanero:25,electricista:30,alicatado:25,solado:25,rodapie:7,tabique:22,bloque:20,enfoscado:12,yeso:10,pladur:20,pintura:5,demolicion:12,rozas:8,hormigon:18,impermeabilizacion:10,otro:20};
-function labourOptions(value){
- const option=([key,label])=>'<option value="'+key+'" '+(value===key?'selected':'')+'>'+esc(label)+'</option>';
- return LABOUR_CATEGORIES.filter(c=>!c[0].startsWith('el-')&&!c[0].startsWith('pl-')).map(option).join('')+
-  '<optgroup label="Electricidad">'+INSTALL_LABOUR.filter(c=>c[0].startsWith('el-')).map(option).join('')+'</optgroup>'+
-  '<optgroup label="Fontanería">'+INSTALL_LABOUR.filter(c=>c[1].startsWith('Fontanería ·')).map(option).join('')+'</optgroup>'+
-  '<optgroup label="Mobiliario de baño">'+INSTALL_LABOUR.filter(c=>c[1].startsWith('Mobiliario de baño ·')).map(option).join('')+'</optgroup>';
-}
-function readLabourForm(form,d,editingId=null){
- if(!form||!d||!form.reportValidity())return null;
- const field=name=>String(form.elements.namedItem(name)?.value??'').trim();
- const quantity=Number(field('quantity').replace(',','.')),unitPrice=Number(field('unitPrice').replace(',','.')),unit=field('unit');
- const prior=editingId?d.budget.find(x=>x.type==='labor'&&x.id===editingId):null;
- let personnel;
- if(form.elements.namedItem('costDays')?.value!==undefined){
-  const days=field('costDays'),rate=field('costDailyRate');
-  const plan=dailyLabourCost(days,rate);
-  if(!days&&!rate&&prior&&prior.costBasis!=='day')personnel={costUnitPrice:prior.costUnitPrice??null};
-  else if(plan)personnel={costBasis:'day',...plan,costUnitPrice:null};
-  else{alert('Indica las jornadas previstas (días completos) y el coste diario del equipo, o 0 y 0 si no hay personal contratado.');return null}
- }else{
-  // Compatibilidad con formularios antiguos; los nuevos siempre usan jornadas.
-  const raw=field('costUnitPrice'),costUnitPrice=raw?parseLabourCost(raw):0;
-  if(costUnitPrice===null){alert('Indica un coste de personal válido.');return null}
-  personnel={costUnitPrice};
- }
- if(!field('quantity')||!field('unitPrice')||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitPrice)||unitPrice<0||!['m²','ml','m³','ud','h','jornada'].includes(unit)){alert('Indica una cantidad válida y el precio por unidad.');return null}
- const category=LABOUR_CATEGORIES.find(x=>x[0]===field('category')),measurement=d.measurements?.find(m=>m.id===field('measurementId'));
- if(measurement&&needsPlanReview(measurement)){alert('Actualiza primero la medición desde el plano de origen.');return null}
- if(measurement&&(measurement.unit!==unit||Math.abs(measurement.result-quantity)>.001)&&!confirm('La cantidad o unidad no coincide con la medición seleccionada. ¿Quieres continuar con los valores que has introducido?'))return null;
- return {zone:entryZone(d,{name:field('name'),measurementId:measurement?.id},prior),linkConfirmation:prior?.measurementId===measurement?.id&&prior?.category===category?.[0]?prior?.linkConfirmation||null:null,name:field('name')||category?.[1]||'Trabajo de mano de obra',category:category?.[0]||'otro',categoryLabel:category?.[1]||'Otro trabajo',unit,quantity,unitPrice,...personnel,measurementId:measurement?.id||null,measurementName:measurement?.name||'',editingId};
-}
-function labourSaleLine(d,job){
- return d.budget.find(x=>x.type!=='labor'&&x.source==='labour'&&x.sourceId===job.id);
-}
-function labourMeasurementState(d,id){
- const jobs=id?d.budget.filter(x=>x.type==='labor'&&x.measurementId===id):[];
- const m=d.measurements.find(x=>x.id===id),review=jobs.filter(job=>labourLinkIssue(job,m)).length;
- const sent=jobs.filter(job=>labourSaleLine(d,job)).length,pending=jobs.length-sent;
- return {sent,pending,review,label:review?'⚠ Revisar vinculación':sent&&pending?'✓ '+sent+' en presupuesto · '+pending+' guardado(s)':sent?'✓ En presupuesto':pending?'✓ Guardado':''};
-}
-function labourOption(d,m,selected){
- const status=labourMeasurementState(d,m.id);
- return '<option value="'+esc(m.id)+'" '+(selected===m.id?'selected ':'')+(status.review?'class="labour-review-option" ':status.label?'class="labour-done-option" ':'')+'>'+esc(m.name)+' · '+fmt(m.result)+' '+esc(m.unit)+(status.label?' · '+esc(status.label):'')+'</option>';
-}
-function labourMeasurementOptions(d,measurements,selected){
- const pending=measurements.filter(m=>!labourMeasurementState(d,m.id).label),done=measurements.filter(m=>labourMeasurementState(d,m.id).label);
- return (pending.length?'<optgroup label="Pendientes">'+pending.map(m=>labourOption(d,m,selected)).join('')+'</optgroup>':'')+(done.length?'<optgroup label="Ya añadidas">'+done.map(m=>labourOption(d,m,selected)).join('')+'</optgroup>':'');
-}
-function selectLabourMeasurement(form,d,m){
- if(!form||!m)return;
- const field=name=>form.elements.namedItem(name);
- field('quantity').value=m.result;field('unit').value=m.unit;
- if(!labourEditingId){
-  field('name').value=m.name;
-  const category=explicitLabourCategory(m.name)||'otro';
-  if(category!==field('category').value){field('category').value=category;field('unitPrice').value=LABOUR_RATES[category]||20}
- }
-}
-function updateLabourMeasurementStatus(form,d){
- const status=$('#labourMeasurementStatus');if(!status||!form||!d)return;
- const id=form.elements.namedItem('measurementId')?.value,state=labourMeasurementState(d,id),m=d.measurements.find(x=>x.id===id);
- const prior=d.budget.find(x=>x.type==='labor'&&x.id===labourEditingId);
- const issue=labourLinkIssue({category:form.elements.namedItem('category')?.value,name:form.elements.namedItem('name')?.value,linkConfirmation:prior?.linkConfirmation},m);
- status.classList.toggle('labour-link-warning',!!issue||!!state.review);status.hidden=!state.label&&!issue;status.textContent=[state.label,issue?'⚠ '+issue.message:''].filter(Boolean).join(' · ');
-}
-function sameLabourDescription(a,b){
- const key=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
- return key(a)===key(b);
-}
-function labourBudgetLink(d,job,send){
- // The job holds a sale tariff and an independent optional personnel cost; the quote line only holds its sale entry.
- let line=labourSaleLine(d,job);
- if(!line&&send){line={id:uid(),source:'labour',sourceId:job.id};d.budget.push(line)}
- if(line)Object.assign(line,{zone:zoneFor(d,job),name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice,measurementId:job.measurementId||null});
- job.sentToBudget=!!line;
- return line;
-}
-function storeLabourJob(d,draft,send=false){
- const {editingId,...values}=draft;
- let job=editingId?d.budget.find(x=>x.type==='labor'&&x.id===editingId):null;
- if(editingId&&!job)return null;
- if(!job){job={id:uid(),type:'labor',createdAt:new Date().toISOString(),sentToBudget:false};d.budget.push(job)}
- Object.assign(job,values,{zone:values.zone||entryZone(d,values,editingId?job:null),updatedAt:new Date().toISOString()});
- labourBudgetLink(d,job,send);
- return job;
-}
-function saveLabourForm(d,draft,send){
- if(!d||!draft)return false;
- if(!draft.editingId&&draft.measurementId){
-  const matches=d.budget.filter(x=>x.type==='labor'&&x.measurementId===draft.measurementId&&x.category===draft.category);
-  const existing=matches.find(x=>sameLabourDescription(x.name,draft.name));
-  if(existing){if(!confirm('Este trabajo ya está guardado. ¿Actualizarlo en lugar de duplicarlo?'))return false;draft={...draft,editingId:existing.id};}
-  else if(matches.length&&!confirm('Ya hay un trabajo de este tipo para esta medición. ¿Añadir un trabajo distinto?'))return false;
- }
- if(!confirmLabourLink(d,draft))return false;
- const previous=d.budget;d.budget=previous.map(x=>({...x}));
- const job=storeLabourJob(d,draft,send);
- if(!job){d.budget=previous;alert('El trabajo que intentas editar ya no existe.');return false}
- if(!persistData()){d.budget=previous;return false}
- labourNextDefaults={category:job.category,unit:job.unit,unitPrice:job.unitPrice};
- labourNotice='✓ '+(labourSaleLine(d,job)?'En presupuesto':'Guardado, pendiente de enviar')+' · '+job.name+' · '+fmt(job.quantity*job.unitPrice)+' €';
- laborDraft=null;labourEditingId=null;
- renderModule();return true;
-}
-function labourResultHtml(draft){
- return draft?'<section class="labour-result-card"><div class="panel-heading"><div><p class="eyebrow">RESULTADO PROVISIONAL</p><h3>'+esc(draft.name)+'</h3><p>'+fmt(draft.quantity)+' '+esc(draft.unit)+' × '+fmt(draft.unitPrice)+' €/'+esc(draft.unit)+'</p></div><strong class="budget-total">'+fmt(draft.quantity*draft.unitPrice)+' €</strong></div><p class="field-help">Importe a cobrar: '+fmt(draft.quantity*draft.unitPrice)+' € · Coste de personal contratado: '+fmt(labourCostAmount(draft))+' €</p><p class="field-help">'+(draft.measurementName?'Medición vinculada: '+esc(draft.measurementName):'Cantidad introducida manualmente')+'</p><div class="form-actions"><button type="button" class="primary-button" data-action="save-labour-draft">Guardar solo cálculo</button><button type="button" class="small-button" data-action="clear-labour-draft">Borrar cálculo</button></div></section>':'';
-}
-function renderLabourArea(){
- const d=dataFor(),measurements=zoneRecords(d,d.measurements||[]),saved=zoneRecords(d,(d.budget||[]).filter(x=>x.type==='labor')),editing=saved.find(x=>x.id===labourEditingId)||null;
- const entry=laborDraft||editing||labourNextDefaults||{},categoryValue=entry.category||'alicatado',unitValue=entry.unit||'m²',defaultRate=LABOUR_RATES[categoryValue]||20;
- const pending=saved.filter(job=>!labourSaleLine(d,job));
- const rows=saved.map(x=>{
-  const id=esc(x.id),sent=!!labourSaleLine(d,x),issue=labourLinkIssue(x,d.measurements.find(m=>m.id===x.measurementId));
-  return '<details class="labour-saved-card"><summary><span class="labour-saved-name"><strong>'+esc(x.name)+'</strong>'+(!activeZone(d)?'<small>'+esc(zoneFor(d,x))+'</small>':'')+'<small>'+fmt(x.quantity)+' '+esc(x.unit)+' × '+fmt(x.unitPrice)+' €/'+esc(x.unit)+'</small><small class="'+(issue?'labour-pending':sent?'labour-sent':'labour-pending')+'">'+(issue?'⚠ Revisar vinculación':sent?'✓ En presupuesto':'✓ Guardado · pendiente de enviar')+'</small></span><strong class="labour-saved-amount">'+fmt(x.quantity*x.unitPrice)+' €</strong></summary><div class="labour-saved-actions">'+(sent?'':'<button type="button" class="table-action" data-action="send-labour-budget" data-id="'+id+'">Enviar a presupuesto</button>')+'<button type="button" class="table-action" data-action="edit-labour" data-id="'+id+'">Editar</button><button type="button" class="table-action" data-action="copy-labour" data-id="'+id+'">Guardar en proyecto</button><button type="button" class="table-action danger-text" data-action="delete-labour" data-id="'+id+'">Borrar</button></div></details>';
- }).join('');
- const selectedStatus=labourMeasurementState(d,entry.measurementId);
- const draft=labourResultHtml(laborDraft),daily=dailyPlanFields(entry);
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Calculadora de mano de obra</h3><p>Calcula el precio de ejecución por m², metro lineal, m³ o unidad. No se añade al presupuesto hasta que tú lo decidas.</p></div></div>'+installationLabourCards(d)+'<form id="labourForm" '+(activeZone(d)||editing?'':'inert')+' class="data-form"><div class="form-grid"><label>Tipo de trabajo<select name="category">'+labourOptions(categoryValue)+'</select></label><label>Unidad<select name="unit"><option value="m²" '+(unitValue==='m²'?'selected':'')+'>m² · Metro cuadrado</option><option value="ml" '+(unitValue==='ml'?'selected':'')+'>ml · Metro lineal</option><option value="m³" '+(unitValue==='m³'?'selected':'')+'>m³ · Metro cúbico</option><option value="ud" '+(unitValue==='ud'?'selected':'')+'>ud · Unidad</option><option value="h" '+(unitValue==='h'?'selected':'')+'>h · Hora</option><option value="jornada" '+(unitValue==='jornada'?'selected':'')+'>jornada · Jornada</option></select></label></div><label>Descripción del trabajo<input name="name" maxlength="140" value="'+esc(entry.name||'')+'" placeholder="Ej. Alicatado baño con porcelánico"></label><label>Medición de esta obra (opcional)<select name="measurementId"><option value="">Sin vincular · introducir cantidad</option>'+labourMeasurementOptions(d,measurements,entry.measurementId)+'</select><small id="labourMeasurementStatus" class="labour-measurement-status'+(selectedStatus.review?' labour-link-warning':'')+'" '+(selectedStatus.label?'':'hidden')+'>'+esc(selectedStatus.label)+'</small></label><div class="form-grid"><label>Cantidad<input name="quantity" type="number" min="0.001" step="0.001" value="'+(entry.quantity!=null?esc(entry.quantity):'')+'" placeholder="45" required></label><label>Precio que cobras por unidad (€)<input name="unitPrice" type="number" min="0" step="0.01" value="'+(entry.unitPrice!=null?esc(entry.unitPrice):defaultRate)+'" placeholder="'+defaultRate+'" required></label></div><div class="form-grid"><label>Jornadas previstas<input name="costDays" type="number" min="0" max="10000000000" step="1" value="'+esc(daily.days)+'" inputmode="numeric"></label><label>Coste diario del equipo (€)<input name="costDailyRate" type="number" min="0" max="10000000000" step="0.01" value="'+esc(daily.rate)+'" inputmode="decimal"></label></div><p class="field-help">Coste interno del personal contratado: días × coste total del equipo por día. Si haces tú el trabajo, deja 0 en ambos campos. '+esc(daily.legacy)+'</p><div class="live-total" id="labourLiveTotal">Importe a cobrar: 0,00 € · Coste de personal: 0,00 €</div><div class="labour-primary-actions"><button type="button" class="primary-button" data-action="calculate-labour">Calcular</button><button type="button" class="small-button labour-send-button" data-action="send-labour-direct">Enviar a presupuesto</button><button type="button" class="small-button labour-go-button" data-action="go-labour-budget">Ir a presupuesto</button></div><p id="labourNotice" class="labour-notice" role="status" aria-live="polite" '+(labourNotice?'':'hidden')+'>'+esc(labourNotice)+'</p><p class="field-help">Tarifas editables de ejecución. Referencia de <a href="https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga" target="_blank" rel="noopener">Cronoshare Málaga</a> (21/12/2026) para alicatado y solado 25–40 €/m², fontanería 25–45 €/h y electricidad 30–60 €/h. Las especialidades por trabajo son estimaciones editables basadas en tiempos orientativos y 35 €/h de fontanería o 45 €/h de electricidad (23/12/2026). No incluyen material, IVA, desplazamientos ni obra auxiliar. No sumes tareas parciales ya incluidas en un punto completo. Resto de tarifas estimadas. Confirma la base sin IVA. En Málaga y Andalucía puede variar según obra, formato, preparación y dificultad. Puedes modificarla libremente.</p><p class="formula-note">Importe a cobrar = cantidad × tarifa de venta. Coste de personal = jornadas previstas × coste diario del equipo. Las tarifas son editables y deben revisarse según soporte, formato, preparación, altura, dificultad y condiciones de la obra.</p></form></section><div id="labourResultSlot">'+draft+'</div><section class="module-panel"><div class="panel-heading"><div><h3>Trabajos de mano de obra guardados</h3><p>'+saved.length+' cálculos guardados en esta obra</p></div></div>'+(rows?'<div class="labour-saved-list">'+rows+'</div>'+(pending.length?'<button type="button" class="small-button labour-send-pending" data-action="send-labour-pending">Enviar '+pending.length+' pendiente(s) a presupuesto</button>':''):'<p class="empty-projects">Todavía no has guardado trabajos de mano de obra.</p>')+'</section>';
-}
-function explicitLabourCategory(raw){
- const text=String(raw||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- const installationRules=[
-  [/espejo/,'pl-mirror'],[/mueble de bano|mueble de lavabo/,'pl-furniture'],[/asiento de inodoro/,'pl-seat'],[/montar banera/,'pl-bath'],[/colocar accesorio|toallero|portarrollos/,'pl-accessory'],
-  [/punto de luz/,'el-light-point'],[/punto de enchufe|instalar enchufe/,'el-socket'],[/punto de interruptor|punto de conmutador/,'el-switch'],[/tendido de (cable|conductor)/,'el-wire'],[/cuadro electrico/,'el-board'],[/punto (de )?(tv|datos)/,'el-data'],
-  [/punto de agua|toma de agua/,'pl-water-point'],[/punto de desag[uü]e/,'pl-drain-point'],[/tuberia de desag[uü]e/,'pl-drain'],[/tuberia de agua/,'pl-pipe'],[/montar grifo|cambiar grifo/,'pl-tap'],[/montar lavabo|instalar lavabo/,'pl-basin'],[/montar inodoro|instalar inodoro/,'pl-wc'],[/montar bide/,'pl-bidet'],[/plato de ducha/,'pl-tray'],[/mampara/,'pl-screen'],[/montar llave de paso/,'pl-valve'],[/mecanismo de cisterna/,'pl-cistern'],[/montar sifon/,'pl-trap'],[/toma de (lavadora|lavavajillas)/,'pl-appliance'],[/montar fregadero/,'pl-sink'],[/colocacion de bajante/,'pl-stack']];
- const specific=installationRules.find(([rx])=>rx.test(text))?.[1];if(specific)return specific;
- const rules=[[/demol|picad/,'demolicion'],[/roza|canaleta/,'rozas'],[/impermeab/,'impermeabilizacion'],[/fontaner/,'fontanero'],[/electric/,'electricista'],[/alicat|azulejo|revestimiento ceram/,'alicatado'],[/rodapie/,'rodapie'],[/solado|soleria|paviment/,'solado'],[/pintur/,'pintura'],[/enfosc|revoco/,'enfoscado'],[/pladur|carton yeso|yeso laminado/,'pladur'],[/guarnecido|enlucido|yeso/,'yeso'],[/bloque/,'bloque'],[/ladrillo/,'tabique'],[/hormigon|solera/,'hormigon']];
- return rules.find(([rx])=>rx.test(text))?.[1];
-}
-function labourCategory(raw){return explicitLabourCategory(raw)||(/tabique|pared|muro/i.test(String(raw||''))?'tabique':undefined)}
-function labourCategoryLabel(key){return LABOUR_CATEGORIES.find(c=>c[0]===key)?.[1]||'Otro trabajo'}
-function labourLinkIssue(job,m){
- if(!job||!m)return null;
- const expected=explicitLabourCategory(m.name),description=explicitLabourCategory(job.name),selected=job.category&&job.category!=='otro'?job.category:description;
- const actual=selected&&selected!==expected?selected:description&&description!==expected?description:null;
- if(!expected||!actual)return null;
- const key=JSON.stringify([m.id,expected,actual,selected,description]);
- if(job.linkConfirmation===key)return null;
- return {key,expected,actual,message:'«'+m.name+'» parece corresponder a '+labourCategoryLabel(expected)+', pero el trabajo es '+labourCategoryLabel(actual)+'.'};
-}
-function confirmLabourLink(d,draft){
- const m=d.measurements.find(x=>x.id===draft.measurementId),issue=labourLinkIssue(draft,m);
- if(!issue)return true;
- if(!confirm(issue.message+' ¿Es intencionado utilizar esta medición para este trabajo distinto? Si no, cambia la medición o el tipo de trabajo.'))return false;
- draft.linkConfirmation=issue.key;return true;
-}
-function speechMeasurementMatch(raw,measurements){
- const normalize=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
- const text=' '+normalize(raw)+' ',matches=measurements.map(m=>({m,name:normalize(m.name)})).filter(x=>x.name&&text.includes(' '+x.name+' ')).sort((a,b)=>b.name.length-a.name.length);
- if(!matches.length||matches[1]?.name.length===matches[0].name.length)return null;
- return matches[0].m;
-}
-function clearLabourPreview(){laborDraft=null;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');if(slot)slot.innerHTML='';if(notice){notice.hidden=true;notice.textContent=''}}
-function updateLabourTotal(){
- const f=$('#labourForm');if(!f)return;
- const q=num(f.elements.namedItem('quantity').value),p=num(f.elements.namedItem('unitPrice').value),o=$('#labourLiveTotal');
- const days=f.elements.namedItem('costDays')?.value,rate=f.elements.namedItem('costDailyRate')?.value,plan=dailyLabourCost(days,rate),prior=dataFor()?.budget.find(x=>x.id===labourEditingId&&x.type==='labor');
- const cost=plan?plan.costDays*plan.costDailyRate:days===undefined?q*(parseLabourCost(f.elements.namedItem('costUnitPrice')?.value)??0):!days&&!rate&&prior?labourCostAmount(prior):null;
- if(o)o.textContent='Importe a cobrar: '+fmt(q*p)+' € · Coste de personal: '+(cost===null?'Completa las jornadas y el coste diario':fmt(cost)+' €');
- updateLabourMeasurementStatus(f,dataFor());
-}
+const labourController=globalThis.LQDDLabourController.createLabourController({$,INSTALL_LABOUR,activeZone,dailyLabourCost,dailyPlanFields,dataFor,entryZone,esc,fmt,installationProductForRecord,labourCostAmount,materialNeedsReview,needsPlanReview,num,openBudgetReview,openSection,parseLabourCost,persistData,renderModule,setProjectZone,uid,zoneFor,zoneRecords,get laborDraft(){return laborDraft},set laborDraft(value){laborDraft=value},get labourEditingId(){return labourEditingId},set labourEditingId(value){labourEditingId=value},get labourNextDefaults(){return labourNextDefaults},set labourNextDefaults(value){labourNextDefaults=value},get labourNotice(){return labourNotice},set labourNotice(value){labourNotice=value},get selectedProjectId(){return selectedProjectId}});
+const {installationTask,installationLabourSuggestions,installationLabourCards,LABOUR_CATEGORIES,LABOUR_RATES,labourOptions,readLabourForm,labourSaleLine,labourMeasurementState,labourOption,labourMeasurementOptions,selectLabourMeasurement,updateLabourMeasurementStatus,sameLabourDescription,labourBudgetLink,storeLabourJob,saveLabourForm,labourResultHtml,renderLabourArea,explicitLabourCategory,labourCategory,labourCategoryLabel,labourLinkIssue,confirmLabourLink,speechMeasurementMatch,clearLabourPreview,updateLabourTotal}=labourController;
 function renderPlans(){
  return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG · DXF</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><label class="upload-button dxf-upload" for="projectDxfFile">＋ Importar DXF (AutoCAD)</label><input id="projectDxfFile" type="file" accept=".dxf,application/dxf,application/x-dxf" hidden><section id="dxfImportPanel" class="dxf-import-panel" hidden></section><p class="field-help">PDF e imágenes: máximo 20 MB por archivo. Los originales se guardan de forma privada en tu cuenta cuando hay conexión; sin conexión, quedan pendientes en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
 }
@@ -1450,340 +1221,8 @@ function signQuote(d,role='client'){
  cancel.onclick=()=>dialog.close();clear.onclick=()=>{ctx.clearRect(0,0,600,230);dirty=false};
  save.onclick=()=>{if(!dirty||dataFor()!==d||(professional?professionalStamp(d):stamp(d))!==version)return alert('Revisa el documento y firma antes de guardar.');if(professional){if(!saveProfessionalSignature(d,version,c.toDataURL()))return}else approve(d,'Aceptado',c.toDataURL());dialog.close()}
 }
-const todayLocal=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const opsExpandedCategories=new Map();
-function opsExpanded(){const id=selectedProjectId;if(!opsExpandedCategories.has(id))opsExpandedCategories.set(id,new Set());return opsExpandedCategories.get(id)}
-
-// Preseleccionar exclusivamente costes existentes; preservar los importes revisados al reabrir.
-function closeCostSelection(d,current){
- let prior=d.costClosure?.amounts||{};
- const sameBasis=d.costClosure?.basis===current.basis;
- if(prior.transport===undefined&&prior.other!==undefined){
-  const combined=parseLabourCost(prior.other)??0;
-  const transport=cents(Math.min(Math.max(current.planned.transport,current.journal.transport),Math.max(0,combined-current.journal.other)));
-  prior={...prior,transport,other:cents(combined-transport)};
- }
- const defaults={},visible=[];
- for(const k of COST_CATEGORIES){
-  const previous=parseLabourCost(prior[k]);
-  defaults[k]=cents(Math.max(current.journal[k],sameBasis&&previous!==null?previous:Math.max(current.forecast[k],previous??0)));
-  if(defaults[k]>0||current.forecast[k]>0)visible.push(k);
- }
- return {defaults,visible};
-}
-function readClosingAmounts(visible,getValue,journal){
- const active=new Set(visible);
- return closedCostAmounts(Object.fromEntries(COST_CATEGORIES.map(k=>[k,active.has(k)?getValue(k):0])),journal);
-}
-function closeCostField(k,current,amount){
- return `<label class="ops-final-cost"><strong>${COST_LABELS[k]}</strong><small>Previsto: ${fmt(current.planned[k])} € · Anotado: ${fmt(current.journal[k])} €</small><span>Coste definitivo (€)</span><input name="${k}" type="number" step=".01" min="${current.journal[k]}" max="10000000000" value="${amount.toFixed(2)}" required inputmode="decimal"></label>`;
-}
-function closeCostsDialog(d){
- const current=costs(d),dialog=document.createElement('dialog'),selection=closeCostSelection(d,current),visible=new Set(selection.visible);
- const missing=COST_CATEGORIES.filter(k=>!visible.has(k));
- dialog.className='dialog save-target ops ops-close-dialog';
- dialog.innerHTML=`<form><h3 tabindex="-1" autofocus>Confirmar cierre de costes</h3><p class="ops-close-intro">${visible.size?'Importes rellenados automáticamente. Revisa solo los gastos que correspondan a esta obra.':'No se han registrado costes de materiales, personal, transporte ni otros gastos.'}</p>
- <div class="ops-close-fields">${selection.visible.map(k=>closeCostField(k,current,selection.defaults[k])).join('')}</div>
- ${missing.length?`<details class="ops-add-cost"><summary>¿Falta algún coste?</summary><p>Añade una categoría solo si tienes un gasto sin registrar.</p><div class="ops-add-cost-buttons">${missing.map(k=>`<button type="button" data-add-close-cost="${k}">+ ${COST_LABELS[k]}</button>`).join('')}</div></details>`:''}
- <div class="ops-close-preview" aria-live="polite"></div><p class="ops-close-confirm-note">Al confirmar, declaras que se han incluido todos los costes reales de la obra, sin duplicados. Este cierre es interno.</p>
- <div class="ops-actions"><button type="button" data-cancel-close>Cancelar</button><button type="submit" class="ops-confirm-close">Confirmar cierre</button></div></form>`;
- document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
- dialog.querySelector('h3')?.focus({preventScroll:true});dialog.scrollTop=0;
- const form=dialog.querySelector('form'),preview=dialog.querySelector('.ops-close-preview'),fields=form.querySelector('.ops-close-fields');
- const read=()=>readClosingAmounts(visible,k=>form.elements.namedItem(k)?.value,current.journal);
- function refresh(){
-  const m=read();if(!m){preview.textContent='Introduce importes válidos, no inferiores al diario. Si el diario contiene un error, corrígelo antes.';return}
-  const total=cents(COST_CATEGORIES.reduce((n,k)=>n+m[k],0));preview.innerHTML='<strong>Coste definitivo: '+fmt(total)+' €</strong>'+(current.hasQuote?'<strong>Resultado antes de impuestos: '+fmt(cents(current.q.base-total))+' €</strong>':'');
- }
- form.addEventListener('input',refresh);refresh();
- form.addEventListener('click',e=>{
-  const button=e.target.closest('[data-add-close-cost]');if(!button)return;
-  const k=button.dataset.addCloseCost;if(!COST_CATEGORIES.includes(k)||visible.has(k))return;
-  visible.add(k);fields.insertAdjacentHTML('beforeend',closeCostField(k,current,selection.defaults[k]));button.remove();
-  const extra=form.querySelector('.ops-add-cost');if(extra&&!extra.querySelector('[data-add-close-cost]'))extra.remove();
-  form.querySelector('.ops-close-intro').textContent='Revisa los costes de esta obra antes de cerrar.';
-  refresh();form.elements.namedItem(k)?.focus();
- });
- dialog.querySelector('[data-cancel-close]').onclick=()=>dialog.close();
- form.onsubmit=e=>{
-  e.preventDefault();const latest=costs(d),amounts=read();
-  if(d!==dataFor()||latest.basis!==current.basis||latest.hasQuote!==current.hasQuote||latest.q.base!==current.q.base){alert('Los importes han cambiado. Abre de nuevo el cierre para revisar los datos actualizados.');dialog.close();return}
-  if(!amounts)return;
-  const old=d.costsComplete,oldClosure=d.costClosure;d.costsComplete=true;d.costClosure={amounts,basis:latest.basis,confirmedAt:new Date().toISOString()};
-  if(!persistData()){if(old===undefined)delete d.costsComplete;else d.costsComplete=old;if(oldClosure===undefined)delete d.costClosure;else d.costClosure=oldClosure;return}
-  dialog.close();renderModule();
- };
-}
-function receiptFields(v={}){
- return `<div class="ops-fields"><label>Emisor / acreedor (opcional)<input name="receiptIssuer" maxlength="160" value="${esc(v.issuer||'')}"></label><label>NIF del emisor (opcional)<input name="receiptTaxId" maxlength="30" value="${esc(v.issuerTaxId||'')}"></label><label>N.º de factura o justificante<input name="receiptDocument" maxlength="100" value="${esc(v.document||'')}"></label><label>Fecha del justificante (opcional)<input type="date" name="receiptDate" value="${esc(v.date||'')}"></label><label>IVA según justificante (€)<input name="receiptVat" type="number" step=".01" min="0" max="10000000000" value="${v.vat===undefined||v.vat===null?'':esc(v.vat)}" placeholder="Sin informar"></label></div><small>No calculamos el IVA ni su deducción. Introduce 0 solo si sabes que no hay IVA.</small>`;
-}
-function readReceipt(v){
- const text=(key,max)=>String(v.get(key)||'').trim().slice(0,max);
- const raw=String(v.get('receiptVat')??'').trim(),vat=raw?parseLabourCost(raw):null;
- if(raw&&vat===null)return null;
- return {issuer:text('receiptIssuer',160),issuerTaxId:text('receiptTaxId',30),document:text('receiptDocument',100),date:text('receiptDate',10),vat:vat===null?null:cents(vat)};
-}
-function receiptHasData(r){return !!r&&(!!r.issuer||!!r.issuerTaxId||!!r.document||!!r.date||r.vat!==null&&r.vat!==undefined)}
-function receiptDetails(r){
- const x=r.receipt;if(!receiptHasData(x))return '';
- return `<div class="ops-receipt-data">${x.issuer?'<small>Emisor: '+esc(x.issuer)+'</small>':''}${x.issuerTaxId?'<small>NIF: '+esc(x.issuerTaxId)+'</small>':''}${x.document?'<small>Justificante: '+esc(x.document)+'</small>':''}${x.date?'<small>Fecha del justificante: '+esc(x.date)+'</small>':''}${x.vat!==null&&x.vat!==undefined?'<small>IVA informado: '+fmt(x.vat)+' €</small>':''}</div>`;
-}
-function expenseReceiptDialog(d,row=null){
- if(row&&(!journalCategory(row)||row.removed))return;
- const dialog=document.createElement('dialog'),owner=cloudUser?.id,epoch=authEpoch;
- dialog.className='dialog save-target ops ops-receipt-dialog';
- dialog.innerHTML=`<form><h3>${row?'Datos del justificante':'Registrar compra real de materiales'}</h3>
- ${row?`<p><strong>${esc(row.name||journalLabel(row))}</strong> · ${fmt(expenseAmount(row))} € sin IVA</p>`:'<p>Registra cada compra efectiva una sola vez. No vuelvas a anotar el cálculo automático: la previsión y las compras reales se comparan sin duplicarlas.</p><div class="ops-fields"><label>Fecha de compra<input name="date" type="date" value="'+todayLocal()+'" required></label><label>Concepto<input name="concept" maxlength="100" required placeholder="Ej. Cemento y arena"></label><label>Importe sin IVA (€)<input name="rate" type="number" min="0" max="10000000000" step=".01" required></label><label>Notas<input name="memo" maxlength="400"></label></div>'}
- ${receiptFields(row?.receipt||{})}<label>${row?.photo?'Sustituir foto (opcional)':'Foto del justificante (opcional)'}<input name="photo" type="file" accept="image/*"></label><small>Conserva el documento original, aunque adjuntes una foto.</small>
- <div class="ops-actions"><button type="button" data-cancel-receipt>Cancelar</button><button type="submit" class="ops-submit">Guardar</button></div><p data-receipt-status role="status"></p></form>`;
- document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
- const form=dialog.querySelector('form'),status=dialog.querySelector('[data-receipt-status]'),button=form.querySelector('button[type="submit"]');
- dialog.querySelector('[data-cancel-receipt]').onclick=()=>dialog.close();
- form.onsubmit=async e=>{
-  e.preventDefault();if(button.disabled)return;
-  const v=new FormData(form),receipt=readReceipt(v),name=String(v.get('concept')||'').trim(),rate=parseLabourCost(v.get('rate')),date=v.get('date');
-  if(!receipt||(!row&&(!name||rate===null||!date))){status.textContent='Revisa el concepto, la fecha y los importes.';return}
-  button.disabled=true;status.textContent='Guardando…';
-  try{
-   const photo=await smallPhoto(v.get('photo'));
-   if(!dialog.open||!sameAccount(owner,epoch)||d!==dataFor()||(row&&(!d.journal?.includes(row)||row.removed)))return;
-   const previous=d.journal;
-   if(row)d.journal=previous.map(r=>r===row?{...row,receipt,photo:photo||row.photo||''}:r);
-   else d.journal=[{id:uid(),kind:'Materiales',date,name,units:1,rate,memo:String(v.get('memo')||''),photo,receipt},...(previous||[])];
-   if(!persistData()){d.journal=previous;status.textContent='No se pudo guardar. Comprueba el espacio disponible.';return}
-   opsExpanded().add(row?journalCategory(row):'materials');dialog.close();renderModule();
-  }catch{status.textContent='No se pudo guardar. Prueba con una foto más pequeña.'}finally{button.disabled=false}
- };
-}
-function expenseReportRange(preset,from='',to='',now=todayLocal()){
- const [year,month]=now.split('-').map(Number),pad=n=>String(n).padStart(2,'0'),end=(y,m)=>y+'-'+pad(m)+'-'+pad(new Date(y,m,0).getDate());
- if(preset==='all')return {from:'',to:'',label:'Todo el historial'};
- if(preset==='month'){from=year+'-'+pad(month)+'-01';to=end(year,month)}
- if(preset==='quarter'){const start=Math.floor((month-1)/3)*3+1;from=year+'-'+pad(start)+'-01';to=end(year,start+2)}
- if(preset==='year'){from=year+'-01-01';to=year+'-12-31'}
- const dateOk=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
- if(!['month','quarter','year','custom'].includes(preset)||!dateOk(from)||!dateOk(to)||from>to)return null;
- const human=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
- return {from,to,label:human(from)+' – '+human(to)};
-}
-function buildExpenseReport(all,range,options={}){
- const chosen=projects.filter(p=>isProjectActive(p.id)&&(all||p.id===selectedProjectId));
- const categories=COST_CATEGORIES.map(k=>({key:k,label:COST_LABELS[k],amount:0})),rows=[],summaries=[];
- let undated=0,vatKnown=0,vatUnknown=0;
- for(const p of chosen){
-  const d=projectData[p.id]||{measurements:[],materials:[],budget:[]},cost=costs(d);
-  summaries.push({name:p.name,costTotal:cost.costTotal,complete:cost.complete,categories:COST_CATEGORIES.map(k=>({label:COST_LABELS[k],planned:cost.planned[k],journal:cost.journal[k],forecast:cost.forecast[k]}))});
-  for(const r of cost.rows){
-   const category=journalCategory(r);if(!category)continue;
-   const date=String(r.date||''),validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date;
-   if((range.from||range.to)&&!validDate){undated++;continue}
-   if(range.from&&date<range.from||range.to&&date>range.to)continue;
-   const amount=expenseAmount(r),v=r.receipt||{},tax=parseLabourCost(v.vat),vat=tax===null?null:cents(tax);
-   const item=categories.find(x=>x.key===category);item.amount=cents(item.amount+amount);
-   if(vat===null)vatUnknown++;else vatKnown=cents(vatKnown+vat);
-   rows.push({date:validDate?date:'',category:COST_LABELS[category],project:p.name,name:r.name,amount,vat,description:r.description,memo:r.memo,hours:r.kind==='Jornada'?fmt(journalHours(r)):null,daily:r.paymentBasis==='day',issuer:v.issuer,issuerTaxId:v.issuerTaxId,document:v.document,receiptDate:v.date,photo:r.photo});
-  }
- }
- rows.sort((a,b)=>a.date.localeCompare(b.date)||String(a.project).localeCompare(String(b.project))||String(a.name).localeCompare(String(b.name)));
- return {scope:all?'Todas las obras ('+chosen.length+')':chosen[0]?.name||'Obra',period:range.label,generated:todayLocal(),holder:options.holder||'',taxId:options.taxId||'',includePhotos:options.includePhotos!==false,categories,rows,projects:summaries,total:cents(categories.reduce((s,x)=>s+x.amount,0)),vatKnown,vatUnknown,undated};
-}
-function expenseReportDialog(d){
- const owner=cloudUser?.id,epoch=authEpoch,dialog=document.createElement('dialog'),profile=currentProfile(),quote=d.budgetQuote||{};
- dialog.className='dialog save-target ops ops-report-dialog';
- dialog.innerHTML=`<form><h3>Exportar gastos a PDF</h3><p>Descarga los gastos anotados y sus justificantes. El periodo utiliza la fecha del gasto registrada. Las previsiones se muestran aparte.</p>
- <div class="ops-fields"><label>Obras<select name="scope"><option value="project">Esta obra</option><option value="all">Todas mis obras</option></select></label>
- <label>Periodo<select name="period"><option value="all">Todo el historial</option><option value="month">Este mes</option><option value="quarter">Este trimestre</option><option value="year">Este año</option><option value="custom">Elegir fechas</option></select></label>
- <label data-report-date hidden>Desde<input name="from" type="date" disabled></label><label data-report-date hidden>Hasta<input name="to" type="date" disabled></label>
- <label>Nombre o empresa<input name="holder" maxlength="160" value="${esc(profile.company||profile.fullName||quote.businessName||'')}"></label><label>NIF (opcional)<input name="taxId" maxlength="30" value="${esc(quote.businessTaxId||'')}"></label></div>
- <label class="ops-report-check"><input name="photos" type="checkbox" checked> Incluir fotos de los justificantes</label>
- <p data-report-preview aria-live="polite"></p><small>Informe de control interno, no sustituye a facturas, libros registro ni declaraciones de IVA o IRPF. Guarda los justificantes originales.</small>
- <div class="ops-actions"><button type="button" data-cancel-report>Cancelar</button><button type="submit" class="ops-submit">Descargar PDF</button></div></form>`;
- document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
- const form=dialog.querySelector('form'),preview=dialog.querySelector('[data-report-preview]'),button=form.querySelector('button[type="submit"]');
- const get=()=>{const v=new FormData(form),range=expenseReportRange(v.get('period'),v.get('from'),v.get('to'));return range?buildExpenseReport(v.get('scope')==='all',range,{holder:v.get('holder'),taxId:v.get('taxId'),includePhotos:v.get('photos')==='on'}):null};
- function refresh(){
-  const custom=form.elements.namedItem('period').value==='custom';
-  for(const label of form.querySelectorAll('[data-report-date]')){label.hidden=!custom;label.querySelector('input').disabled=!custom;label.querySelector('input').required=custom}
-  const report=get();button.disabled=!report;
-  preview.textContent=report?report.rows.length+' gasto(s) · '+fmt(report.total)+' € sin IVA'+(report.vatUnknown?' · '+report.vatUnknown+' sin IVA informado':''):'Selecciona un intervalo de fechas válido.';
- }
- form.addEventListener('change',refresh);refresh();
- dialog.querySelector('[data-cancel-report]').onclick=()=>dialog.close();
- form.onsubmit=e=>{
-  e.preventDefault();if(!sameAccount(owner,epoch)||dataFor()!==d)return;
-  const report=get();if(!report)return;
-  try{
-   const pdf=window.LQDDExpensePdf?.createPdf(report);if(!pdf)throw Error('PDF no disponible');
-   const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'})),a=document.createElement('a');
-   const scope=String(report.scope).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,65)||'obra';
-   a.href=url;a.download='Gastos-'+scope+'-'+todayLocal()+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);dialog.close();
-  }catch{preview.textContent='No se pudo generar el PDF. Prueba sin fotos o con un periodo más corto.'}
- };
-}
-function renderExpense(r,workerEntry=false){
- const isWork=r.kind==='Jornada',isPhoto=['Antes','Durante','Después'].includes(r.kind);
- const amount=isPhoto?'':fmt(expenseAmount(r))+' €';
- const concept=workerEntry?(r.description||r.date||r.name):(r.name||journalLabel(r));
- return `<details class="ops-expense"><summary><span>${esc(concept||'Sin concepto')}</span><strong>${amount}</strong></summary><div class="ops-expense-detail"><small>${esc(r.date||'Sin fecha')} · ${esc(journalLabel(r))}${isWork?' · '+fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${isWork&&r.description?'<p>'+esc(r.description)+'</p>':''}${r.memo?'<p>'+esc(r.memo)+'</p>':''}${receiptDetails(r)}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del concepto">':''}${r.id&&journalCategory(r)?'<button type="button" data-ops="receipt" data-key="'+esc(r.id)+'">Datos del justificante</button>':''}${r.id?'<button type="button" data-ops="trash" data-key="'+esc(r.id)+'">Papelera</button>':''}</div></details>`;
-}
-function renderCategoryEntries(rows,k){
- const entries=rows.filter(r=>journalCategory(r)===k).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- const materialReceipt=k==='materials'?'<button type="button" class="ops-material-receipt" data-ops="material-receipt">Registrar compra real de materiales</button>':'';
- if(!entries.length)return '<p class="ops-empty">Aún no hay gastos anotados'+(k==='materials'?'. El coste previsto se obtiene de Materiales.':'.')+'</p>'+materialReceipt;
- if(k!=='labour')return entries.map(r=>renderExpense(r)).join('')+materialReceipt;
- const workers=new Map();
- for(const r of entries){const key=workerKey(r.name),w=workers.get(key)||{name:r.name,entries:[],hours:0,value:0,dates:new Set()};w.entries.push(r);w.hours+=journalHours(r);w.value=cents(w.value+expenseAmount(r));w.dates.add(r.date);workers.set(key,w)}
- return [...workers.values()].map(w=>w.entries.length===1?renderExpense(w.entries[0]):`<details class="ops-expense ops-worker-days"><summary><span>${esc(w.name)}<small>${w.dates.size} día(s) · ${fmt(w.hours)} h</small></span><strong>${fmt(w.value)} €</strong></summary><div class="ops-expense-detail">${w.entries.map(r=>renderExpense(r,true)).join('')}</div></details>`).join('');
-}
-function renderControl(d){
- const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,needsCloseReview,manual,unsentMaterials,unsentJobs,labourJobs,unconfirmedLabour,orphanLabour,hasQuote,value}=costs(d),state=validStatus(d);
- const metric=(label,v,variant='')=>`<div${variant?' class="'+variant+'"':''}><small>${label}</small><strong>${v===null?'—':fmt(v)+' €'}</strong></div>`;
- const expanded=opsExpanded();
- const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row"><button type="button" class="ops-category-toggle" data-ops="toggle-category" data-key="${k}" aria-controls="ops-category-${k}" aria-expanded="${expanded.has(k)}">${COST_LABELS[k]}</button></th><td data-label="Previsto">${fmt(planned[k])} €</td><td data-label="Anotado">${fmt(journal[k])} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(forecast[k])} €</strong></td></tr><tr class="ops-category-content" id="ops-category-${k}"${expanded.has(k)?'':' hidden'}><td colspan="4">${renderCategoryEntries(rows,k)}</td></tr>`).join('');
- const classifications=manual.filter(x=>x.id).map(x=>`<label class="ops-cost-class"><span>${esc(x.name||'Partida')} · ${fmt(budgetAmount(x))} €</span><select data-ops-cost-category="${esc(x.id)}">${[...COST_CATEGORIES,'sale'].map(k=>`<option value="${k}" ${classifyBudgetCost(x)===k?'selected':''}>${k==='sale'?'Solo venta · sin coste imputado':COST_LABELS[k]}</option>`).join('')}</select></label>`).join('');
- const labourCosts=labourJobs.filter(job=>job.id).map(job=>{
-  const daily=dailyPlanFields(job);
-  return `<div class="ops-cost-class" data-ops-labour-plan="${esc(job.id)}"><strong>${esc(job.name||'Trabajo de mano de obra')}</strong><small>Coste previsto: ${fmt(labourCostAmount(job))} €${daily.legacy?' · '+esc(daily.legacy):''}</small><label>Jornadas previstas<input type="number" min="0" max="10000000000" step="1" data-ops-days value="${esc(daily.days)}" inputmode="numeric"></label><label>Coste diario del equipo (€)<input type="number" min="0" max="10000000000" step=".01" data-ops-day-rate value="${esc(daily.rate)}" inputmode="decimal"></label><button type="button" data-ops="save-labour-plan" data-ops-labour-cost="${esc(job.id)}">Guardar previsión</button></div>`;
- }).join('');
- const payments=rows.filter(r=>r.kind==='Cobro').sort((a,b)=>String(b.date).localeCompare(String(a.date))),oldNotes=rows.filter(r=>['Antes','Durante','Después'].includes(r.kind));
- return `<section class="ops"><p class="eyebrow">${esc(project().name)} · ${state}</p><h3>Resultado de obra</h3><p class="field-help">Control interno · solo los cobros aparecen en el presupuesto del cliente.</p>
- <div class="ops-grid ops-result">
- ${metric('Venta presupuestada sin IVA',hasQuote?q.base:null)}${metric(complete?'Coste total definitivo':'Coste total previsto',costTotal)}
- ${metric(complete?'Resultado con costes cerrados':'Beneficio previsto antes de impuestos',hasQuote?margin:null,margin<0&&hasQuote?'ops-loss':'ops-profit')}${metric('Gastos anotados',spent)}
- </div>
- ${!hasQuote?'<p>Incorpora tus partidas al presupuesto para calcular el beneficio.</p>':''}
- <div class="ops-cost-breakdown">
- <h4>Conceptos y gastos · sin IVA</h4>
- <button type="button" class="ops-export-pdf" data-ops="export-expenses">Exportar gastos a PDF</button>
- <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">${complete?'Definitivo':'Computado'}</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td data-label="Previsto">${fmt(expected)} €</td><td data-label="Anotado">${fmt(spent)} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
- <details class="ops-entry-panel"><summary>Añadir gasto</summary><form id="opsEntry"><div class="ops-fields">
- <label>Tipo<select name="kind"><option value="Jornada">Personal</option><option value="Transporte">Transporte</option><option value="Otros gastos">Otros gastos</option></select></label>
- <label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label>
- <label><span id="opsName">Trabajador</span><input name="concept" required maxlength="100" placeholder="Nombre del trabajador"></label>
- <label>Horas trabajadas<input name="hours" type="number" step=".01" min=".01" max="24" required></label>
- <label>Descripción del trabajo realizado<textarea name="description" rows="3" maxlength="1000" required placeholder="Ej. Colocación de solería, preparación del soporte y remates"></textarea></label>
- <label><span id="opsRate">Coste por jornada (€)</span><input name="rate" type="number" step=".01" min="0" max="10000000000" required></label>
- <label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div>
- <details class="ops-receipt-fields"><summary>Datos del justificante (opcional)</summary>${receiptFields()}</details>
- <button class="ops-submit">Guardar gasto</button></form></details>
- <p>${complete?'Se utilizan los costes definitivos confirmados.':'Se computa el mayor importe entre lo previsto y lo anotado en cada categoría, sin duplicar gastos.'} El beneficio se calcula sobre la venta sin IVA. El trabajo propio no se descuenta como personal contratado. Aún pueden faltar cuotas e impuestos.</p>
- ${needsCloseReview?'<p class="ops-cost-alert">El cierre anterior no tiene importes definitivos revisados o los costes han cambiado. Se muestra la previsión hasta que confirmes el nuevo cierre.</p>':''}
- ${value.required>0?`<p>Materiales guardados: ${fmt(value.required)} € de material necesario, incluidos ${fmt(value.covered)} € de stock utilizado. Pendiente de comprar: ${fmt(value.purchase)} €. Se usa el valor necesario, no solo el pendiente de compra.</p>`:''}
- ${!complete&&(unsentMaterials||unsentJobs)?`<p class="ops-cost-alert">${unsentMaterials} referencia(s) de material y ${unsentJobs} trabajo(s) guardado(s) aún no facturados en el presupuesto. Solo se computa el coste explícito de cada trabajo.</p>`:''}
- ${unconfirmedLabour?`<p class="ops-cost-alert">${unconfirmedLabour} trabajo(s) antiguo(s) sin coste de personal confirmado: se computan a 0 €. Revísalos si pagaste a trabajadores.</p>`:''}
- ${orphanLabour?`<p class="ops-cost-alert">${orphanLabour} partida(s) de mano de obra sin cálculo vinculado: son venta; registra cualquier coste de personal en el diario.</p>`:''}
- ${labourCosts?`<details class="ops-cost-categories"><summary>Coste de personal contratado por trabajo</summary><p>Introduce las jornadas previstas y el coste del equipo por día, no el precio de venta. Deja 0 si haces tú el trabajo. Solo se utiliza para este control interno.</p>${labourCosts}</details>`:''}
- ${budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'<p class="ops-cost-alert">Hay mediciones o cálculos pendientes de revisión. Comprueba los importes antes de dar por definitivo el resultado.</p>':''}
- ${classifications?`<details class="ops-cost-categories"><summary>Clasificar partidas sin vincular</summary><p>Asigna los costes manuales a su categoría. Si una partida es exclusivamente un ingreso o su coste ya está incluido en otro cálculo o diario, selecciona «Solo venta».</p>${classifications}</details>`:''}
- <button data-ops="toggle-costs">${complete?'Volver a la previsión de costes':'Cerrar costes de la obra'}</button>
- <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal, transporte y otros gastos antes de cerrar. La previsión no se borra.'}</small>
- </div>
- <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
- <details class="ops-payment-panel"><summary>Registrar o consultar cobros</summary>${payments.map(r=>renderExpense(r)).join('')}<form id="opsPayment"><div class="ops-fields"><label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label><label>Concepto<input name="concept" required maxlength="100" placeholder="Ej. Primer pago"></label><label>Cobro con IVA (€)<input name="rate" type="number" step=".01" min="0" max="10000000000" required></label><label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div><button class="ops-submit">Guardar cobro</button></form></details>
- <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button></div>
- ${oldNotes.length?`<details class="ops-legacy-notes"><summary>Anotaciones anteriores · ${oldNotes.length}</summary>${oldNotes.map(r=>renderExpense(r)).join('')}</details>`:''}
- <details><summary>Papelera del diario</summary>${(d.journal||[]).filter(r=>r.removed).map(r=>`<button data-ops="restore" data-key="${esc(r.id)}">Recuperar ${esc(r.name)} · ${esc(r.date)}</button>`).join('')}</details>
- <small>El diario, las firmas y las versiones se guardan en este navegador. Exporta el informe para conservarlo fuera del dispositivo.</small></section>`
-}
-workspace.addEventListener('change',e=>{
- const f=e.target.form;
- if(e.target.id==='opsState')return approve(dataFor(),e.target.value);
- if(e.target.dataset.opsCostCategory){
-  const d=dataFor(),line=d.budget.find(x=>x.id===e.target.dataset.opsCostCategory&&x.type!=='labor');
-  const next=e.target.value;if(!line||line.materialId||line.calculationGroupId||line.source==='materials-calculation'||line.source==='labour'||![...COST_CATEGORIES,'sale'].includes(next))return;
-  const old=line.costCategory;line.costCategory=next;
-  if(!persistData()){if(old===undefined)delete line.costCategory;else line.costCategory=old}
-  renderModule();return;
- }
- if(f?.id!=='opsEntry'||e.target.name!=='kind')return;
- const k=e.target.value,work=k==='Jornada';
- for(const key of ['hours','description','rate']){
-  const input=f.elements.namedItem(key);
-  input.disabled=input.parentElement.hidden=key==='rate'?false:!work;
-  input.value=''
- }
- $('#opsRate').textContent=work?'Coste por jornada (€)':'Coste total sin IVA (€)';
- $('#opsName').textContent=work?'Trabajador':'Concepto';
- f.elements.concept.placeholder=work?'Nombre del trabajador':'Concepto'
-});
-async function smallPhoto(file){
- if(!file?.size)return '';
- const img=await createImageBitmap(file),ratio=Math.min(1,900/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
- canvas.width=img.width*ratio;canvas.height=img.height*ratio;
- canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close();
- return canvas.toDataURL('image/jpeg',.65)
-}
-workspace.addEventListener('submit',async e=>{
- const f=e.target;if(f.id!=='opsEntry'&&f.id!=='opsPayment')return;
- e.preventDefault();
- const d=dataFor(),v=new FormData(f),name=String(v.get('concept')||'').trim();
- if(!name)return alert('Indica el concepto o trabajador.');
- const kind=f.id==='opsPayment'?'Cobro':v.get('kind'),date=v.get('date'),rate=parseLabourCost(v.get('rate'));
- if(!['Jornada','Transporte','Otros gastos','Cobro'].includes(kind)||!date||rate===null)return alert('Indica el concepto, la fecha y un importe válido.');
- const work=kind==='Jornada',daily=work?dailyJournalEntry({hours:v.get('hours'),rate:v.get('rate'),description:v.get('description')}):null;
- if(work&&!daily)return alert('Indica las horas trabajadas, una descripción y el coste de la jornada.');
- const existing=work?existingWorkerDay(d,name,date):[];
- if(existing.length&&(existing.length!==1||existing[0].paymentBasis!=='day'))return alert('Ya hay registros anteriores de este trabajador en esa fecha. Revísalos en el diario antes de guardar una jornada nueva.');
- const prior=existing[0],receipt=kind!=='Cobro'?readReceipt(v):null;
- if(kind!=='Cobro'&&!receipt)return alert('Indica un IVA válido o deja ese campo en blanco.');
- if(prior&&!confirm('Ya existe una jornada de este trabajador en esta fecha. ¿Actualizar sus horas, descripción y coste sin contar otra jornada?'))return;
- const button=f.querySelector('button');if(button.disabled)return;button.disabled=true;
- try{
-  const photo=await smallPhoto(v.get('photo'));
-  if(d!==dataFor()||!f.isConnected)return;
-  if(work){const latest=existingWorkerDay(d,name,date);if(latest.length!==existing.length||latest[0]!==prior)return alert('El diario ha cambiado. Revisa la jornada antes de guardar.');}
-  const row={id:prior?.id||uid(),kind,date,name,units:1,rate,memo:v.get('memo'),photo:photo||prior?.photo||'',...daily};
-  if(kind!=='Cobro'){if(receiptHasData(receipt)){row.receipt={...(prior?.receipt||{}),...Object.fromEntries(Object.entries(receipt).filter(([,v])=>v!==null&&v!==''))};if(row.receipt.vat===undefined)row.receipt.vat=null}else if(prior?.receipt)row.receipt=prior.receipt}
-  const previous=d.journal;d.journal=[row,...(previous||[]).filter(r=>r!==prior)];
-  if(!persistData()){d.journal=previous;return}
-  const category=journalCategory(row);if(category)opsExpanded().add(category);
-  renderModule();if(category)document.getElementById('ops-category-'+category)?.previousElementSibling?.scrollIntoView?.({block:'nearest'});else{const panel=$('.ops-payment-panel');if(panel)panel.open=true}
- }catch{alert('No se pudo guardar la anotación. Prueba con una foto más pequeña.')}finally{button.disabled=false}
-});
-workspace.addEventListener('click',async e=>{
- const b=e.target.closest('[data-ops]');if(!b)return;
- const d=dataFor(),op=b.dataset.ops;
- if(!d)return;
- if(op==='toggle-category'){
-  const k=b.dataset.key;if(!COST_CATEGORIES.includes(k))return;
-  const expanded=opsExpanded(),open=!expanded.has(k);if(open)expanded.add(k);else expanded.delete(k);
-  b.setAttribute('aria-expanded',String(open));const panel=document.getElementById('ops-category-'+k);if(panel)panel.hidden=!open;return;
- }
- if(op==='export-expenses')return expenseReportDialog(d);
- if(op==='material-receipt')return expenseReceiptDialog(d);
- if(op==='history')return historyDialog(d);
- if(op==='save-labour-plan'){
-  const job=d.budget.find(x=>x.type==='labor'&&x.id===b.dataset.opsLabourCost),panel=b.closest('[data-ops-labour-plan]');
-  if(!job||!panel)return;
-  const days=panel.querySelector('[data-ops-days]'),rate=panel.querySelector('[data-ops-day-rate]');
-  if(!days.reportValidity()||!rate.reportValidity())return;
-  const plan=dailyLabourCost(days.value,rate.value);if(!plan)return alert('Indica las jornadas previstas y el coste por día del equipo, o 0 en ambos campos.');
-  const old=d.budget;d.budget=old.map(x=>x===job?{...job,costBasis:'day',...plan,costUnitPrice:null}:x);
-  if(!persistData()){d.budget=old;return}
-  renderModule();const costsPanel=$('[data-ops-labour-cost]')?.closest('details');if(costsPanel)costsPanel.open=true;return;
- }
- if(op==='toggle-costs'){
-  if(!costs(d).complete)return closeCostsDialog(d);
-  const old=d.costsComplete;d.costsComplete=false;if(!persistData())d.costsComplete=old;
-  renderModule();return;
- }
- if(op==='sign-professional')return signQuote(d,'professional');
- if(op==='sign')return signQuote(d);
- if(op==='share'){
-  const q=d.budgetQuote,amount=quoteAmounts(q,d.budget),text='Presupuesto '+q.number+' · '+q.businessName+' · '+project().name+' · '+fmt(amount.base)+' € sin IVA · Total '+fmt(amount.total)+' € con IVA';
-  if(navigator.share){try{await navigator.share({text});return}catch(err){if(err.name==='AbortError')return}}
-  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');return
- }
- if(op==='report')return expenseReportDialog(d);
- const row=d.journal?.find(r=>r.id===b.dataset.key);
- if(row){
-  if(op==='receipt')return expenseReceiptDialog(d,row);
-  if(op==='restore'&&row.kind==='Jornada'&&existingWorkerDay(d,row.name,row.date).some(r=>r.paymentBasis==='day'||row.paymentBasis==='day'))return alert('Ya existe una jornada activa de este trabajador en esta fecha. Evita duplicar el coste.');
-  if(!['trash','restore'].includes(op))return;
-  const old=row.removed;row.removed=op==='trash';if(!persistData())row.removed=old;const category=journalCategory(row);if(category)opsExpanded().add(category);renderModule();
- }
-});
-
+const controlController=globalThis.LQDDControlController.createControlController({$,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace,get authEpoch(){return authEpoch},get cloudUser(){return cloudUser},get projectData(){return projectData},get projects(){return projects},get selectedProjectId(){return selectedProjectId}});
+const {todayLocal,opsExpandedCategories,opsExpanded,closeCostSelection,readClosingAmounts,closeCostField,closeCostsDialog,receiptFields,readReceipt,receiptHasData,receiptDetails,expenseReceiptDialog,expenseReportRange,buildExpenseReport,expenseReportDialog,renderExpense,renderCategoryEntries,renderControl,smallPhoto}=controlController;
 // Versiones locales independientes de las tablas de sincronización.
 const versionTimers=new Map();
 function versionStore(key,fn){
@@ -1957,110 +1396,8 @@ async function historyDialog(d){
   const p=recoverVersion(id,rows[Number(b.dataset.index)]);if(p){dialog.close();renderProjects();openSection('control',p.id)}
  };
 }
-function defaultBudgetQuote(){
- const today=new Date(),date=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
- const meta=cloudUser?.user_metadata||{};
- return {number:nextQuoteNumber(today.getFullYear()),date,validity:'15',businessName:currentProfile().company||currentProfile().fullName||currentProfile().username||'',businessTaxId:'',businessAddress:'',businessPhone:meta.phone||'',businessEmail:cloudUser?.email||'',clientName:'',clientTaxId:'',clientAddress:'',clientPhone:'',clientEmail:'',workAddress:project()?.location||'',vatRate:'21',discountRate:'0',paymentTerms:'A convenir',notes:'',};
-}
-function budgetWorkTitle(d,g,zone){
- const text=removeRepeatedHeading(g.title,zone);
- if(text)return text;
- const x=g.items.find(b=>b.calculationGroupId||b.source==='materials-calculation')||g.items[0],linked=(d.materials||[]).find(m=>materialGroupKey(m)===(x.calculationGroupId||x.sourceId)||m.id===x.materialId);
- return removeRepeatedHeading(linked?.workSurface||linked?.calculationName||'',zone)||'Trabajos y materiales';
-}
-function zoneBudgetComponent(d,b,g,zone){
- if(isMeasurementBudgetLine(b)&&!num(b.unitPrice))return 'Medición';
- let name=budgetComponentName(b);
- const key=b.calculationGroupId||(b.source==='materials-calculation'?b.sourceId:null);
- if(key){
-  // La parte posterior al título identifica el producto: conserva modelo, medida y marca.
-  const source=(d.materials||[]).find(m=>materialGroupKey(m)===key),title=source?.calculationName||String(b.name||'').split(' · ')[0];
-  const prefix=title+' · ';
-  if(String(b.name||'').startsWith(prefix))name=b.installProductId?String(b.name).slice(prefix.length):materialsUI.genericMaterialName(String(b.name).slice(prefix.length));
-  else if(!b.installProductId)name=removeRepeatedHeading(name,g.title)||name;
-  return name||'Material';
- }
- if(b.source==='labour'){
-  let work=name.replace(/^Mano de obra(?:\s*·\s*|\s+)/i,'');
-  work=removeRepeatedHeading(work,zone);if(g.measurement&&zoneKey(work)===zoneKey(budgetWorkTitle(d,g,zone)))work='';
-  return work?'Mano de obra · '+work:'Mano de obra';
- }
- // Los suministros independientes pueden llevar «baño» en su nombre comercial.
- if(b.materialId||b.installProductId)return name;
- return removeRepeatedHeading(name,zone)||budgetWorkTitle(d,g,zone);
-}
-function quoteZoneComponents(d,g,zone){
- const items=g.items.filter(b=>!(g.measurement&&g.items.length>1&&isMeasurementBudgetLine(b)&&!num(b.unitPrice)));
- return (items.length?items:g.items).map(b=>({...b,name:zoneBudgetComponent(d,b,g,zone)}));
-}
-function budgetComponentName(b){
- const name=!b.installProductId&&(b.materialId||b.calculationGroupId||b.source==='materials-calculation')?materialsUI.genericMaterialName(b.name||'Partida'):String(b.name||'Partida');
- if(b.source==='labour')return /^Mano de obra(?:\s|$)/i.test(name)?name:'Mano de obra · '+name;
- if(b.materialId)return /^Suministro de /i.test(name)?name:'Suministro de '+name;
- return name;
-}
-function quotePartComponents(group){
- const components=[],calculations=new Map();
- for(const b of group.items){
-  const key=b.calculationGroupId||(b.source==='materials-calculation'?b.sourceId:null);
-  // The zero-price measurement is a reference, not an additional supply or job.
-  if(group.measurement&&group.items.length>1&&isMeasurementBudgetLine(b)&&!num(b.unitPrice))continue;
-  if(!key){components.push({...b,name:budgetComponentName(b)});continue}
-  const segments=(b.installProductId?String(b.name||'Partida'):materialsUI.genericMaterialName(b.name||'Partida')).split(' · '),title=segments.shift();
-  if(!calculations.has(key)){
-   const item={name:group.measurement?'Materiales · '+title:title,materialTitle:group.measurement?(sameLabourDescription(title,group.title)?'Materiales':'Materiales · '+title):title,unit:'partida',quantity:1,unitPrice:0,materials:[]};calculations.set(key,item);components.push(item);
-  }
-  const item=calculations.get(key),description=segments.filter(x=>x!==title).join(' · ');
-  if(description&&!item.materials.includes(description))item.materials.push(description);
-  item.unitPrice=cents(item.unitPrice+budgetAmount(b));
- }
- for(const item of calculations.values())if(item.materials.length)item.name+=' — Suministro de materiales: '+item.materials.join('; ')+'.';
- return components.length?components:group.items;
-}
-function budgetPaymentsHtml(d,total){
- const {payments,paid,pending,excess}=budgetPayments(d,total);
- if(!payments.length)return '';
- const money=v=>num(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
- return '<section class="quote-conditions"><h4>COBROS A CUENTA DEL PRESUPUESTO</h4><div class="table-scroll"><table class="quote-table"><thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Importe con IVA</th></tr></thead><tbody>'+payments.map(r=>'<tr><td>'+esc(String(r.date||'').split('-').reverse().join('/'))+'</td><td>'+esc(r.name||'Cobro')+'</td><td class="num">'+money(expenseAmount(r))+' €</td></tr>').join('')+'</tbody></table></div><div class="quote-totals"><div><span>Total cobrado</span><strong>− '+money(paid)+' €</strong></div><div class="quote-grand-total-line"><span>PENDIENTE DE PAGO</span><strong>'+money(pending)+' €</strong></div>'+(excess?'<div><span>Exceso cobrado</span><strong>'+money(excess)+' €</strong></div>':'')+'</div></section>';
-}
-function renderProfessionalBudgetQuote(d,entries){
- const q=d.budgetQuote||(d.budgetQuote=defaultBudgetQuote());
- if(/^LQDD-\d{4}-\d+$/.test(q.number||''))q.number=q.number.slice(5);
- if(q.businessName==='LQDD OBRA AI')q.businessName=currentProfile().company||currentProfile().fullName||currentProfile().username||'';
- const amounts=quoteAmounts(q,entries),{subtotal,discountRate,discount,base,vatRate,vat,total}=amounts;
- entries=amounts.entries;
- const field=(key,label,type='text',placeholder='')=>'<label class="quote-field"><span>'+label+'</span><input type="'+type+'" data-quote-field="'+key+'" value="'+esc(q[key]||'')+'" placeholder="'+esc(placeholder)+'"></label>';
- const price=(v,digits=2)=>num(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:digits});
- const zones=budgetZoneGroups(d,entries),showZones=zones.some(z=>z.zone!=='Varios')||entries.some(b=>b.zone)||!!d.activeZone;
- let no=0;
- const parts=zones.map(z=>({...z,parts:z.groups.map(g=>({no:++no,name:esc(showZones?budgetWorkTitle(d,g,z.zone):g.title),linked:!!g.measurement,review:g.issue,reviewJobId:g.reviewJobId,measurement:g.measurement?fmt(g.measurement.result,6)+' '+esc(g.measurement.unit||''):'',amount:price(g.total)+' €',components:(showZones?quoteZoneComponents(d,g,z.zone):quotePartComponents(g)).map(b=>({
-  materials:b.materials?.map(esc)||[],materialTitle:b.materialTitle?esc(b.materialTitle):'',name:esc(String(b.name||'Partida').replace(/^([^·]+) · \1(?: · | - )/i,'$1 · ')),unit:esc(b.unit||'ud'),quantity:fmt(b.quantity,6),rate:price(b.unitPrice,6)+' €',amount:price(budgetAmount(b))+' €'
- }))}))}));
- const detailRow=(b,no='')=>`<tr><td class="quote-line-number">${no}</td><td><strong>${b.name}</strong></td><td>${b.unit}</td><td class="num">${b.quantity}</td><td class="num">${b.rate}</td><td class="num"><strong>${b.amount}</strong></td></tr>`;
- const partRows=g=>!g.linked&&g.components.length===1?detailRow(g.components[0],g.no):
-  `<tr class="quote-group-heading"><td>${g.no}</td><td colspan="5"><strong>${g.name}</strong>${g.measurement?' · '+g.measurement:''}</td></tr>${g.components.map(b=>detailRow(b)).join('')}<tr class="quote-group-total"><td></td><td colspan="4"><strong>Total partida</strong></td><td class="num"><strong>${g.amount}</strong></td></tr>`;
- const items=parts.map(z=>(showZones?`<tr class="quote-zone-heading"><td colspan="6"><strong>${esc(z.zone)}</strong></td></tr>`:'')+z.parts.map(partRows).join('')+(showZones?`<tr class="quote-zone-total"><td colspan="5">Subtotal de zona</td><td class="num"><strong>${price(z.total)} €</strong></td></tr>`:'' )).join('');
- const componentDetails=b=>`<dl><div><dt>Cantidad</dt><dd>${b.quantity} ${b.unit==='saco'&&b.quantity!=='1'?'sacos':b.unit}</dd></div><div><dt>Precio unitario</dt><dd>${b.rate}</dd></div><div><dt>Importe</dt><dd>${b.amount}</dd></div></dl>`;
- const reviewButton=g=>g.review?`<div class="quote-link-review no-print"><p>⚠ ${esc(g.review.message)}</p>${g.reviewJobId?`<button class="small-button" data-action="link-budget-labour" data-id="${esc(g.reviewJobId)}">Revisar vinculación</button>`:''}</div>`:'';
- const mobileComponent=b=>b.materials.length?`<div class="quote-component"><div class="quote-component-title"><strong>${b.materialTitle}</strong><strong class="quote-component-amount">${b.amount}</strong></div><details class="quote-material-detail"><summary>Ver materiales</summary><ul>${b.materials.map(m=>`<li>${m}</li>`).join('')}</ul></details></div>`:`<div class="quote-component"><div class="quote-component-title"><strong>${b.name}</strong><strong class="quote-component-amount">${b.amount}</strong></div><p class="quote-component-rate">${b.quantity} ${b.unit} × ${b.rate}</p></div>`;
- const partCard=g=>!g.linked&&g.components.length===1?`<section class="quote-item"><small>Partida ${g.no}</small><h4>${g.components[0].name}</h4>${componentDetails(g.components[0])}${reviewButton(g)}</section>`:`<section class="quote-item quote-item-grouped"><small>Partida ${g.no}</small><h4>${g.name}</h4>${g.measurement?`<p class="quote-measure-reference">Medición: ${g.measurement}</p>`:''}${g.components.map(mobileComponent).join('')}${reviewButton(g)}<dl><div><dt>Total partida</dt><dd>${g.amount}</dd></div></dl></section>`;
- const cards=parts.length?`<label class="quote-view-toggle no-print"><input type="checkbox"> Vista móvil</label><div class="quote-cards">${parts.map(z=>(showZones?`<h3 class="quote-zone-title">${esc(z.zone)}</h3>`:'')+z.parts.map(partCard).join('')+(showZones?`<div class="quote-zone-subtotal"><span>Subtotal de zona</span><strong>${price(z.total)} €</strong></div>`:'' )).join('')}</div>`:'';
- 
- const notes=String(q.notes||'').trim();
- return quoteActions(d)+'<section class="quote-builder no-print"><div class="quote-builder-heading"><div><p class="eyebrow">DOCUMENTO PROFESIONAL</p><h3>Preparar presupuesto</h3><p>Completa los datos del profesional y del cliente. Los importes se calculan automáticamente con las partidas guardadas.</p></div><div class="quote-builder-actions"><button type="button" class="primary-button" data-action="print-budget-quote">Imprimir / Guardar PDF</button><button type="button" class="secondary-button" data-action="close-budget-quote">Volver a partidas</button></div></div><div class="quote-editor-grid"><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos del profesional o empresa</summary><section>'+field('businessName','Nombre / empresa','text','Nombre comercial')+'<label class="quote-field">Logotipo (PNG o JPG, hasta 200 KB)<input type="file" id="businessLogo" accept="image/png,image/jpeg"></label><button class="small-button" type="button" data-action="remove-logo">Quitar logotipo</button>'+field('businessTaxId','NIF / CIF','text','NIF o CIF')+field('businessAddress','Dirección','text','Dirección fiscal')+field('businessPhone','Teléfono','tel','Teléfono de contacto')+field('businessEmail','Correo electrónico','email','correo@ejemplo.com')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos del cliente</summary><section>'+field('clientName','Cliente / empresa','text','Nombre del cliente')+field('clientTaxId','NIF / CIF','text','NIF o CIF del cliente')+field('clientAddress','Dirección del cliente','text','Dirección')+field('clientPhone','Teléfono','tel','Teléfono')+field('clientEmail','Correo electrónico','email','correo@ejemplo.com')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Datos de la obra y del presupuesto</summary><section>'+field('number','Número de presupuesto')+field('date','Fecha','date')+field('validity','Validez (días)','number')+field('workAddress','Dirección de la obra','text','Dirección de ejecución')+'</section></details><details style="border:1px solid #536478;border-radius:12px;padding:12px;min-width:0"><summary style="cursor:pointer;font-weight:700;color:inherit;padding:6px 0">Condiciones económicas</summary><section>'+field('uplift','Recargo sobre partidas (%) · interno','number','0')+''+field('discountRate','Descuento (%)','number')+field('vatRate','IVA (%)','number')+field('paymentTerms','Forma y condiciones de pago','text','A convenir')+'<label class="quote-field"><span>Observaciones</span><textarea data-quote-field="notes" rows="3" placeholder="Plazos, alcance, exclusiones u otras condiciones">'+esc(q.notes||'')+'</textarea></label></section></details></div><p class="quote-save-hint">Datos guardados automáticamente en esta obra al salir de cada campo. Pulsa un apartado para editarlo.</p></section><article class="quote-sheet" id="budgetQuoteSheet"><header class="quote-paper-header"><div>'+(/^data:image\/(png|jpeg);base64,/.test(q.logo||'')?'<img style="max-width:145px;max-height:70px" alt="Logotipo" src="'+esc(q.logo)+'">':'<p class="quote-paper-brand">'+esc(q.businessName||'')+'</p>')+'<p class="quote-paper-subtitle">PRESUPUESTO DE EJECUCIÓN DE OBRA</p></div><div class="quote-paper-number"><span>PRESUPUESTO</span><strong>'+esc(q.number||'—')+'</strong><small>Fecha: '+esc(/^\d{4}-\d{2}-\d{2}$/.test(q.date||'')?q.date.split('-').reverse().join('/'):q.date||'—')+'</small><small>Validez: '+esc(q.validity||'0')+' días</small></div></header><div class="quote-parties"><section><h4>PROFESIONAL / EMPRESA</h4><strong>'+esc(q.businessName||'—')+'</strong><p>'+esc(q.businessTaxId||'')+'</p><p>'+esc(q.businessAddress||'')+'</p><p>'+esc(q.businessPhone||'')+'</p><p>'+esc(q.businessEmail||'')+'</p></section><section><h4>CLIENTE</h4><strong>'+esc(q.clientName||'Cliente no indicado')+'</strong><p>'+esc(q.clientTaxId||'')+'</p><p>'+esc(q.clientAddress||'')+'</p><p>'+esc(q.clientPhone||'')+'</p><p>'+esc(q.clientEmail||'')+'</p></section></div><section class="quote-work-info"><span>OBRA / PROYECTO</span><strong>'+esc(project()?.name||'Obra sin nombre')+'</strong><p>'+esc(q.workAddress||project()?.location||'Dirección no indicada')+'</p></section><h3 class="quote-table-title">DESGLOSE DE TRABAJOS Y SUMINISTROS</h3>'+cards+'<div class="quote-table-wrap"><table class="quote-table"><thead><tr><th>N.º</th><th>Descripción de la partida</th><th>Ud.</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Importe</th></tr></thead><tbody>'+(items||'<tr><td colspan="6" class="quote-empty">No hay partidas incorporadas a este presupuesto.</td></tr>')+'</tbody></table></div><div class="quote-totals"><div><span>Subtotal</span><strong>'+price(subtotal)+' €</strong></div>'+(discount>0?'<div><span>Descuento ('+fmt(discountRate)+' %)</span><strong>− '+price(discount)+' €</strong></div>':'')+'<div><span>Base imponible</span><strong>'+price(base)+' €</strong></div><div><span>IVA ('+fmt(vatRate)+' %)</span><strong>'+price(vat)+' €</strong></div><div class="quote-grand-total-line"><span>TOTAL DEL PRESUPUESTO</span><strong>'+price(total)+' €</strong></div></div>'+budgetPaymentsHtml(d,total)+'<section class="quote-conditions"><h4>CONDICIONES Y OBSERVACIONES</h4><p><strong>Forma de pago:</strong> '+esc(q.paymentTerms||'A convenir')+'</p>'+(notes?'<p>'+esc(notes).replace(/\n/g,'<br>')+'</p>':'<p>Los trabajos descritos se ejecutarán conforme a las partidas y cantidades indicadas en este documento. Cualquier trabajo no incluido requerirá valoración y aceptación previa.</p>')+'</section><footer class="quote-signatures"><div><span>Firma del profesional / empresa</span><small>Fecha y firma</small>'+signature(d,'professional')+'</div><div><span>Aceptación del cliente</span><small>Fecha y firma</small>'+signature(d)+'</div></footer><p class="quote-paper-footer">'+esc(q.businessName||'')+' · '+esc(q.businessPhone||'')+' · '+esc(q.businessEmail||'')+'</p></article>';
-}
-function renderBudget(){
- const d=dataFor(),entries=(d.budget||[]).filter(b=>b.type!=='labor');
- const groups=budgetPartGroups(d,entries);
- const zones=budgetZoneGroups(d,entries);
- const cards=zones.map(z=>'<section class="budget-zone"><h4 class="budget-zone-title"><span>'+esc(z.zone)+'</span><strong>'+fmt(z.total)+' €</strong></h4>'+z.groups.map(g=>{const {key,items,total,measurement,issue}=g,title=budgetWorkTitle(d,g,z.zone);
-  const detail=items.map(b=>'<tr><td><strong>'+esc(zoneBudgetComponent(d,b,g,z.zone))+'</strong></td><td>'+esc(b.unit||'ud')+'</td><td>'+fmt(b.quantity,6)+'</td><td>'+fmt(b.unitPrice,6)+' €</td><td><strong>'+fmt(budgetAmount(b))+' €</strong></td><td><button class="table-action" data-action="edit-budget" data-id="'+esc(b.id)+'">Modificar</button> '+(b.source==='labour'&&d.budget.some(j=>j.type==='labor'&&j.id===b.sourceId)?'<button class="table-action" data-action="link-budget-labour" data-id="'+esc(b.sourceId)+'">'+(issue?'Revisar vinculación':measurement?'Editar trabajo':'Vincular medición')+'</button> ':'')+'<button class="table-action danger-text" data-action="delete-budget" data-id="'+esc(b.id)+'" data-source-id="'+esc(b.sourceId||'')+'">Borrar</button></td></tr>').join('');
-  return '<details class="budget-document-card"><summary><span><strong>'+esc(title)+'</strong><small>'+(measurement?fmt(measurement.result,6)+' '+esc(measurement.unit||'')+' · ':'')+items.length+' concepto(s)'+(issue?' · ⚠ Revisar vinculación':!measurement&&items.some(b=>b.source==='labour')?' · Sin medición vinculada':'')+'</small></span><strong class="budget-document-total">'+fmt(total)+' €</strong><button type="button" class="table-action danger-text" style="flex:none;min-width:40px;min-height:44px" data-action="delete-budget-group" data-id="'+esc(key)+'" aria-label="Borrar partida completa" title="Borrar partida completa">🗑</button></summary>'+(issue?reviewNotice(issue.message):'')+'<div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / partida</th><th>Ud.</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th>Acciones</th></tr></thead><tbody>'+detail+'</tbody></table></div></details>';
- }).join('')+'</section>').join('');
- const total=cents(entries.reduce((sum,b)=>sum+cents(num(b.quantity)*num(b.unitPrice)),0));
- const quote=d.budgetQuoteReady?renderProfessionalBudgetQuote(d,entries):'';
- return '<section class="module-panel"><div class="panel-heading"><div><h3>Presupuestos de esta obra</h3><p>Todas las zonas de la obra, con materiales y mano de obra agrupados por medición.</p></div></div><div class="budget-project-heading"><span>Proyecto / obra</span><strong>'+esc(project()?.name||'Obra sin nombre')+'</strong></div>'+(budgetNeedsReview(d,entries)?reviewNotice('Hay partidas pendientes de revisión. Los importes mostrados son los últimos presupuestados; actualiza las mediciones y los cálculos afectados antes de entregar el presupuesto.'):'')+(groups.some(g=>g.issue)?reviewNotice('Hay trabajos cuyo tipo no coincide con su medición. Revisa la vinculación; por ahora aparecen separados y sus importes se conservan.'):'')+(cards||'<p class="empty-projects">Todavía no hay trabajos en el presupuesto. Guarda un cálculo y pásalo aquí cuando quieras.</p>')+'<div class="budget-total-actions"><button class="small-button" data-action="copy-budget">Guardar en proyecto</button><button class="small-button" data-action="extra-cost">Añadir partida o transporte</button><button type="button" class="primary-button" data-action="sum-budget-total">Sumar presupuesto total y preparar documento</button><div class="budget-grand-total"'+(d.budgetQuoteReady?'':' hidden')+'><span>Importe de partidas antes de recargo, descuento e IVA</span><strong>'+fmt(total)+' €</strong><p>Incluye '+groups.length+' apartado(s) y '+entries.length+' concepto(s) incorporado(s).</p></div></div>'+(quote||budgetPaymentsHtml(d,quoteAmounts(d.budgetQuote||{vatRate:21},entries).total)+'<p class="formula-note">Al sumar el presupuesto se generará un documento profesional listo para imprimir o guardar como PDF.</p>')+'</section>';
-}
+const budgetController=globalThis.LQDDBudgetController.createBudgetController({$,budgetAmount,budgetMeasurementId,budgetNeedsReview,budgetPartGroups,budgetPayments,budgetZoneGroups,cents,closeRouteDetail,currentProfile,dataFor,entryZone,esc,expenseAmount,fmt,isMeasurementBudgetLine,issueQuote,materialGroupKey,materialsUI,needsPlanReview,nextQuoteNumber,num,openBudgetReview,openSection,persistData,planReviewLabel,project,quoteActions,quoteAmounts,removeRepeatedHeading,renderModule,reviewNotice,sameLabourDescription,signature,uid,validStatus,zoneFor,zoneKey,get cloudUser(){return cloudUser},get selectedProjectId(){return selectedProjectId}});
+const {defaultBudgetQuote,budgetWorkTitle,zoneBudgetComponent,quoteZoneComponents,budgetComponentName,quotePartComponents,budgetPaymentsHtml,renderProfessionalBudgetQuote,renderBudget}=budgetController;
 function parseQuickEntry(value){
  const text=String(value||'').toLowerCase().replace(/(\d+)\s*euros?\s+con\s+(\d{1,2})/g,(_,a,b)=>a+'.'+b);
  const q=text.match(/(\d+(?:[.,]\d+)?)\s*(sacos?|uds?|unidades?|kg|kilos?|g|gramos?|toneladas?|m²|m2|metros? cuadrados?|m³|m3|metros? cúbicos?|ml|metros? lineales?|litros?|l|cajas?|palets?|rollos?|botes?|latas?|horas?|jornadas?)/i);
@@ -2620,24 +1957,7 @@ async function renderFiles(){
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
-workspace.addEventListener('change',event=>{
- if(event.target.id==='businessLogo'){
-  const f=event.target.files?.[0],d=dataFor();
-  if(!f)return;
-  if(!['image/png','image/jpeg'].includes(f.type)||f.size>200000)return alert('Usa un PNG o JPG de hasta 200 KB.');
-  const reader=new FileReader();
-  reader.onload=()=>{const old=d.budgetQuote.logo;d.budgetQuote.logo=reader.result;if(!persistData())d.budgetQuote.logo=old;else if(d===dataFor())renderModule()};
-  reader.readAsDataURL(f);return
- }
- const field=event.target.closest('[data-quote-field]');if(!field)return;
- const d=dataFor();if(!d)return;
- d.budgetQuote=d.budgetQuote||defaultBudgetQuote();
- d.budgetQuote[field.dataset.quoteField]=field.value;
- if(persistData()){
-  const sheet=$('#budgetQuoteSheet');
-  if(sheet){const temp=document.createElement('div');temp.innerHTML=renderProfessionalBudgetQuote(d,d.budget.filter(x=>x.type!=='labor'));sheet.replaceWith(temp.querySelector('#budgetQuoteSheet'));if($('#opsState'))$('#opsState').value=validStatus(d)}
- }
-});
+budgetController.bind(workspace);
 workspace.addEventListener('click',async event=>{
  const control=event.target.closest('[data-viewer]');if(!control)return;const action=control.dataset.viewer,state=activePlanViewer;
  if(action==='close'){closePlanViewer();return}
@@ -2667,7 +1987,7 @@ workspace.addEventListener('input',event=>{
   measurementReviewReady=false;const review=$('#measurementReview');if(review){review.hidden=true;review.innerHTML=''}
  }
 });
-workspace.addEventListener('change',async event=>{if(event.target.closest('#labourForm'))clearLabourPreview();if(event.target.closest('#labourForm')&&event.target.name==='category'){const rate=LABOUR_RATES[event.target.value]||20;if(!labourEditingId)event.target.form.elements.namedItem('unitPrice').value=rate;const unit=LABOUR_CATEGORIES.find(c=>c[0]===event.target.value)?.[2]||'m²';const f=event.target.form,m=dataFor()?.measurements.find(x=>x.id===f.elements.namedItem('measurementId')?.value),name=f.elements.namedItem('name');f.elements.namedItem('unit').value=/^(el|pl)-/.test(event.target.value)?unit:m?.unit||unit;if(name&&(!name.value||m&&name.value===m.name||LABOUR_CATEGORIES.some(c=>sameLabourDescription(c[1],name.value))))name.value=m&&event.target.value===explicitLabourCategory(m.name)?m.name:labourCategoryLabel(event.target.value);updateLabourTotal()}if(event.target.closest('#labourForm')&&event.target.name==='measurementId'){const m=dataFor()?.measurements.find(x=>x.id===event.target.value);if(m)selectLabourMeasurement(event.target.form,dataFor(),m);updateLabourTotal()}
+workspace.addEventListener('change',async event=>{labourController.onFormChange(event);
  if(event.target.id==='demoPlanFile'){const file=event.target.files?.[0];const label=$('#demoPlanName');if(label)label.textContent=file?file.name+' · '+fmt(file.size/1024/1024)+' MB · Solo seleccionado en este dispositivo':'No se envía ni se analiza ningún archivo.';}
  if(event.target.id==='projectFiles'){
   const projectId=selectedProjectId;if(!isProjectActive(projectId))return;const files=[...event.target.files];for(const file of files){if(!isProjectActive(projectId))break;
@@ -2726,43 +2046,7 @@ workspace.addEventListener('click',async event=>{
  if(action==='project-home'){openSection('resumen',selectedProjectId);return}
  if(action==='workspace-home'){backToPrevious();return}
  if(action==='workspace-tab'){openSection(button.dataset.tab||'resumen',selectedProjectId);return}
- if(action==='select-installation-labour'){
-  const row=installationLabourSuggestions(d).find(x=>x.category===button.dataset.id&&(!button.dataset.zone||x.zone===button.dataset.zone));if(!row)return;
-  if(row.review){alert('Revisa primero el cálculo de materiales vinculado a la medición.');return}
-  const f=$('#labourForm'),hasDraft=labourEditingId||laborDraft||f?.elements?.namedItem('name')?.value||f?.elements?.namedItem('quantity')?.value;
-  if(hasDraft&&!confirm('¿Cambiar el trabajo que estás introduciendo? Guarda primero si quieres conservarlo.'))return;
-  if(row.existing&&!confirm('Ya tienes un trabajo de este tipo guardado. ¿Preparar otro distinto? Para modificar el existente, usa Editar en los trabajos guardados.'))return;
-  labourEditingId=null;laborDraft=null;labourNotice='';
-  if(activeZone(d)!==row.zone&&!setProjectZone(d,row.zone))return;
-  labourNextDefaults={category:row.category,unit:row.unit,name:row.label,unitPrice:row.rate,quantity:row.quantity,measurementId:null};
-  renderModule();$('#labourForm')?.scrollIntoView?.({block:'start',behavior:'smooth'});return;
- }
- if(action==='calculate-labour'||action==='send-labour-direct'||action==='save-labour-draft'){
-  const f=$('#labourForm'),draft=readLabourForm(f,d,labourEditingId);if(!draft)return;
-  if(action==='calculate-labour'){
-   laborDraft=draft;labourNotice='';const slot=$('#labourResultSlot'),notice=$('#labourNotice');
-   if(slot)slot.innerHTML=labourResultHtml(draft);if(notice){notice.hidden=true;notice.textContent=''}
-   updateLabourTotal();return;
-  }
-  saveLabourForm(d,draft,action!=='save-labour-draft');return;
- }
- if(action==='clear-labour-draft'){laborDraft=null;labourEditingId=null;labourNotice='';renderModule();return}
- if(action==='link-budget-labour'){const item=d.budget.find(x=>x.type==='labor'&&x.id===button.dataset.id);if(!item)return;setProjectZone(d,zoneFor(d,item));openSection('mano-obra',selectedProjectId,{force:true});labourEditingId=item.id;laborDraft=null;labourNotice='';renderModule();return}
- if(action==='edit-labour'){const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(activeZone(d)!==zoneFor(d,item))setProjectZone(d,zoneFor(d,item));labourEditingId=item.id;laborDraft=null;labourNotice='';renderModule();return}
- if(action==='go-labour-budget'){openBudgetReview();return}
- if(action==='send-labour-budget'||action==='send-labour-pending'){
-  const previous=d.budget;const ids=action==='send-labour-budget'?[button.dataset.id]:zoneRecords(d,previous.filter(x=>x.type==='labor'&&!labourSaleLine(d,x))).map(x=>x.id);
-  const items=previous.filter(x=>x.type==='labor'&&ids.includes(x.id));
-  if(!items.length)return;
-  if(items.some(item=>item.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===item.measurementId))))return alert('Actualiza primero las mediciones pendientes de revisar desde el plano de origen.');
-  const reviewed=items.map(x=>({...x}));if(!reviewed.every(item=>confirmLabourLink(d,item)))return;
-  d.budget=previous.map(x=>({...x}));let amount=0;
-  for(const id of ids){const item=d.budget.find(x=>x.id===id&&x.type==='labor');if(item){item.linkConfirmation=reviewed.find(x=>x.id===id)?.linkConfirmation||null;labourBudgetLink(d,item,true);amount+=num(item.quantity)*num(item.unitPrice)}}
-  if(persistData()){labourNotice='✓ '+items.length+' trabajo(s) en presupuesto · '+fmt(amount)+' €';renderModule()}else d.budget=previous;return;
- }
- if(action==='delete-labour'){
-  const item=d.budget.find(x=>x.id===button.dataset.id&&x.type==='labor');if(!item)return;if(!confirm('¿Borrar este cálculo de mano de obra?'))return;d.budget=d.budget.filter(x=>x.id!==item.id&&x.sourceId!==item.id);if(labourEditingId===item.id){labourEditingId=null;laborDraft=null}persistData();renderModule();return;
- }
+ if(labourController.handles(action)){labourController.handleAction(action,button,d);return}
  if(action==='delete-project'){
   const p=project();if(!p||!confirm('¿Eliminar definitivamente «'+p.name+'»? Se borrarán sus planos, archivos, mediciones, materiales, mano de obra, presupuesto, gastos y versiones guardadas. No se podrá recuperar.'))return;
   await permanentlyDeleteProject(p);return;
@@ -2784,11 +2068,6 @@ workspace.addEventListener('click',async event=>{
 
  if(action==='voice-measurement'){startVoiceEntry('measurementForm');return}
 
- if(action==='measurement-labour'){
-  const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert('Actualiza primero la medición desde el plano de origen.');
-  if(activeZone(d)!==zoneFor(d,m))setProjectZone(d,zoneFor(d,m));openSection('mano-obra',selectedProjectId,{force:true});
-  const f=$('#labourForm');labourEditingId=null;f.elements.namedItem('measurementId').value=m.id;selectLabourMeasurement(f,d,m);updateLabourTotal();return
- }
  if(action==='save-batch'||action==='project-batch'){
   const f=$('#measurementForm'),raw=f.elements.voiceText.value;
   if(f.dataset.batch!==raw)return alert('Vuelve a interpretar el texto modificado.');
@@ -2865,17 +2144,7 @@ workspace.addEventListener('click',async event=>{
   const groupId=button.dataset.id;if(!confirm('¿Borrar todos los materiales de este cálculo? Esta acción no se puede deshacer.'))return;
   const belongsToGroup=x=>(x.calculationGroupId||('legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials')))===groupId;const removed=d.materials.filter(belongsToGroup);if(!removed.length){alert('No se encontraron materiales para borrar en este cálculo. Recarga la obra y vuelve a intentarlo.');return}const ids=new Set(removed.map(x=>x.id));d.materials=d.materials.filter(x=>!belongsToGroup(x));d.budget=d.budget.filter(x=>!ids.has(x.materialId));if(persistData()){renderModule();}else{alert('No se pudo guardar el borrado en este dispositivo. Comprueba el almacenamiento e inténtalo de nuevo.')}return;
  }
- if(action==='edit-budget'){
-  const item=d.budget.find(x=>x.id===button.dataset.id);if(!item)return;
-  const name=prompt('Concepto / partida',String(item.name||''));if(name===null)return;
-  const quantity=prompt('Cantidad',String(item.quantity??0));if(quantity===null)return;
-  const price=prompt('Precio unitario (€)',String(item.unitPrice??0));if(price===null)return;
-  const q=num(quantity),p=num(price);if(!quantity.trim()||!Number.isFinite(Number(quantity.replace(',','.')))||!price.trim()||!Number.isFinite(Number(price.replace(',','.')))||!name.trim()||q<0||p<0){alert('Revisa el concepto, la cantidad y el precio.');return}
-  Object.assign(item,{name:name.trim(),quantity:q,unitPrice:p,updatedAt:new Date().toISOString()});
-  if(item.source==='labour'){const job=d.budget.find(x=>x.type==='labor'&&x.id===item.sourceId);if(job)Object.assign(job,{name:item.name,quantity:q,unitPrice:p,updatedAt:item.updatedAt});}
-  if(item.materialId){const material=d.materials.find(x=>x.id===item.materialId);if(material){material.unitPrice=p;material.quantity=q;material.calculated=q*(1+Number(material.waste||0)/100)}}
-  if(persistData())renderModule();return;
- }
+ if(budgetController.handles(action)){budgetController.handleAction(action,button,d,event);return}
  if(action==='delete-material'){if(!confirm('¿Borrar este material guardado de la obra?'))return;const removed=d.materials.find(x=>x.id===button.dataset.id);d.materials=d.materials.filter(x=>x.id!==button.dataset.id);if(removed)d.budget=d.budget.filter(x=>x.materialId!==removed.id);persistData();renderModule();return}
  if(action==='send-material-group-budget'){
   const groupId=button.dataset.id,items=d.materials.filter(m=>m.calculationMode==='advanced-system'&&(m.calculationGroupId||('legacy-'+m.measurementId+'-'+(m.system||m.calculationName||'materials')) )===groupId);
@@ -2888,36 +2157,6 @@ workspace.addEventListener('click',async event=>{
   return;
  }
  if(action==='import-material-budget'){const m=d.materials.find(x=>x.id===button.dataset.id);if(!m)return;if(materialNeedsReview(d,m))return alert('Actualiza primero el material.');if(d.budget.some(x=>x.materialId===m.id)){openBudgetReview();return}const line={id:uid(),zone:zoneFor(d,m),materialId:m.id,measurementId:m.measurementId||null,name:'Suministro de '+m.name,unit:materialPurchaseUnit(m),quantity:m.calculated,unitPrice:m.unitPrice};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return}
- if(action==='remove-logo'){delete d.budgetQuote.logo;persistData();renderModule();return}
- if(action==='extra-cost'){
-  const name=prompt('Concepto','Transporte')?.trim();if(!name)return;
-  const price=prompt('Importe sin IVA (€)');if(!price)return;
-  if(!/^\d+([.,]\d{1,2})?$/.test(price))return alert('Importe incorrecto');
-  d.budget.push({id:uid(),zone:entryZone(d,{name}),name,unit:'ud',quantity:1,unitPrice:num(price)});if(persistData())renderModule();return;
- }
- if(action==='sum-budget-total'){d.budgetQuoteReady=true;issueQuote(d);if(!persistData())return;openSection('presupuestos',selectedProjectId,{quoteOpen:true});$('#budgetQuoteSheet')?.scrollIntoView({behavior:'smooth',block:'start'});return}
- if(action==='close-budget-quote'){d.budgetQuoteReady=false;persistData();closeRouteDetail({quoteOpen:false});return}
- if(action==='print-budget-quote'){
-  if(!d.budget.some(x=>x.type!=='labor'))return alert('Añade partidas antes de imprimir.');
-  if(budgetPartGroups(d,d.budget).some(g=>g.issue)&&!confirm('Hay trabajos con una vinculación pendiente de revisar. Se imprimirán separados de su medición. ¿Continuar?'))return;
-  if(budgetPartGroups(d,d.budget).some(g=>quotePartComponents(g).some(x=>!num(x.unitPrice)))&&!confirm('Hay partidas a 0 €. ¿Imprimir igualmente?'))return;
-  if(budgetNeedsReview(d)&&!confirm('Hay partidas pendientes de revisión. ¿Imprimir los importes anteriores?'))return;
- document.body.classList.add('printing-quote');window.onafterprint=()=>document.body.classList.remove('printing-quote');window.print();return}
- if(action==='delete-budget-group'){
-  event.preventDefault();
-  const group=budgetPartGroups(d,(d.budget||[]).filter(b=>b.type!=='labor')).find(g=>g.key===button.dataset.id);
-  if(!group||!confirm('¿Borrar '+group.title+' y sus '+group.items.length+' conceptos del presupuesto? Se conservarán las mediciones y los trabajos originales.'))return;
-  const removed=new Set(group.items),previous=d.budget;
-  d.budget=previous.filter(b=>!removed.has(b)).map(b=>b.type==='labor'&&group.items.some(x=>x.source==='labour'&&x.sourceId===b.id)&&!previous.some(x=>!removed.has(x)&&x.type!=='labor'&&x.source==='labour'&&x.sourceId===b.id)?{...b,sentToBudget:false}:b);
-  if(!persistData())d.budget=previous;
-  renderModule();return;
- }
- if(action==='delete-budget'){if(!confirm('¿Borrar esta partida del presupuesto?'))return;const sourceId=button.dataset.sourceId;d.budget=d.budget.filter(x=>x.id!==button.dataset.id);const labour=d.budget.find(x=>x.type==='labor'&&x.id===sourceId);if(labour)labour.sentToBudget=false;persistData();renderModule();return}
- if(action==='import-measurement'){
-  const m=d.measurements.find(x=>x.id===button.dataset.id);if(!m)return;if(needsPlanReview(m))return alert(planReviewLabel(m));
-  if(d.budget.some(x=>x.type!=='labor'&&budgetMeasurementId(d,x)===m.id)){openBudgetReview();return}
-  const line={id:uid(),zone:zoneFor(d,m),measurementId:m.id,name:m.name,unit:m.unit,quantity:m.result,unitPrice:0};d.budget.push(line);if(persistData())openBudgetReview();else d.budget=d.budget.filter(x=>x.id!==line.id);return;
- }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
  if(action==='run-checks'){$('#assistantResults').innerHTML=assistantChecks(d);return}
  if(action==='show-analysis-demo'){const file=$('#demoPlanFile')?.files?.[0];if(!file){alert('Selecciona primero un plano PDF o una imagen.');return}if(file.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}const out=$('#analysisDemo');out.innerHTML='<div class="assistant-explainer"><strong>Ejemplo ilustrativo — NO es el análisis de tu archivo.</strong><br>El archivo «'+esc(file.name)+'» no se ha enviado ni interpretado. Estas cifras son inventadas para probar cómo se presentarán los resultados cuando conectemos la IA.</div><div class="analysis-demo-grid"><div><small>Superficie de ejemplo</small><strong>42,50 m²</strong></div><div><small>Longitud de ejemplo</small><strong>18,20 ml</strong></div><div><small>Volumen de ejemplo</small><strong>3,40 m³</strong></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Elemento ficticio</th><th>Unidad</th><th>Cantidad</th><th>Confianza</th></tr></thead><tbody><tr><td>Tabique interior</td><td>m²</td><td>24,00</td><td>Ejemplo</td></tr><tr><td>Hueco de puerta</td><td>ud</td><td>2</td><td>Ejemplo</td></tr><tr><td>Solera</td><td>m³</td><td>3,40</td><td>Ejemplo</td></tr></tbody></table></div><p class="formula-note">En el análisis real se mostrarán las cotas detectadas, su ubicación, las fórmulas, el nivel de confianza y las dudas que haya que confirmar. No se aprobarán mediciones automáticamente.</p>';out.scrollIntoView({behavior:'smooth',block:'nearest'});return}
@@ -2930,17 +2169,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=230"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=231"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v230')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v231')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v230');
+   sessionStorage.setItem('lqdd-sw-reloaded','v231');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=230',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=231',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=230'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=231'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

@@ -1,4 +1,4 @@
-# Separación de departamentos — fase 1 (v230)
+# Separación de departamentos — fases 1 y 2 (v230–v231)
 
 La aplicación conserva el mismo HTML, los formatos de almacenamiento, la autenticación y las conexiones existentes. No se requiere migración de datos.
 
@@ -13,7 +13,15 @@ La aplicación conserva el mismo HTML, los formatos de almacenamiento, la autent
 | Control económico y cobros | `src/modules/control/costs.js` |
 | Valores y redondeos compartidos | `src/shared/values.js` |
 
-Las funciones de cada dominio se exportan mediante un objeto LQDD con nombre explícito. Los modelos reciben datos de proyecto en sus argumentos. La calculadora completa recibe sus dependencias del controlador; el proyecto activo se lee y escribe a través de un acceso explícito. La aplicación principal mantiene de momento las pantallas, rutas, autenticación, persistencia y coordinación. Así se preservan las conexiones entre departamentos.
+Las funciones de cada dominio se exportan mediante un objeto LQDD con nombre explícito. Los modelos reciben datos de proyecto en sus argumentos. La calculadora completa recibe sus dependencias del controlador; el proyecto activo se lee y escribe a través de un acceso explícito. La aplicación principal mantiene las pantallas aún no extraídas, rutas, autenticación, persistencia y coordinación. Así se preservan las conexiones entre departamentos.
+
+## Fase 2: controladores (v231)
+
+- `src/modules/labour/controller.js`: pantalla, formularios, edición y vínculo de mano de obra con presupuesto.
+- `src/modules/budget/controller.js`: pantalla, documento profesional, acciones y edición del presupuesto.
+- `src/modules/control/controller.js`: pantalla, costes, diario, cobros y acciones de control.
+
+Cada controlador recibe sus dependencias y acceso al estado de forma explícita. Los modelos y formatos de persistencia no cambian. Las pruebas comparan cálculos, HTML generado y vínculo de mano de obra con la versión anterior.
 
 ## Normas para siguientes fases
 
@@ -21,4 +29,4 @@ Las funciones de cada dominio se exportan mediante un objeto LQDD con nombre exp
 - No introducir llamadas de red, DOM ni almacenamiento en los módulos de reglas de negocio.
 - Compartir las funciones de cantidades, redondeo, estancias y vínculos; no duplicar fórmulas.
 - Versionar juntos los scripts de `index.html` y las entradas de caché de `sw.js`.
-- Verificar la regresión antes de integrar: `node tests/module-boundaries.cjs`. Es una prueba con datos ficticios y DOM simulado; no sustituye a la prueba real en móvil. Para comparar con la versión anterior: `node tests/module-boundaries.cjs /ruta/app-anterior.js`.
+- Verificar la regresión antes de integrar: `node tests/module-boundaries.cjs`. Es una prueba con datos ficticios y DOM simulado; no sustituye a la prueba real en móvil. Para comparar con la versión anterior: `node tests/module-boundaries.cjs /ruta/app-anterior.js /ruta/index-anterior.html`.
