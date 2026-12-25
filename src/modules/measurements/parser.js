@@ -54,7 +54,8 @@ function rewriteConstructionNumbers(value,display=false){
  // Reconocedores de voz pueden separar la coma o el punto del decimal.
  change(/(\d)\s*[,.]\s*(\d)/g,m=>m[1]+'.'+m[2]);
  // Medidas con unidad expresa: «2 metros con cinco» = 2,05 m, no 2,5.
- change(new RegExp('\\b('+sequence+')\\s+(?:metros?|m)\\s+(?:con|y)\\s+('+fraction+'|medio|media)(?:\\s*(centimetros?|cm|milimetros?|mm))?\\b','g'),m=>{
+ change(new RegExp('(?<![\\d.])\\b('+sequence+')\\s+(?:metros?|m)\\s+(?:con|y)\\s+('+fraction+'|medio|media)(?:\\s*(centimetros?|cm|milimetros?|mm))?\\b','g'),(m,source)=>{
+  if(/^\s*(?:puertas?|ventanas?)\b/.test(source.slice(m.index+m[0].length)))return null;
   const a=parseSpanishConstructionNumber(m[1]);if(a===null)return null;
   if(m[2]==='medio'||m[2]==='media')return String(a+.5)+' m';
   const b=parseSpanishConstructionNumber(m[2]);if(b===null||b<0)return null;
@@ -217,10 +218,13 @@ function parseMeasurementArithmetic(text,workType){
 
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
- const text=normalizeConstructionSpeech(value);
+ const text=normalizeConstructionSpeech(value).replace(/\b(bano|cocina|salon|habitacion|dormitorio|cuarto|terraza|patio|garaje|pasillo|trastero|comedor)\s+(?:numero\s+)?\d+(?![\d.])(?=\s+(?:ensolad[oa]|insolad[oa]|en solado|solado|soleria|pavimento|alicatado|enfoscado|electricidad|fontaneria|tabique|muro|pared|suelo|techo|yeso|pladur|rozas?|rodapie)\b)/g,'$1').replace(/\b(bano|cocina|salon|habitacion|dormitorio|cuarto|terraza|patio|garaje|pasillo|trastero|comedor)\s+numero\s+\d+\b/g,'$1');
  const workType=/\b(?:rozas?|rosas|canaletas?)\b/.test(original)?'rozas':/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento|(?:en|in)?solad[oa]|en solado|soleria/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
- const floorArea=/(?:en|in)?solad[oa]|en solado|soleria|pavimento/.test(original)&&text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:m²|m2|metros? cuadrados?)(?=\s|$)/i);
- if(floorArea&&(text.match(/\d+(?:\.\d+)?/g)||[]).length===1&&!/\b(?:por|mas|menos|x|largo|ancho|espesor)\b|[+×*]/.test(text)&&Number(floorArea[1])>0)return {name:'Suelo',workType,length:0,width:0,height:0,quantity:1,unit:'m²',directTotal:Number(floorArea[1]),brick:null,estimate:null};
+ // Una cantidad explícita y única con unidad de superficie/volumen es válida sin inventar lados.
+ const direct=text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(m²|m2|metros? cuadrados?|m³|m3|metros? cubicos?)(?=\s|$)/i);
+ if(direct&&(text.replace(/\bm[23]\b/g,'m').match(/\d+(?:\.\d+)?/g)||[]).length===1&&!/\b(?:por|mas|menos|x|largo|ancho|espesor)\b|[+×*]/.test(text)&&Number(direct[1])>0)return {name:'Medición dictada',workType,length:0,width:0,height:0,quantity:1,unit:/³|3|cubico/.test(direct[2])?'m³':'m²',directTotal:Number(direct[1]),brick:null,estimate:null};
+ const installLength=/electric|cable|fontaner|tuberia|desague/.test(original)&&text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:m|metros?)(?=\s|$)/i);
+ if(installLength&&(text.match(/\d+(?:\.\d+)?/g)||[]).length===1&&!/\b(?:por|mas|menos|x|largo|ancho|espesor|cuadrados?|cubicos?)\b|[+×*]/.test(text)&&Number(installLength[1])>0)return {name:'Medición dictada',workType,length:Number(installLength[1]),width:0,height:0,quantity:1,unit:'ml',brick:null,estimate:null};
  const arithmetic=parseMeasurementArithmetic(text,workType);
  if(arithmetic)return {name:({rozas:'Rozas',rodapie:'Rodapié',tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar'}[workType]||'Medición dictada'),workType,brick:null,estimate:null,...arithmetic};
  const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';

@@ -18,9 +18,14 @@ function parseBatch(raw){
  const lines=raw.split(/(?:[;\n]+|\botra medici[oó]n\b|\bsiguiente medici[oó]n\b)/i).map(x=>x.trim()).filter(Boolean);
  if(lines.length<2)return [];
  return lines.map((line,i)=>{
-  const p=parseMeasurementSpeech(line);
-  const result=p.directTotal||measurementResult(p.unit,p.length,p.width,p.height,p.quantity);
-  return {id:uid(),name:spokenWorkName(line,p.name+' '+(i+1)),length:p.length,width:p.width,height:p.height,quantity:p.quantity,unit:p.unit,result,...(p.directTotal?{directTotal:p.directTotal}:{}),...(p.calculation?{calculation:p.calculation}:{}),...(p.calculationError?{calculationError:p.calculationError}:{}),updatedAt:new Date().toISOString()};
+  const order=workOrder(formatMeasurementTranscript(line)),p=parseMeasurementSpeech(order.measure);
+  const gross=p.directTotal||measurementResult(p.unit,p.length,p.width,p.height,p.quantity);
+  const hasOpenings=Object.keys(order.holes).length>0,empty={count:0,width:0,height:0};
+  const openings={doors:order.holes.door||empty,windows:order.holes.window||empty};
+  const openingArea=p.unit==='m²'?Object.values(openings).reduce((sum,o)=>sum+o.count*o.width*o.height,0):0;
+  const uncertain=order.unclear||hasOpenings&&(p.unit!=='m²'||Object.values(openings).some(o=>o.count&&(!(o.width>0)||!(o.height>0))));
+  const result=uncertain?0:Math.max(0,gross-openingArea),error=uncertain?'Revisa los huecos en una medición individual.':p.calculationError;
+  return {id:uid(),name:spokenWorkName(order.measure,p.name+' '+(i+1)),length:p.length,width:p.width,height:p.height,quantity:p.quantity,unit:p.unit,result,...(hasOpenings?{grossResult:gross,openingArea,openings}:{}),...(p.directTotal?{directTotal:p.directTotal}:{}),...(p.calculation?{calculation:p.calculation}:{}),...(error?{calculationError:error}:{}),updatedAt:new Date().toISOString()};
  });
 }
 function reviewBatch(f,rows){
@@ -65,18 +70,19 @@ function spokenWorkName(value,fallback){
  ];
  const workPatterns=[
   /\b(electricidad|instalacion electrica|cableado|fontaneria|tuberias?|instalacion de agua|desag[uü]es?)\b/i,
-  /\b(tabique|muro|pared|cerramiento|trasdosado|falso techo|techo|suelo|solera|ensolad[oa]|insolad[oa]|en solado|solado|soleria|pavimento|alicatado|enfoscado|rodapie|rozas?|rosas|canaletas?|zanja|pilar|columna)(?:\s+de\s+(?:pladur|carton yeso|yeso laminado|ladrillos?(?:\s+(?:macizo|hueco|perforado))?|bloques?(?:\s+(?:de\s+)?(?:hormigon|cemento))?|hormigon|piedra|rasilla)){0,2}/i,
+  /\b(tabique|muro|pared|cerramiento|trasdosado|falso techo|techo|suelo|solera|ensolad[oa]|insolad[oa]|en solado|solado|soleria|pavimento|alicatado|enfoscado|enlucido|yeso(?:\s+(?:fino|normal|retardado))?|rodapie|rozas?|rosas|canaletas?|zanja|pilar|columna)(?:\s+(?:de\s+)?(?:pladur|carton yeso|yeso laminado|ladrillos?(?:\s+(?:macizo|hueco|perforado))?|bloques?(?:\s+(?:de\s+)?(?:hormigon|cemento))?|hormigon|piedra|rasilla)){0,2}/i,
   /\b(pladur|carton yeso|yeso laminado|ladrillos?(?:\s+(?:macizo|hueco|perforado))?|bloques?(?:\s+(?:de\s+)?(?:hormigon|cemento))?|mortero|hormigon|azulejo|baldosa)\b/i
  ];
  let work='';
  for(const pattern of workPatterns){const match=text.match(pattern);if(match){work=match[0].replace(/^(hacer|voy a|crear|levantar|ejecutar|construir|poner|colocar|montar|realizar)\s+/,'').replace(/^(un|una|el|la|de)\s+/,'').trim();if(work)break}}
  let room='';
- for(const pattern of roomPatterns){const match=text.match(pattern);if(match){const tail=text.slice(match.index+match[0].length);room=match[2]&&/^(?:[.,]\d|\s*(?:por|x|×|metros?\b|m\b|cm\b))/.test(tail)?match[1].trim():match[0].trim();break}}
+ for(const pattern of roomPatterns){const match=text.match(pattern);if(match){const tail=text.slice(match.index+match[0].length);room=match[2]&&/^(?:[.,]\d|\s*(?:por|x|×|metros?\b|m(?:[23]|[²³])?(?:\b|\s|$)|cm\b))/.test(tail)?match[1].trim():match[0].trim();break}}
  const title=value=>{
   const accents={hormigon:'hormigón',bano:'baño',salon:'salón',habitacion:'habitación',soleria:'solería',rodapie:'rodapié',rosas:'rozas',carton:'cartón',fontaneria:'fontanería',tuberia:'tubería',tuberias:'tuberías',instalacion:'instalación',electrica:'eléctrica'};
   const name=value.replace(/\b[a-z]+\b/g,word=>accents[word]||word);
   return name.charAt(0).toUpperCase()+name.slice(1);
  };
+ if(work==='zanja'&&/\bhormigon\b/.test(text))work='hormigon de zanja';
  if(/^(?:ensolad[oa]|insolad[oa]|en solado|solado|soleria|pavimento)$/.test(work))return room?title(room)+' - Ensolado':'Ensolado';
  if(work&&room)return title(work)+' - '+title(room);
  if(work)return title(work);
@@ -167,8 +173,10 @@ function updateMeasurementLinks(d,old,m){
   for(const x of d.materials.filter(x=>x.measurementId===m.id)){
    if(x.calculationMode==='advanced-system'){x.stale=true;continue}
    if(Number.isFinite(x.consumption)&&old.unit===m.unit){
+    const prior=x.calculated??x.quantity;
     x.quantity=m.result*x.consumption;x.calculated=context.materialsUI.purchaseQuantity(x.quantity,num(x.waste),x.materialUnit);
-   }
+    if(prior!==x.calculated)for(const line of d.budget)if(line.materialId===x.id||line.calculationGroupId==='single-'+x.id||line.sourceId==='single-'+x.id)line.needsMaterialReview=true;
+   }else if(old.unit!==m.unit||old.result!==m.result)x.stale=true;
   }
   for(const x of d.budget.filter(x=>x.measurementId===m.id)){
    if(x.type==='labor'){

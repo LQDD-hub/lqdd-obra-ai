@@ -1553,7 +1553,7 @@ function mount(){
      '<small>'+esc(x.workSurface||'')+(x.workArea?' · '+fmt(x.workArea)+' m²':'')+(linked?' · Ya presupuestado':'')+'</small>'+
      items.map((item,i)=>detail(item,i)+(!config?btn('legacyPrice','Editar cantidad y precio','mc-link',item.id):'')).join('')+
      '<div class="mc-actions">'+(config?btn('edit','Modificar','',k):'')+btn('delete','Borrar','mc-danger',k)+'</div>'+
-     (needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):invalidSavedCeramic(config)?reviewNotice('Tamaño de baldosa incorrecto. Pulsa Modificar, selecciona la unidad correcta y guarda de nuevo antes de presupuestar.'):items.some(a=>a.stale)?reviewNotice('Medición modificada. Pulsa Modificar y revisa el cálculo.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('budget',linked?'Actualizar presupuesto':'Enviar a presupuesto','mc-main',k)+'</details>';
+     (needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):invalidSavedCeramic(config)?reviewNotice('Tamaño de baldosa incorrecto. Pulsa Modificar, selecciona la unidad correcta y guarda de nuevo antes de presupuestar.'):items.some(a=>a.stale)?reviewNotice(config?'Medición modificada. Pulsa Modificar y revisa el cálculo.':'Medición modificada. Revisa la cantidad y el precio de los materiales.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('budget',linked?'Actualizar presupuesto':'Enviar a presupuesto','mc-main',k)+'</details>';
    }
   }
   list.innerHTML=body;
@@ -1809,7 +1809,7 @@ function mount(){
    if(!validPurchaseQuantity(x,quantity)){alert('Cantidad no válida.');return}
    const val=prompt('Precio sin IVA por '+x.materialUnit+' (€)',String(x.unitPrice??''));if(val===null)return;
    if(!Number.isFinite(number(val))){alert('Introduce un precio válido.');return}
-   if(change(()=>{if(number(quantity)!==qty(x)){x.quantity=x.calculated=number(quantity);x.waste=0}x.unitPrice=num(val);x.priceSource='manual';for(const line of d.budget)if(line.materialId===x.id||line.calculationGroupId==='single-'+x.id||line.sourceId==='single-'+x.id)line.needsMaterialReview=true;d.materialPriceDefaults??={};d.materialPriceDefaults[x.priceKey||keyFor(x)]=x.unitPrice}))records();return;
+   if(change(()=>{if(number(quantity)!==qty(x)){x.quantity=x.calculated=number(quantity);x.waste=0}x.unitPrice=num(val);x.priceSource='manual';x.stale=false;for(const line of d.budget)if(line.materialId===x.id||line.calculationGroupId==='single-'+x.id||line.sourceId==='single-'+x.id)line.needsMaterialReview=true;d.materialPriceDefaults??={};d.materialPriceDefaults[x.priceKey||keyFor(x)]=x.unitPrice}))records();return;
   }
   if(a==='copy'&&items){copyWork(d,'materials',k);return}
   if(a==='budget'&&items){if(items.some(x=>materialNeedsReview(d,x))){msg('Actualiza la medición con Modificar antes de presupuestar.');goto(root);return}transfer(k,items);return}
