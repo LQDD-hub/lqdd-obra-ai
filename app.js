@@ -1401,9 +1401,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v239')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v240')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v239');
+   sessionStorage.setItem('lqdd-sw-reloaded','v240');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

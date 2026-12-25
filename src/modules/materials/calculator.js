@@ -1397,7 +1397,7 @@ function detail(x,i,edit=false){
 const messages={installCustom:'Revisa el nombre, las dimensiones y el precio de compra. Indica un precio válido (puede ser 0).',installEmpty:'Añade al menos un material a la lista para calcular su coste.',installQuantity:'Revisa cantidad, tramos, formato y merma. Para piezas, introduce unidades enteras.',aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function previewActions(s,bill,editing,compare){
  const label=compare?'Cambiar referencia':s.job==='tileFloor'?'Comparar otra solería':s.job==='tileWall'?'Comparar otro alicatado':'Comparar';
- return '<div class="mc-actions">'+(bill.installation?'':btn('compare',label))+'<button type="button" id="mcSave" data-mc="save"'+(bill.installation?' style="grid-column:1/-1"':'')+'>'+ (editing?'Guardar cambios':'Guardar en proyecto')+'</button><button type="button" class="mc-main" data-mc="saveLabour" style="grid-column:1/-1">Guardar e ir a mano de obra</button><button type="button" data-mc="saveBudget" style="grid-column:1/-1">Guardar y enviar a presupuesto</button></div>';
+ return '<div class="mc-actions">'+(bill.installation?'':btn('compare',label))+'<button type="button" class="mc-main" id="mcSave" data-mc="save" style="grid-column:1/-1">Guardar y enviar a presupuesto</button><button type="button" data-mc="saveLabour" style="grid-column:1/-1">Guardar e ir a mano de obra</button></div>';
 }
 function measurementJob(m){
  const name=String(m?.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -1466,7 +1466,7 @@ function mount(){
    (compare?'<div class="mc-line"><small id="mcDiff"></small>'+btn('stopCompare','Cerrar comparación')+'</div>':'')+
    '<details '+(bill.installation||['ceiling','drywall'].includes(s.job)||tiles(s)||wetJob(s)||bill.items.some(x=>!priceOK(x))?'open':'')+'><summary>Desglose y precios · '+bill.items.length+' materiales</summary>'+bill.items.map((x,i)=>detail(x,i,true)).join('')+'</details>'+
    '<p class="mc-help">Precios orientativos sin IVA por unidad de compra. Comprueba precio, rendimiento y formato antes de comprar. Se guardan con el cálculo.</p>'+
-   (!bill.installation&&measure(s.measurement)?.proposedRate?'<p>Mano de obra propuesta · '+fmt(measure(s.measurement).proposedRate)+' €/m² · '+fmt(cents(measure(s.measurement).proposedRate*measure(s.measurement).result))+' € al presupuestar</p>':'')+
+   
    '<label>Nombre del cálculo<input id="mcTitle" maxlength="65" placeholder="'+esc(defaultTitle())+'" value="'+esc(s.title)+'"></label>'+
    previewActions(s,bill,editing,compare);
   total();
@@ -1478,7 +1478,9 @@ function mount(){
   q('#mcCalc').hidden=tab!=='calc';q('#mcRecords').hidden=tab==='calc';const newButton=q('[data-mc="reset"]');if(newButton)newButton.hidden=tab!=='calc';
   if(tab==='calc')refresh();else records();
  }
- const hasBudget=k=>d.budget.some(x=>x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId);
+ const budgetMatches=(x,k)=>x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId;
+ const hasBudget=k=>d.budget.some(x=>budgetMatches(x,k));
+ const budgetReview=k=>d.budget.some(x=>budgetMatches(x,k)&&x.needsMaterialReview);
  const buy=()=>shopping(d.materials).map(x=>supply(x,d));
  const shopQuantity=(n,u)=>fmt(n,6)+' '+(n===1?u:({ud:'uds.',saco:'sacos',saca:'sacas',caja:'cajas',bolsa:'bolsas',paquete:'paquetes'})[u]||u);
  const shopPrice=(x)=>fmt(x.unitPrice,5)+' € / '+shopUnit(x);
@@ -1553,7 +1555,7 @@ function mount(){
      '<small>'+esc(x.workSurface||'')+(x.workArea?' · '+fmt(x.workArea)+' m²':'')+(linked?' · Ya presupuestado':'')+'</small>'+
      items.map((item,i)=>detail(item,i)+(!config?btn('legacyPrice','Editar cantidad y precio','mc-link',item.id):'')).join('')+
      '<div class="mc-actions">'+(config?btn('edit','Modificar','',k):'')+btn('delete','Borrar','mc-danger',k)+'</div>'+
-     (needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):invalidSavedCeramic(config)?reviewNotice('Tamaño de baldosa incorrecto. Pulsa Modificar, selecciona la unidad correcta y guarda de nuevo antes de presupuestar.'):items.some(a=>a.stale)?reviewNotice(config?'Medición modificada. Pulsa Modificar y revisa el cálculo.':'Medición modificada. Revisa la cantidad y el precio de los materiales.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('labour','Ir a mano de obra','mc-main',k)+btn('budget',linked?'Actualizar presupuesto':'Enviar a presupuesto','',k)+'</details>';
+     (needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))?reviewNotice('Plano modificado. Actualiza primero la medición de origen.'):invalidSavedCeramic(config)?reviewNotice('Tamaño de baldosa incorrecto. Pulsa Modificar, selecciona la unidad correcta y guarda de nuevo antes de presupuestar.'):items.some(a=>a.stale)?reviewNotice(config?'Medición modificada. Pulsa Modificar y revisa el cálculo.':'Medición modificada. Revisa la cantidad y el precio de los materiales.'):'')+(d.budget.some(b=>b.needsMaterialReview&&(b.calculationGroupId===k||b.sourceId===k||k==='single-'+b.materialId))?reviewNotice('El presupuesto conserva los precios o cantidades anteriores. Pulsa Actualizar presupuesto para revisarlo.'):'')+btn('labour','Ir a mano de obra','mc-main',k)+(!linked||budgetReview(k)?btn('budget',linked?'Actualizar presupuesto':'Enviar a presupuesto','',k):'')+'</details>';
    }
   }
   list.innerHTML=body;
@@ -1564,6 +1566,11 @@ function mount(){
   if(!persistData()){Object.assign(d,JSON.parse(before));return false}
   undo={before,after:JSON.stringify([d.materials,d.budget,d.measurements])};return true;
  }
+ function writeBudget(k,items,replaceKey=null){
+  d.budget=d.budget.filter(x=>!budgetMatches(x,k)&&!(replaceKey&&budgetMatches(x,replaceKey)));
+  for(const x of items.filter(x=>qty(x)>0))d.budget.push({id:uid(),zone:zoneFor(d,x),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+installationDisplayName(x),...(x.installProductId?{installProductId:x.installProductId}:{}),unit:materialPurchaseUnit(x),quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
+  d.budgetQuoteReady=false;
+ }
  function save(overrideZone=''){
   if(!active||!bill||submitted||bill.items.some(x=>!priceOK(x)||x.invalidPurchaseQuantity))return;
   if(bill.installation&&(s.installEditing||String(s.installAmount).trim())){msg('Añade o cancela el material que estás editando antes de guardar.');return}
@@ -1571,6 +1578,9 @@ function mount(){
   const link=measure(s.measurement);
   if(needsPlanReview(link)){msg('Actualiza primero la medición desde el plano de origen.');goto(root);return}
   if(editing&&!groups(d).has(key)){msg('El cálculo ya no existe.');return}
+  const replaceKey=compare?.referenceGroup&&compare.referenceGroup!==key&&hasBudget(compare.referenceGroup)?compare.referenceGroup:null;
+  if(replaceKey&&!confirm('¿Usar esta alternativa en el presupuesto en lugar de la referencia anterior? Ambos cálculos seguirán guardados en Materiales.'))return;
+  if(hasBudget(key)&&!confirm('¿Actualizar las partidas de este cálculo en el presupuesto? Se sustituirán sus precios y cantidades, incluidos los cambios manuales.'))return;
   remember();
   const config={...structuredClone(s),prices:{},query:'',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',installEditing:'',installAmount:'',installFromMeasure:false};
   const zone=link?zoneFor(d,link):overrideZone||entryZone(d,{name},groups(d).get(key)?.[0]);
@@ -1581,29 +1591,19 @@ function mount(){
    if(link&&!d.measurements.some(m=>m.id===link.id))d.measurements.push({...link});
    d.materialPriceDefaults??={};
    for(const [i,x] of items.entries())if(Number.isFinite(number(bill.items[i].unitPrice)))d.materialPriceDefaults[x.priceKey]=x.unitPrice;
-   const prior=groups(d).get(key)||[],signature=rows=>JSON.stringify(rows.map(x=>[x.name,x.materialUnit,qty(x),num(x.unitPrice),x.calculationName]));
-   if(prior.length&&signature(prior)!==signature(items)){for(const line of d.budget)if(line.calculationGroupId===key||line.source==='materials-calculation'&&line.sourceId===key||key==='single-'+line.materialId)line.needsMaterialReview=true;d.budgetQuoteReady=false;}
    d.materials=d.materials.filter(x=>groupKey(x)!==key).concat(items);
+   writeBudget(key,items,replaceKey);
   }))return;
   if(!editing)saveDraft(storageKey,null);submitted=key;editing=key;switchTab('saved');
-  msg(hasBudget(key)?'Guardado. Pulsa Actualizar presupuesto para cambiar las partidas enviadas.':'Cálculo guardado en la obra.');goto(root);
+  msg('✓ Cálculo guardado y enviado a presupuesto.');goto(root);
+  return true;
  }
  function transfer(k,items){
   if(items.some(x=>materialNeedsReview(d,x))){msg('Actualiza la medición y el cálculo de materiales antes de presupuestar.');goto(root);return}
   if(items.some(x=>qty(x)>0&&(!priceOK(x)||x.priceSource==='unpriced'&&num(x.unitPrice)===0))){msg('Hay precios pendientes. Modifícalos antes de enviar.');goto(root);return}
   if(hasBudget(k)&&!confirm('¿Sustituir las partidas enviadas de este cálculo? Se reemplazarán sus precios y cantidades, incluidos los cambios manuales del presupuesto.'))return;
-  const source=d.measurements.find(m=>m.id===items[0]?.measurementId);
-  const include=!installationJob(items[0]?.system)&&source?.proposedRate&&!d.budget.some(x=>x.type==='labor'&&x.measurementId===source.id)&&confirm('¿Incluir también la mano de obra de '+fmt(source.result)+' m² a '+fmt(source.proposedRate)+' €/m²?');
-  if(!change(()=>{
-   if(include){
-    const job={id:uid(),type:'labor',name:'Mano de obra · '+source.name,unit:'m²',quantity:source.result,unitPrice:source.proposedRate,category:labourCategory(source.name),measurementName:source.name,measurementId:source.id,sentToBudget:true};
-    d.budget.push(job,{id:uid(),source:'labour',sourceId:job.id,name:job.name,unit:job.unit,quantity:job.quantity,unitPrice:job.unitPrice,measurementId:source.id});
-   }
-   d.budget=d.budget.filter(x=>!(x.source==='materials-calculation'&&x.sourceId===k||x.calculationGroupId===k||k==='single-'+x.materialId));
-   for(const x of items.filter(x=>qty(x)>0))d.budget.push({id:uid(),zone:zoneFor(d,x),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+installationDisplayName(x),...(x.installProductId?{installProductId:x.installProductId}:{}),unit:materialPurchaseUnit(x),quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
-   d.budgetQuoteReady=false;
-  }))return;
-  records();msg('Partidas guardadas en el presupuesto.');openBudgetReview();
+  if(!change(()=>writeBudget(k,items)))return;
+  records();msg('✓ Partidas guardadas en el presupuesto.');return true;
  }
  function printShop(){
   const pending=d.materials.some(x=>materialNeedsReview(d,x));if(pending&&!confirm('Hay materiales pendientes de revisar. ¿Imprimir las cantidades anteriores?'))return;
@@ -1784,8 +1784,7 @@ function mount(){
   if(a==='tileClear'){s.tileQuery=s.tileFinishFilter='';refresh();return}
   if(a==='save'||a==='saveProject'||a==='saveBudget'||a==='saveLabour'){
    if(!bill||submitted||bill.items.some(x=>!priceOK(x)||x.invalidPurchaseQuantity))return;
-   save();
-   if(submitted){const saved=groups(d).get(submitted);if(saved?.length){if(a==='saveBudget')transfer(submitted,saved);if(a==='saveLabour')openLabourFromMaterials(d,saved)}}
+   if(save()&&a==='saveLabour'){const saved=groups(d).get(submitted);if(saved?.length)openLabourFromMaterials(d,saved)}
    return;
   }
   if(a==='print'){printShop();return}
@@ -1809,7 +1808,9 @@ function mount(){
    if(!validPurchaseQuantity(x,quantity)){alert('Cantidad no válida.');return}
    const val=prompt('Precio sin IVA por '+x.materialUnit+' (€)',String(x.unitPrice??''));if(val===null)return;
    if(!Number.isFinite(number(val))){alert('Introduce un precio válido.');return}
-   if(change(()=>{if(number(quantity)!==qty(x)){x.quantity=x.calculated=number(quantity);x.waste=0}x.unitPrice=num(val);x.priceSource='manual';x.stale=false;for(const line of d.budget)if(line.materialId===x.id||line.calculationGroupId==='single-'+x.id||line.sourceId==='single-'+x.id)line.needsMaterialReview=true;d.materialPriceDefaults??={};d.materialPriceDefaults[x.priceKey||keyFor(x)]=x.unitPrice}))records();return;
+   const key=groupKey(x);if(needsPlanReview(d.measurements.find(m=>m.id===x.measurementId))){msg('Actualiza primero la medición desde Planos.');return}
+   if(hasBudget(key)&&!confirm('¿Actualizar este material también en el presupuesto?'))return;
+   if(change(()=>{if(number(quantity)!==qty(x)){x.quantity=x.calculated=number(quantity);x.waste=0}x.unitPrice=num(val);x.priceSource='manual';x.stale=false;for(const line of d.budget)if(line.materialId===x.id||line.calculationGroupId==='single-'+x.id||line.sourceId==='single-'+x.id)line.needsMaterialReview=true;d.materialPriceDefaults??={};d.materialPriceDefaults[x.priceKey||keyFor(x)]=x.unitPrice;writeBudget(key,groups(d).get(key)||[x])})){records();msg('✓ Material actualizado en el presupuesto.')}return;
   }
   if(a==='copy'&&items){copyWork(d,'materials',k);return}
   if(a==='labour'&&items){openLabourFromMaterials(d,items);return}
@@ -1830,8 +1831,8 @@ function mount(){
    const fav=favorites(),next=fav.includes(s.Format)?fav.filter(x=>x!==s.Format):[s.Format,...fav];
    try{localStorage.setItem(accountKey('lqdd-mc-favorites'),JSON.stringify(next));refresh()}catch{msg('No se pudo guardar el favorito.')}return;
   }
-  if(a==='compare'&&bill){editing=submitted='';
-   compare={name:s.title||bill.items[0].name,rate:sum(bill.items)/bill.area};preview();goto(root);msg('Elige otro formato para comparar el coste por m².');return;
+  if(a==='compare'&&bill){const referenceGroup=editing||submitted||compare?.referenceGroup||null;editing=submitted='';
+   compare={name:s.title||bill.items[0].name,rate:sum(bill.items)/bill.area,referenceGroup};preview();goto(root);msg('Elige otro formato para comparar el coste por m².');return;
   }
   if(a==='stopCompare'){compare=null;preview();msg('');return}
   if(a==='piece')setPiece(s,k);
