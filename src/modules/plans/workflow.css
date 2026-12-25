@@ -40,3 +40,11 @@
 #planCreatorMount .pc-realistic-eye{display:block;margin:6px auto;min-height:36px}
 #planCreatorMount .pc-realistic-eye[aria-pressed=true]{border-color:#f6ac54;color:#ffcf80;background:#49351e}
 #planCreatorMount #pcRealisticNotice{display:block;text-align:center;margin:6px 0}
+
+/* Keep the original layout at 100%. Pinch zoom is scoped to the keyboard.
+   When zoomed, drag within the keyboard to reach every control. */
+#planCreatorMount .pc-tool-dock{touch-action:pan-x pan-y;min-width:0}
+#planCreatorMount .pc-tool-dock.pc-controls-zoomed{grid-template-columns:minmax(0,1fr);max-height:44dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start;box-sizing:border-box}
+#planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-main-tools,#planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-view-tools,#planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-quick-menu{width:var(--pc-control-width);zoom:var(--pc-control-zoom);justify-self:start}
+@media(min-width:721px){#planCreatorMount:not(.pc-expanded) .pc-tool-dock.pc-controls-zoomed{max-height:55dvh}}
+@media(max-height:500px) and (orientation:landscape){#planCreatorMount.pc-expanded .pc-tool-dock.pc-controls-zoomed{max-height:100%;min-height:0}}

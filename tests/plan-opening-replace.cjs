@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8');
+const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{},getComputedStyle:()=>({paddingLeft:'4px',paddingRight:'4px'}),requestAnimationFrame:()=>1};
+ctx.window=ctx;vm.createContext(ctx);
+vm.runInContext(source.replace(/\}\)\(\);\s*$/,`window.test={
+init:plan=>{current=plan;scale=65;undoStack=[];selected=null;root=null;renderScanReview=()=>{};updatePiecePreview=()=>{};selectElement=(kind,id)=>{selected={kind,id}};status=()=>{}},
+editOpeningAt,planPieceMeasurements,convertedOpening,bindControlZoom,
+state:()=>({undo:undoStack.slice(),selected,scale,controlZoom,panX,panY})};})();`),ctx);
+const api=ctx.test;
+const plan={id:'fixture',walls:[{id:'h',x1:0,y1:0,x2:5,y2:0,height:2.5},{id:'v',x1:5,y1:0,x2:5,y2:4,height:2.5}],elements:[],
+ openings:[{id:'d',type:'door',wallId:'h',t:.4,width:.86,height:2.08,sill:0,right:true,outside:true,swingAngle:75,doorMode:'swing',name:'Puerta · Hueco 1',scanGapId:'g1'},
+ {id:'w',type:'window',wallId:'v',t:.65,width:1.15,height:1.05,sill:.95,name:'Ventana exterior'}],
+ scanReview:{gaps:[{id:'g1',state:'accepted',type:'door'}]}};
+const previous=JSON.stringify(plan),old=api.planPieceMeasurements(plan);
+api.init(plan);
+assert(api.editOpeningAt({x:2,y:0},'window'));
+let o=plan.openings[0];assert.equal(o.type,'window');assert.equal(o.id,'d');assert.equal(o.wallId,'h');assert.equal(o.t,.4);assert.equal(o.width,.86);assert.equal(o.height,2.08);assert.equal(o.sill,0);assert(!('swingAngle' in o));assert.equal(o.name,'Ventana · Hueco 1');assert.equal(plan.scanReview.gaps[0].type,'window');assert.equal(plan.openings.length,2);
+assert.equal(api.state().undo[0],previous);
+assert(api.editOpeningAt({x:2,y:0},'window'));assert.equal(api.state().undo.length,1);assert.equal(plan.openings.length,2);
+assert(api.editOpeningAt({x:5,y:2.6},'door'));o=plan.openings[1];assert.equal(o.type,'door');assert.equal(o.id,'w');assert.equal(o.t,.65);assert.equal(o.width,1.15);assert.equal(o.height,1.05);assert.equal(o.sill,0);assert.equal(o.swingAngle,90);assert.equal(plan.openings.length,2);
+const updated=api.planPieceMeasurements(plan);assert.equal(old[0].elementId,updated[0].elementId);assert.equal(updated[0].category,'window');assert.equal(old[1].elementId,updated[1].elementId);assert.equal(updated[1].category,'door');assert.equal(updated[1].area,old[1].area);
+assert(!api.editOpeningAt({x:3.8,y:0},'door'));assert.equal(api.state().undo.length,2);
+assert.deepEqual(plan.walls,JSON.parse(previous).walls);
+// Simulate pinch on the control dock: it changes only the dock zoom, not plan scale or pan.
+const handlers={},css=new Map(),classes=new Set(),dock={clientWidth:360,scrollLeft:0,scrollTop:0,style:{setProperty:(k,v)=>css.set(k,v),removeProperty:k=>css.delete(k)},classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k)},getBoundingClientRect:()=>({left:0,top:0}),addEventListener:(k,fn)=>handlers[k]=fn};
+const event=(x1,x2)=>({touches:[{clientX:x1,clientY:100},{clientX:x2,clientY:100}],preventDefault(){}});
+api.bindControlZoom(dock);
+const before=api.state();handlers.touchstart(event(50,150));handlers.touchmove(event(0,200));
+assert.equal(api.state().controlZoom,2);assert.equal(css.get('--pc-control-zoom'),'2');assert(classes.has('pc-controls-zoomed'));
+assert.equal(api.state().scale,before.scale);assert.equal(api.state().panX,before.panX);assert.equal(api.state().panY,before.panY);
+handlers.touchend({touches:[]});handlers.touchstart(event(0,200));handlers.touchmove(event(50,150));handlers.touchend({touches:[]});
+assert.equal(api.state().controlZoom,1);assert(!classes.has('pc-controls-zoomed'));assert(!css.has('--pc-control-zoom'));assert.equal(plan.openings.length,2);
+assert(source.includes("if((tool==='window'||tool==='door')&&editOpeningAt(p,tool))return;"));
+console.log('PASS direct door/window conversion, same opening id/dimensions, review sync, no duplicate, independent keyboard pinch.');
