@@ -60,6 +60,7 @@ function zoneRemoval(d,zone){
  const omit=(list,removed)=>list.filter(x=>!removed.includes(x));
  const next={...d,zones:(d.zones||[]).filter(z=>zoneKey(z)!==key),removedZones:[...new Set([...(d.removedZones||[]).map(zoneKey),key])],activeZone:zoneKey(d.activeZone)===key?'':d.activeZone,measurements:omit(d.measurements||[],measurements),materials:omit(d.materials||[],materials),budget:omit(d.budget||[],budget),budgetQuoteReady:budget.length?false:d.budgetQuoteReady};
  if(d.openings)next.openings=omit(d.openings,openings);if(d.journal)next.journal=omit(d.journal,journal);
+ if(d.inventory)next.inventory=Object.fromEntries(Object.entries(d.inventory).filter(([id])=>{try{const parts=JSON.parse(id);return !(Array.isArray(parts)&&parts.length===3&&parts[0]==='zona'&&zoneKey(parts[1])===key)}catch{return true}}));
  return {next,counts:{measurements:measurements.length,materials:groups.size,labour:jobs.size,budget:budget.filter(x=>x.type!=='labor').length,openings:openings.length,journal:journal.length}};
 }
 globalThis.LQDDProjectZones=Object.freeze({DEFAULT_ZONES,zoneKey,projectZones,inferZone,zoneFor,activeZone,zoneRecords,entryZone,zoneRemoval});

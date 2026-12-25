@@ -35,9 +35,9 @@ function aggregateShopping(list){
  return [...map.values()].sort((a,b)=>(a.provider||'').localeCompare(b.provider||'')||String(a.name||'').localeCompare(String(b.name||'')));
 }
 
-function supply(x,d){
- const key=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
- const conf=d.inventory?.[key]||{},stock=Math.max(0,num(conf.stock)),rawPack=Math.max(0,num(conf.pack)),whole=wholePurchaseUnit(materialPurchaseUnit(x)),pack=whole&&!Number.isInteger(rawPack)?0:rawPack;
+const shoppingReference=x=>JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
+function supply(x,d,key=shoppingReference(x),config){
+ const conf=config??d.inventory?.[key]??{},stock=Math.max(0,num(conf.stock)),rawPack=Math.max(0,num(conf.pack)),whole=wholePurchaseUnit(materialPurchaseUnit(x)),pack=whole&&!Number.isInteger(rawPack)?0:rawPack;
  const required=Math.max(0,num(x.calculated??x.quantity)),missing=Math.max(0,cents6(required-stock));
  const packages=pack&&missing?Math.max(1,Math.ceil(missing/pack-1e-10)):0;
  const originalUnitPrice=num(x.unitPrice),priceInput=String(conf.price??'').trim();
@@ -50,7 +50,7 @@ function shoppingTotals(lines){return {required:cents(lines.reduce((n,x)=>n+x.re
 
 // La lista de compras registra lo marcado sin modificar stock, coste interno ni presupuesto.
 function shoppingChecklistLine(x,d){
- const total=Math.max(0,num(x.calculated)),marked=Math.max(0,num(d.inventory?.[x.key]?.purchasedQuantity)),purchasedQuantity=Math.min(total,marked);
+ const total=Math.max(0,num(x.calculated)),marked=Math.max(0,num((x.inventoryConfig??d.inventory?.[x.key])?.purchasedQuantity)),purchasedQuantity=Math.min(total,marked);
  const pendingQuantity=Math.max(0,cents6(total-purchasedQuantity)),purchased=total>0&&pendingQuantity===0;
  return {...x,purchasedQuantity,pendingQuantity,purchased,pendingValue:cents(pendingQuantity*num(x.unitPrice))};
 }
@@ -58,5 +58,21 @@ function shoppingChecklistTotals(lines){
  return {...shoppingTotals(lines),purchase:cents(lines.reduce((n,x)=>n+x.pendingValue,0))};
 }
 
-globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals,shoppingChecklistLine,shoppingChecklistTotals});
+// Una misma referencia puede existir en varias estancias. Cada grupo tiene su propia
+// clave de inventario y de compra. Los ajustes globales anteriores no se duplican.
+function shoppingZoneLines(d,zoneFor){
+ const byZone=new Map();
+ for(const x of d.materials||[]){const zone=zoneFor(d,x);if(!byZone.has(zone))byZone.set(zone,[]);byZone.get(zone).push(x)}
+ const entries=[...byZone].flatMap(([zone,rows])=>aggregateShopping(rows).map(x=>({x,zone,reference:shoppingReference(x)})));
+ const counts=new Map();for(const e of entries)counts.set(e.reference,(counts.get(e.reference)||0)+1);
+ return entries.map(({x,zone,reference})=>{
+  const key=JSON.stringify(['zona',zone,reference]),legacy=d.inventory?.[reference]||{},saved=d.inventory?.[key];
+  const shared=counts.get(reference)>1;
+  const config=saved??(shared?{price:legacy.price,pack:legacy.pack,alt:legacy.alt}:legacy);
+  const legacyUnassigned=!saved&&shared&&(num(legacy.stock)>0||num(legacy.purchasedQuantity)>0);
+  return shoppingChecklistLine({...supply(x,d,key,config),zone,inventoryConfig:config,legacyUnassigned,legacyStock:legacyUnassigned?num(legacy.stock):0,legacyPurchased:legacyUnassigned?num(legacy.purchasedQuantity):0},d);
+ });
+}
+
+globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals,shoppingChecklistLine,shoppingChecklistTotals,shoppingZoneLines});
 })();

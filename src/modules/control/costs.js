@@ -3,7 +3,7 @@
 'use strict';
 const {num,cents}=globalThis.LQDDValues;
 const {parseLabourCost,labourCostAmount,labourCostConfirmed}=globalThis.LQDDLabourCosts;
-const {materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals}=globalThis.LQDDMaterialQuantities;
+const {materialGroupKey,materialGroups,shoppingZoneLines,shoppingTotals}=globalThis.LQDDMaterialQuantities;
 const {quoteAmounts,budgetAmount}=globalThis.LQDDBudgetTotals;
 const COST_LABELS={materials:'Materiales',labour:'Personal',transport:'Transporte',other:'Otros gastos'};
 const journalCategory=r=>r.kind==='Materiales'?'materials':r.kind==='Jornada'?'labour':r.kind==='Transporte'?'transport':['Cobro','Antes','Durante','Después'].includes(r.kind)?null:'other';
@@ -30,7 +30,7 @@ function costPlan(d){
  const materialIds=new Set(materials.map(r=>r.id).filter(Boolean));
  const jobs=budget.filter(r=>r.type==='labor'),jobIds=new Set(jobs.map(r=>r.id).filter(Boolean));
  const includedGroups=new Set(),includedMaterials=new Set(),includedJobs=new Set();
- const value=shoppingTotals(aggregateShopping(materials).map(x=>supply(x,d)));
+ const value=shoppingTotals(shoppingZoneLines(d,globalThis.LQDDProjectZones.zoneFor));
  const planned={materials:value.required,labour:cents(jobs.reduce((sum,r)=>sum+labourCostAmount(r),0)),transport:0,other:0};
  const manual=[];
  const entries=budget.filter(r=>r.type!=='labor');
