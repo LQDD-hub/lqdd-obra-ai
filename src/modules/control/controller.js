@@ -2,7 +2,10 @@
 (() => {
 'use strict';
 function createControlController(context){
-const {$,currentQuoteScope,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace}=context;
+const {$,activeZone,zoneKey,currentQuoteScope,COST_CATEGORIES,COST_LABELS,approve,budgetAmount,budgetNeedsReview,cents,classifyBudgetCost,closedCostAmounts,costs,currentProfile,dailyJournalEntry,dailyLabourCost,dailyPlanFields,dataFor,esc,existingWorkerDay,expenseAmount,fmt,historyDialog,isProjectActive,journalCategory,journalHours,journalLabel,labourCostAmount,materialNeedsReview,parseLabourCost,persistData,project,quoteAmounts,renderModule,sameAccount,signQuote,uid,validStatus,workerKey,workspace}=context;
+const journalZone=r=>r?.zone||'';
+const journalZoneLabel=r=>r?.zone==='Varios'?'Sin estancia asignada':r?.zone||'General de la obra';
+const scopedJournal=(d,rows)=>{const zone=activeZone(d);return zone?rows.filter(r=>zoneKey(journalZone(r))===zoneKey(zone)):rows};
 const todayLocal=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const opsExpandedCategories=new Map();
 function opsExpanded(){const id=context.selectedProjectId;if(!opsExpandedCategories.has(id))opsExpandedCategories.set(id,new Set());return opsExpandedCategories.get(id)}
@@ -86,7 +89,7 @@ function expenseReceiptDialog(d,row=null){
  const dialog=document.createElement('dialog'),owner=context.cloudUser?.id,epoch=context.authEpoch;
  dialog.className='dialog save-target ops ops-receipt-dialog';
  dialog.innerHTML=`<form><h3>${row?'Datos del justificante':'Registrar compra real de materiales'}</h3>
- ${row?`<p><strong>${esc(row.name||journalLabel(row))}</strong> · ${fmt(expenseAmount(row))} € sin IVA</p>`:'<p>Registra cada compra efectiva una sola vez. No vuelvas a anotar el cálculo automático: la previsión y las compras reales se comparan sin duplicarlas.</p><div class="ops-fields"><label>Fecha de compra<input name="date" type="date" value="'+todayLocal()+'" required></label><label>Concepto<input name="concept" maxlength="100" required placeholder="Ej. Cemento y arena"></label><label>Importe sin IVA (€)<input name="rate" type="number" min="0" max="10000000000" step=".01" required></label><label>Notas<input name="memo" maxlength="400"></label></div>'}
+ ${row?`<p><strong>${esc(row.name||journalLabel(row))}</strong> · ${fmt(expenseAmount(row))} € sin IVA</p>`:`<p>Registra cada compra efectiva una sola vez. No vuelvas a anotar el cálculo automático: la previsión y las compras reales se comparan sin duplicarlas.</p><div class="ops-fields"><label>Fecha de compra<input name="date" type="date" value="${todayLocal()}" required></label><label>Concepto<input name="concept" maxlength="100" required placeholder="Ej. Cemento y arena"></label><label>Importe sin IVA (€)<input name="rate" type="number" min="0" max="10000000000" step=".01" required></label><label>Notas<input name="memo" maxlength="400"></label></div>`}
  ${receiptFields(row?.receipt||{})}<label>${row?.photo?'Sustituir foto (opcional)':'Foto del justificante (opcional)'}<input name="photo" type="file" accept="image/*"></label><small>Conserva el documento original, aunque adjuntes una foto.</small>
  <div class="ops-actions"><button type="button" data-cancel-receipt>Cancelar</button><button type="submit" class="ops-submit">Guardar</button></div><p data-receipt-status role="status"></p></form>`;
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
@@ -102,7 +105,7 @@ function expenseReceiptDialog(d,row=null){
    if(!dialog.open||!sameAccount(owner,epoch)||d!==dataFor()||(row&&(!d.journal?.includes(row)||row.removed)))return;
    const previous=d.journal;
    if(row)d.journal=previous.map(r=>r===row?{...row,receipt,photo:photo||row.photo||''}:r);
-   else d.journal=[{id:uid(),kind:'Materiales',date,name,units:1,rate,memo:String(v.get('memo')||''),photo,receipt},...(previous||[])];
+   else d.journal=[{id:uid(),kind:'Materiales',date,name,units:1,rate,memo:String(v.get('memo')||''),photo,receipt,zone:activeZone(d)||''},...(previous||[])];
    if(!persistData()){d.journal=previous;status.textContent='No se pudo guardar. Comprueba el espacio disponible.';return}
    opsExpanded().add(row?journalCategory(row):'materials');dialog.close();renderModule();
   }catch{status.textContent='No se pudo guardar. Prueba con una foto más pequeña.'}finally{button.disabled=false}
@@ -177,66 +180,75 @@ function renderExpense(r,workerEntry=false){
  const isWork=r.kind==='Jornada',isPhoto=['Antes','Durante','Después'].includes(r.kind);
  const amount=isPhoto?'':fmt(expenseAmount(r))+' €';
  const concept=workerEntry?(r.description||r.date||r.name):(r.name||journalLabel(r));
- return `<details class="ops-expense"><summary><span>${esc(concept||'Sin concepto')}</span><strong>${amount}</strong></summary><div class="ops-expense-detail"><small>${esc(r.date||'Sin fecha')} · ${esc(journalLabel(r))}${isWork?' · '+fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${isWork&&r.description?'<p>'+esc(r.description)+'</p>':''}${r.memo?'<p>'+esc(r.memo)+'</p>':''}${receiptDetails(r)}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del concepto">':''}${r.id&&journalCategory(r)?'<button type="button" data-ops="receipt" data-key="'+esc(r.id)+'">Datos del justificante</button>':''}${r.id?'<button type="button" data-ops="trash" data-key="'+esc(r.id)+'">Papelera</button>':''}</div></details>`;
+ return `<details class="ops-expense"><summary><span>${esc(concept||'Sin concepto')}</span><strong>${amount}</strong></summary><div class="ops-expense-detail"><small>${esc(r.date||'Sin fecha')} · ${esc(journalLabel(r))} · ${esc(journalZoneLabel(r))}${isWork?' · '+fmt(journalHours(r))+' h · '+(r.paymentBasis==='day'?'Pago por día':'Registro anterior'):''}</small>${isWork&&r.description?'<p>'+esc(r.description)+'</p>':''}${r.memo?'<p>'+esc(r.memo)+'</p>':''}${receiptDetails(r)}${r.photo?'<img loading="lazy" src="'+esc(r.photo)+'" alt="Foto del concepto">':''}${r.id&&journalCategory(r)?'<button type="button" data-ops="receipt" data-key="'+esc(r.id)+'">Justificante</button>':''}${r.id?'<button type="button" data-ops="trash" data-key="'+esc(r.id)+'">Eliminar registro</button>':''}</div></details>`;
 }
 function renderCategoryEntries(rows,k){
  const entries=rows.filter(r=>journalCategory(r)===k).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- const materialReceipt=k==='materials'?'<button type="button" class="ops-material-receipt" data-ops="material-receipt">Registrar compra real de materiales</button>':'';
- if(!entries.length)return '<p class="ops-empty">Aún no hay gastos anotados'+(k==='materials'?'. El coste previsto se obtiene de Materiales.':'.')+'</p>'+materialReceipt;
- if(k!=='labour')return entries.map(r=>renderExpense(r)).join('')+materialReceipt;
+ if(!entries.length)return '<p class="ops-empty">No hay gastos registrados.</p>';
+ if(k!=='labour')return entries.map(r=>renderExpense(r)).join('');
  const workers=new Map();
- for(const r of entries){const key=workerKey(r.name),w=workers.get(key)||{name:r.name,entries:[],hours:0,value:0,dates:new Set()};w.entries.push(r);w.hours+=journalHours(r);w.value=cents(w.value+expenseAmount(r));w.dates.add(r.date);workers.set(key,w)}
+ for(const r of entries){const key=JSON.stringify([workerKey(r.name),journalZone(r)]),w=workers.get(key)||{name:r.name,entries:[],hours:0,value:0,dates:new Set()};w.entries.push(r);w.hours+=journalHours(r);w.value=cents(w.value+expenseAmount(r));w.dates.add(r.date);workers.set(key,w)}
  return [...workers.values()].map(w=>w.entries.length===1?renderExpense(w.entries[0]):`<details class="ops-expense ops-worker-days"><summary><span>${esc(w.name)}<small>${w.dates.size} día(s) · ${fmt(w.hours)} h</small></span><strong>${fmt(w.value)} €</strong></summary><div class="ops-expense-detail">${w.entries.map(r=>renderExpense(r,true)).join('')}</div></details>`).join('');
 }
 function renderControl(d){
- const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,needsCloseReview,manual,unsentMaterials,unsentJobs,labourJobs,unconfirmedLabour,orphanLabour,hasQuote,value}=costs(d),state=validStatus(d);
+ const {rows,q,spent,paid,margin,planned,journal,forecast,costTotal,expected,complete,needsCloseReview,manual,unsentMaterials,unsentJobs,labourJobs,unconfirmedLabour,orphanLabour,hasQuote,value}=costs(d);
+ const zone=activeZone(d),scopeLabel=zone?journalZoneLabel({zone}):'Toda la obra',visibleRows=scopedJournal(d,rows),expanded=opsExpanded();
  const metric=(label,v,variant='')=>`<div${variant?' class="'+variant+'"':''}><small>${label}</small><strong>${v===null?'—':fmt(v)+' €'}</strong></div>`;
- const expanded=opsExpanded();
- const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row"><button type="button" class="ops-category-toggle" data-ops="toggle-category" data-key="${k}" aria-controls="ops-category-${k}" aria-expanded="${expanded.has(k)}">${COST_LABELS[k]}</button></th><td data-label="Previsto">${fmt(planned[k])} €</td><td data-label="Anotado">${fmt(journal[k])} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(forecast[k])} €</strong></td></tr><tr class="ops-category-content" id="ops-category-${k}"${expanded.has(k)?'':' hidden'}><td colspan="4">${renderCategoryEntries(rows,k)}</td></tr>`).join('');
+ const detailRows=COST_CATEGORIES.map(k=>`<tr><th scope="row">${COST_LABELS[k]}</th><td data-label="Previsto">${fmt(planned[k])} €</td><td data-label="Registrado">${fmt(journal[k])} €</td><td data-label="${complete?'Definitivo':'Estimado'}"><strong>${fmt(forecast[k])} €</strong></td></tr>`).join('');
+ const journalCards=COST_CATEGORIES.map(k=>{
+  const items=visibleRows.filter(r=>journalCategory(r)===k);
+  return items.length?`<details class="ops-journal-category" id="ops-category-${k}"${expanded.has(k)?' open':''}><summary><span>${COST_LABELS[k]} <small>${items.length} registro(s)</small></span><strong>${fmt(cents(items.reduce((n,r)=>n+expenseAmount(r),0)))} €</strong></summary>${renderCategoryEntries(visibleRows,k)}</details>`:'';
+ }).join('');
+ const pending=hasQuote?Math.max(0,cents(q.total-paid)):null,excess=hasQuote?Math.max(0,cents(paid-q.total)):0;
  const classifications=manual.filter(x=>x.id).map(x=>`<label class="ops-cost-class"><span>${esc(x.name||'Partida')} · ${fmt(budgetAmount(x))} €</span><select data-ops-cost-category="${esc(x.id)}">${[...COST_CATEGORIES,'sale'].map(k=>`<option value="${k}" ${classifyBudgetCost(x)===k?'selected':''}>${k==='sale'?'Solo venta · sin coste imputado':COST_LABELS[k]}</option>`).join('')}</select></label>`).join('');
  const labourCosts=labourJobs.filter(job=>job.id).map(job=>{
   const daily=dailyPlanFields(job);
   return `<div class="ops-cost-class" data-ops-labour-plan="${esc(job.id)}"><strong>${esc(job.name||'Trabajo de mano de obra')}</strong><small>Coste previsto: ${fmt(labourCostAmount(job))} €${daily.legacy?' · '+esc(daily.legacy):''}</small><label>Jornadas previstas<input type="number" min="0" max="10000000000" step="1" data-ops-days value="${esc(daily.days)}" inputmode="numeric"></label><label>Coste diario del equipo (€)<input type="number" min="0" max="10000000000" step=".01" data-ops-day-rate value="${esc(daily.rate)}" inputmode="decimal"></label><button type="button" data-ops="save-labour-plan" data-ops-labour-cost="${esc(job.id)}">Guardar previsión</button></div>`;
  }).join('');
- const payments=rows.filter(r=>r.kind==='Cobro').sort((a,b)=>String(b.date).localeCompare(String(a.date))),oldNotes=rows.filter(r=>['Antes','Durante','Después'].includes(r.kind));
- return `<section class="ops"><p class="eyebrow">${esc(project().name)} · ${state}</p><h3>Resultado de obra</h3><p class="field-help">Control interno · solo los cobros aparecen en el presupuesto del cliente.</p>
+ const payments=visibleRows.filter(r=>r.kind==='Cobro').sort((a,b)=>String(b.date).localeCompare(String(a.date))),oldNotes=visibleRows.filter(r=>['Antes','Durante','Después'].includes(r.kind));
+ const trash=scopedJournal(d,(d.journal||[]).filter(r=>r.removed)),warnings=[
+ needsCloseReview?'Los costes han cambiado. Revisa el cierre.':'',
+ !complete&&(unsentMaterials||unsentJobs)?'Hay materiales o trabajos aún sin enviar a presupuesto.':'',
+ unconfirmedLabour?'Hay trabajos antiguos sin coste de personal confirmado.':'',
+ orphanLabour?'Hay partidas de mano de obra sin cálculo de coste vinculado.':'',
+ budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'Hay mediciones o cálculos pendientes de revisión.':''
+ ].filter(Boolean);
+ return `<section class="ops ops-simple"><header class="ops-overview-header"><h3>Control de obra</h3><span>Resumen de toda la obra</span></header>
  <div class="ops-grid ops-result">
- ${metric('Venta presupuestada sin IVA',hasQuote?q.base:null)}${metric(complete?'Coste total definitivo':'Coste total previsto',costTotal)}
- ${metric(complete?'Resultado con costes cerrados':'Beneficio previsto antes de impuestos',hasQuote?margin:null,margin<0&&hasQuote?'ops-loss':'ops-profit')}${metric('Gastos anotados',spent)}
+ ${metric('Cobrado (con IVA)',paid)}${metric('Pendiente de cobrar',pending)}
+ ${metric('Gastos registrados (sin IVA)',spent)}${metric(complete?'Beneficio con costes cerrados':'Beneficio estimado',hasQuote?margin:null,hasQuote?(margin<0?'ops-loss':'ops-profit'):'')}
+ ${metric('Presupuesto (sin IVA)',hasQuote?q.base:null)}${metric(complete?'Coste definitivo (sin IVA)':'Coste estimado (sin IVA)',costTotal)}
  </div>
- ${!hasQuote?'<p>Incorpora tus partidas al presupuesto para calcular el beneficio.</p>':''}
- <div class="ops-cost-breakdown">
- <h4>Conceptos y gastos · sin IVA</h4>
- <button type="button" class="ops-export-pdf" data-ops="export-expenses">Exportar gastos a PDF</button>
- <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Anotado</th><th scope="col">${complete?'Definitivo':'Computado'}</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td data-label="Previsto">${fmt(expected)} €</td><td data-label="Anotado">${fmt(spent)} €</td><td data-label="${complete?'Definitivo':'Computado'}"><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
- <details class="ops-entry-panel"><summary>Añadir gasto</summary><form id="opsEntry"><div class="ops-fields">
- <label>Tipo<select name="kind"><option value="Jornada">Personal</option><option value="Transporte">Transporte</option><option value="Otros gastos">Otros gastos</option></select></label>
+ ${excess?'<p class="ops-cost-alert">Cobrado de más: '+fmt(excess)+' €.</p>':''}
+ <p class="ops-summary-note">${hasQuote?'Beneficio antes de impuestos; no incluye el coste de tu propio trabajo.':'Añade partidas al presupuesto para calcular el beneficio y lo pendiente de cobrar.'}</p>
+ ${warnings.length?'<details class="ops-alerts"><summary>⚠ '+warnings.length+' aviso(s) por revisar</summary><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':''}
+ <div class="ops-journal"><h4>Registros · ${esc(scopeLabel)}</h4><small>${zone?'Los nuevos registros se asignan a esta estancia; el resumen de arriba incluye toda la obra.':'Los nuevos registros serán generales de la obra. Elige una estancia arriba si quieres asignarlos a ella.'}</small>
+ <details class="ops-entry-panel"><summary>＋ Registrar gasto o jornada</summary><form id="opsEntry"><div class="ops-fields">
+ <label>Tipo<select name="kind"><option value="Materiales">Materiales</option><option value="Jornada">Jornada de trabajador</option><option value="Transporte">Transporte</option><option value="Otros gastos">Otros gastos</option></select></label>
  <label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label>
- <label><span id="opsName">Trabajador</span><input name="concept" required maxlength="100" placeholder="Nombre del trabajador"></label>
- <label>Horas trabajadas<input name="hours" type="number" step=".01" min=".01" max="24" required></label>
- <label>Descripción del trabajo realizado<textarea name="description" rows="3" maxlength="1000" required placeholder="Ej. Colocación de solería, preparación del soporte y remates"></textarea></label>
- <label><span id="opsRate">Coste por jornada (€)</span><input name="rate" type="number" step=".01" min="0" max="10000000000" required></label>
- <label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div>
- <details class="ops-receipt-fields"><summary>Datos del justificante (opcional)</summary>${receiptFields()}</details>
- <button class="ops-submit">Guardar gasto</button></form></details>
- <p>${complete?'Se utilizan los costes definitivos confirmados.':'Se computa el mayor importe entre lo previsto y lo anotado en cada categoría, sin duplicar gastos.'} El beneficio se calcula sobre la venta sin IVA. El trabajo propio no se descuenta como personal contratado. Aún pueden faltar cuotas e impuestos.</p>
- ${needsCloseReview?'<p class="ops-cost-alert">El cierre anterior no tiene importes definitivos revisados o los costes han cambiado. Se muestra la previsión hasta que confirmes el nuevo cierre.</p>':''}
- ${value.required>0?`<p>Materiales guardados: ${fmt(value.required)} € de material necesario, incluidos ${fmt(value.covered)} € de stock utilizado. Pendiente de comprar: ${fmt(value.purchase)} €. Se usa el valor necesario, no solo el pendiente de compra.</p>`:''}
- ${!complete&&(unsentMaterials||unsentJobs)?`<p class="ops-cost-alert">${unsentMaterials} referencia(s) de material y ${unsentJobs} trabajo(s) guardado(s) aún no facturados en el presupuesto. Solo se computa el coste explícito de cada trabajo.</p>`:''}
- ${unconfirmedLabour?`<p class="ops-cost-alert">${unconfirmedLabour} trabajo(s) antiguo(s) sin coste de personal confirmado: se computan a 0 €. Revísalos si pagaste a trabajadores.</p>`:''}
- ${orphanLabour?`<p class="ops-cost-alert">${orphanLabour} partida(s) de mano de obra sin cálculo vinculado: son venta; registra cualquier coste de personal en el diario.</p>`:''}
- ${labourCosts?`<details class="ops-cost-categories"><summary>Coste de personal contratado por trabajo</summary><p>Introduce las jornadas previstas y el coste del equipo por día, no el precio de venta. Deja 0 si haces tú el trabajo. Solo se utiliza para este control interno.</p>${labourCosts}</details>`:''}
- ${budgetNeedsReview(d)||(d.materials||[]).some(x=>materialNeedsReview(d,x))?'<p class="ops-cost-alert">Hay mediciones o cálculos pendientes de revisión. Comprueba los importes antes de dar por definitivo el resultado.</p>':''}
- ${classifications?`<details class="ops-cost-categories"><summary>Clasificar partidas sin vincular</summary><p>Asigna los costes manuales a su categoría. Si una partida es exclusivamente un ingreso o su coste ya está incluido en otro cálculo o diario, selecciona «Solo venta».</p>${classifications}</details>`:''}
- <button data-ops="toggle-costs">${complete?'Volver a la previsión de costes':'Cerrar costes de la obra'}</button>
- <small>${complete?'Reabre la previsión si queda trabajo por hacer.':'Revisa los importes definitivos de materiales, personal, transporte y otros gastos antes de cerrar. La previsión no se borra.'}</small>
+ <label><span id="opsName">Concepto</span><input name="concept" required maxlength="100" placeholder="Ej. Cemento y arena"></label>
+ <label hidden>Horas trabajadas<input name="hours" type="number" step=".01" min=".01" max="24" required disabled></label>
+ <label hidden>Trabajo realizado<textarea name="description" rows="2" maxlength="1000" required disabled placeholder="Ej. Colocación de solería"></textarea></label>
+ <label><span id="opsRate">Importe sin IVA (€)</span><input name="rate" type="number" step=".01" min="0" max="10000000000" required></label></div>
+ <details class="ops-receipt-fields"><summary>Notas y justificante (opcional)</summary><div class="ops-fields"><label>Notas<input name="memo" maxlength="400"></label><label>Foto<input name="photo" type="file" accept="image/*"></label></div>${receiptFields()}</details>
+ <button class="ops-submit" type="submit">Guardar gasto</button></form></details>
+ <details class="ops-payment-panel"><summary>＋ Registrar cobro</summary><form id="opsPayment"><div class="ops-fields"><label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label><label>Concepto<input name="concept" required maxlength="100" placeholder="Ej. Primer pago"></label><label>Importe cobrado con IVA (€)<input name="rate" type="number" step=".01" min="0" max="10000000000" required></label></div><details class="ops-receipt-fields"><summary>Notas y foto (opcional)</summary><div class="ops-fields"><label>Notas<input name="memo" maxlength="400"></label><label>Foto<input name="photo" type="file" accept="image/*"></label></div></details><button class="ops-submit" type="submit">Guardar cobro</button></form></details>
+ <details class="ops-journal-list"${expanded.size?' open':''}><summary>Gastos registrados <small>${visibleRows.filter(r=>journalCategory(r)).length}</small></summary>${journalCards||'<p class="ops-empty">Todavía no hay gastos registrados.</p>'}</details>
+ <details class="ops-payment-list"><summary>Cobros registrados <small>${payments.length}</small></summary>${payments.map(r=>renderExpense(r)).join('')||'<p class="ops-empty">Todavía no hay cobros registrados.</p>'}</details>
  </div>
- <h4>Cobros</h4><div class="ops-grid ops-payments">${metric('Cobros con IVA',paid)}${metric('Pendiente de cobrar',hasQuote?cents(q.total-paid):null)}</div>
- <details class="ops-payment-panel"><summary>Registrar o consultar cobros</summary>${payments.map(r=>renderExpense(r)).join('')}<form id="opsPayment"><div class="ops-fields"><label>Fecha<input type="date" name="date" value="${todayLocal()}" required></label><label>Concepto<input name="concept" required maxlength="100" placeholder="Ej. Primer pago"></label><label>Cobro con IVA (€)<input name="rate" type="number" step=".01" min="0" max="10000000000" required></label><label>Notas<input name="memo" maxlength="400"></label><label>Foto opcional<input name="photo" type="file" accept="image/*"></label></div><button class="ops-submit">Guardar cobro</button></form></details>
- <div class="ops-actions"><button data-action="workspace-tab" data-tab="presupuestos">Presupuesto</button><button data-ops="history">Historial y recuperación</button></div>
+ <details class="ops-cost-breakdown"><summary>${complete?'Desglose · costes cerrados':'Desglose y cierre de costes'}</summary>
+ <div class="ops-cost-scroll"><table class="ops-cost-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Previsto</th><th scope="col">Registrado</th><th scope="col">${complete?'Definitivo':'Estimado'}</th></tr></thead><tbody>${detailRows}</tbody><tfoot><tr><th scope="row">Total</th><td data-label="Previsto">${fmt(expected)} €</td><td data-label="Registrado">${fmt(spent)} €</td><td data-label="${complete?'Definitivo':'Estimado'}"><strong>${fmt(costTotal)} €</strong></td></tr></tfoot></table></div>
+ <small>${complete?'Se utilizan los costes definitivos confirmados.':'Por cada categoría se cuenta el mayor importe entre previsión y gastos registrados, sin sumarlos dos veces.'} Importes de coste sin IVA.</small>
+ ${value.required>0?`<small>Material necesario: ${fmt(value.required)} € (stock utilizado: ${fmt(value.covered)} €). Pendiente de comprar: ${fmt(value.purchase)} €.</small>`:''}
+ ${labourCosts?`<details class="ops-cost-categories"><summary>Ajustar coste del personal contratado</summary><small>Jornadas y coste diario del equipo, no precio de venta.</small>${labourCosts}</details>`:''}
+ ${classifications?`<details class="ops-cost-categories"><summary>Clasificar otras partidas</summary><small>Usa «Solo venta» si el coste ya está incluido o no corresponde a un gasto.</small>${classifications}</details>`:''}
+ <button type="button" data-ops="toggle-costs">${complete?'Reabrir costes':'Confirmar costes definitivos'}</button>
+ </details>
+ <details class="ops-history-panel"><summary>Historial y papelera</summary><button type="button" data-ops="history">Versiones y recuperación de obra</button>
  ${oldNotes.length?`<details class="ops-legacy-notes"><summary>Anotaciones anteriores · ${oldNotes.length}</summary>${oldNotes.map(r=>renderExpense(r)).join('')}</details>`:''}
- <details><summary>Papelera del diario</summary>${(d.journal||[]).filter(r=>r.removed).map(r=>`<button data-ops="restore" data-key="${esc(r.id)}">Recuperar ${esc(r.name)} · ${esc(r.date)}</button>`).join('')}</details>
- <small>El diario, las firmas y las versiones se guardan en este navegador. Exporta el informe para conservarlo fuera del dispositivo.</small></section>`
+ ${trash.length?`<details><summary>Registros eliminados · ${trash.length}</summary>${trash.map(r=>'<button type="button" data-ops="restore" data-key="'+esc(r.id)+'">Recuperar '+esc(r.name)+' · '+esc(r.date)+'</button>').join('')}</details>`:'<small>No hay registros eliminados en esta selección.</small>'}</details>
+ <button type="button" class="ops-export-pdf" data-ops="export-expenses">Exportar gastos a PDF</button>
+ </section>`
 }
 workspace.addEventListener('change',e=>{
  const f=e.target.form;
@@ -269,28 +281,28 @@ async function smallPhoto(file){
 workspace.addEventListener('submit',async e=>{
  const f=e.target;if(f.id!=='opsEntry'&&f.id!=='opsPayment')return;
  e.preventDefault();
- const d=dataFor(),v=new FormData(f),name=String(v.get('concept')||'').trim();
+ const d=dataFor(),zone=activeZone(d)||'',v=new FormData(f),name=String(v.get('concept')||'').trim();
  if(!name)return alert('Indica el concepto o trabajador.');
  const kind=f.id==='opsPayment'?'Cobro':v.get('kind'),date=v.get('date'),rate=parseLabourCost(v.get('rate'));
- if(!['Jornada','Transporte','Otros gastos','Cobro'].includes(kind)||!date||rate===null)return alert('Indica el concepto, la fecha y un importe válido.');
+ if(!['Materiales','Jornada','Transporte','Otros gastos','Cobro'].includes(kind)||!date||rate===null)return alert('Indica el concepto, la fecha y un importe válido.');
  const work=kind==='Jornada',daily=work?dailyJournalEntry({hours:v.get('hours'),rate:v.get('rate'),description:v.get('description')}):null;
  if(work&&!daily)return alert('Indica las horas trabajadas, una descripción y el coste de la jornada.');
  const existing=work?existingWorkerDay(d,name,date):[];
  if(existing.length&&(existing.length!==1||existing[0].paymentBasis!=='day'))return alert('Ya hay registros anteriores de este trabajador en esa fecha. Revísalos en el diario antes de guardar una jornada nueva.');
  const prior=existing[0],receipt=kind!=='Cobro'?readReceipt(v):null;
  if(kind!=='Cobro'&&!receipt)return alert('Indica un IVA válido o deja ese campo en blanco.');
- if(prior&&!confirm('Ya existe una jornada de este trabajador en esta fecha. ¿Actualizar sus horas, descripción y coste sin contar otra jornada?'))return;
- const button=f.querySelector('button');if(button.disabled)return;button.disabled=true;
+ if(prior&&!confirm('Ya existe una jornada de este trabajador en esta fecha ('+journalZoneLabel(prior)+'). ¿Actualizarla sin duplicar su coste? Se conservará su estancia original.'))return;
+ const button=f.querySelector('button[type=submit]');if(button.disabled)return;button.disabled=true;
  try{
   const photo=await smallPhoto(v.get('photo'));
-  if(d!==dataFor()||!f.isConnected)return;
+  if(d!==dataFor()||!f.isConnected||(activeZone(d)||'')!==zone)return;
   if(work){const latest=existingWorkerDay(d,name,date);if(latest.length!==existing.length||latest[0]!==prior)return alert('El diario ha cambiado. Revisa la jornada antes de guardar.');}
-  const row={id:prior?.id||uid(),kind,date,name,units:1,rate,memo:v.get('memo'),photo:photo||prior?.photo||'',...daily};
+  const row={id:prior?.id||uid(),kind,date,name,zone:prior?journalZone(prior):zone,units:1,rate,memo:v.get('memo'),photo:photo||prior?.photo||'',...daily};
   if(kind!=='Cobro'){if(receiptHasData(receipt)){row.receipt={...(prior?.receipt||{}),...Object.fromEntries(Object.entries(receipt).filter(([,v])=>v!==null&&v!==''))};if(row.receipt.vat===undefined)row.receipt.vat=null}else if(prior?.receipt)row.receipt=prior.receipt}
   const previous=d.journal;d.journal=[row,...(previous||[]).filter(r=>r!==prior)];
   if(!persistData()){d.journal=previous;return}
   const category=journalCategory(row);if(category)opsExpanded().add(category);
-  renderModule();if(category)document.getElementById('ops-category-'+category)?.previousElementSibling?.scrollIntoView?.({block:'nearest'});else{const panel=$('.ops-payment-panel');if(panel)panel.open=true}
+  renderModule();if(category)document.getElementById('ops-category-'+category)?.scrollIntoView?.({block:'nearest'});else{const panel=$('.ops-payment-list');if(panel)panel.open=true}
  }catch{alert('No se pudo guardar la anotación. Prueba con una foto más pequeña.')}finally{button.disabled=false}
 });
 workspace.addEventListener('click',async e=>{
@@ -313,7 +325,7 @@ workspace.addEventListener('click',async e=>{
   const plan=dailyLabourCost(days.value,rate.value);if(!plan)return alert('Indica las jornadas previstas y el coste por día del equipo, o 0 en ambos campos.');
   const old=d.budget;d.budget=old.map(x=>x===job?{...job,costBasis:'day',...plan,costUnitPrice:null}:x);
   if(!persistData()){d.budget=old;return}
-  renderModule();const costsPanel=$('[data-ops-labour-cost]')?.closest('details');if(costsPanel)costsPanel.open=true;return;
+  renderModule();const costsPanel=$('[data-ops-labour-cost]')?.closest('details');if(costsPanel){costsPanel.open=true;const breakdown=$('.ops-cost-breakdown');if(breakdown)breakdown.open=true;}return;
  }
  if(op==='toggle-costs'){
   if(!costs(d).complete)return closeCostsDialog(d);
@@ -333,12 +345,13 @@ workspace.addEventListener('click',async e=>{
   if(op==='receipt')return expenseReceiptDialog(d,row);
   if(op==='restore'&&row.kind==='Jornada'&&existingWorkerDay(d,row.name,row.date).some(r=>r.paymentBasis==='day'||row.paymentBasis==='day'))return alert('Ya existe una jornada activa de este trabajador en esta fecha. Evita duplicar el coste.');
   if(!['trash','restore'].includes(op))return;
-  const old=row.removed;row.removed=op==='trash';if(!persistData())row.removed=old;const category=journalCategory(row);if(category)opsExpanded().add(category);renderModule();
+  if(op==='trash'&&!confirm('¿Eliminar este registro? Se actualizarán los totales y podrás recuperarlo desde la papelera.'))return;
+  const old=row.removed;row.removed=op==='trash';if(!persistData())row.removed=old;const category=journalCategory(row);if(category)opsExpanded().add(category);renderModule();if(row.kind==='Cobro'){const panel=$('.ops-payment-list');if(panel)panel.open=true}
  }
 });
 
 
-return {todayLocal,opsExpandedCategories,opsExpanded,closeCostSelection,readClosingAmounts,closeCostField,closeCostsDialog,receiptFields,readReceipt,receiptHasData,receiptDetails,expenseReceiptDialog,expenseReportRange,buildExpenseReport,expenseReportDialog,renderExpense,renderCategoryEntries,renderControl,smallPhoto};
+return {scopedJournal,journalZoneLabel,todayLocal,opsExpandedCategories,opsExpanded,closeCostSelection,readClosingAmounts,closeCostField,closeCostsDialog,receiptFields,readReceipt,receiptHasData,receiptDetails,expenseReceiptDialog,expenseReportRange,buildExpenseReport,expenseReportDialog,renderExpense,renderCategoryEntries,renderControl,smallPhoto};
 }
 globalThis.LQDDControlController=Object.freeze({createControlController});
 })();

@@ -1,0 +1,27 @@
+/* Control de obra: resumen compacto y acciones progresivas. */
+.ops.ops-simple {padding:clamp(12px,3vw,22px);margin-top:12px}
+.ops-simple .ops-overview-header {display:flex;flex-direction:column;gap:2px;margin-bottom:12px}
+.ops-simple .ops-overview-header h3 {margin:0;font-size:1.24rem}
+.ops-simple .ops-overview-header span {color:#465f70;font-size:.84rem}
+.ops-simple .ops-result {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ops-simple .ops-result>div {padding:11px 9px;min-width:0;display:grid;align-content:space-between;gap:5px}
+.ops-simple .ops-result small {font-size:.77rem;line-height:1.25}
+.ops-simple .ops-result strong {font-size:clamp(1rem,4vw,1.42rem)}
+.ops-simple .ops-summary-note {margin:9px 0 15px;font-size:.79rem}
+.ops-simple .ops-journal {border-top:1px solid #d5e0e9;padding-top:8px}
+.ops-simple .ops-journal h4 {margin:4px 0}
+.ops-simple .ops-journal>small {font-size:.79rem}
+.ops-simple .ops-entry-panel>summary,.ops-simple .ops-payment-panel>summary {display:flex;align-items:center;min-height:44px;padding:10px 12px}
+.ops-simple .ops-payment-panel>summary {border:1px solid #adcad8}
+.ops-simple .ops-journal-list,.ops-simple .ops-payment-list,.ops-simple .ops-cost-breakdown,.ops-simple .ops-history-panel,.ops-simple .ops-alerts {padding:0;margin:8px 0;border:1px solid #d5e0e9;border-radius:10px;display:block}
+.ops-simple .ops-journal-list>summary,.ops-simple .ops-payment-list>summary,.ops-simple .ops-cost-breakdown>summary,.ops-simple .ops-history-panel>summary,.ops-simple .ops-alerts>summary {padding:12px;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+.ops-simple .ops-journal-list>summary::before,.ops-simple .ops-payment-list>summary::before,.ops-simple .ops-cost-breakdown>summary::before,.ops-simple .ops-history-panel>summary::before,.ops-simple .ops-alerts>summary::before {content:'▸';color:#056653}
+.ops-simple details[open]>summary::before {transform:rotate(90deg)}
+.ops-simple .ops-journal-list>summary small,.ops-simple .ops-payment-list>summary small {margin-left:auto;font-variant-numeric:tabular-nums}
+.ops-simple .ops-journal-list>:not(summary),.ops-simple .ops-payment-list>:not(summary),.ops-simple .ops-cost-breakdown>:not(summary),.ops-simple .ops-history-panel>:not(summary),.ops-simple .ops-alerts>:not(summary) {margin:8px 10px 10px;width:auto;max-width:calc(100% - 20px)}
+.ops-simple .ops-journal-category {display:block;border:0;border-bottom:1px solid #d5e0e9;padding:0 0 6px}
+.ops-simple .ops-journal-category>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.ops-simple .ops-journal-category>summary small {font-size:.73rem;font-weight:400}
+.ops-simple .ops-alerts {background:#fff0d6;color:#74500c}
+.ops-simple .ops-alerts ul {padding:0 0 0 22px;font-size:.85rem}
+.ops-simple button.ops-export-pdf {margin:14px 0 0;min-height:44px;background:#e5eff6;color:#153755}
