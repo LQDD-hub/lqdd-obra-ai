@@ -1,5 +1,5 @@
 #planCreatorMount .pc-model-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
-#planCreatorMount .pc-model-modes button{min-width:0;padding:9px 5px;font-size:.81rem}
+#planCreatorMount .pc-model-modes button{min-width:0;padding:9px 5px;font-size:clamp(.65rem,2.7vw,.81rem);overflow-wrap:normal;word-break:normal}
 #planCreatorMount .pc-model-modes button[aria-pressed=true]{color:#ffcf80;border-color:#f6ac54;background:#49351e}
 #planCreatorMount .pc-model-room{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:8px 0}
 #planCreatorMount #pcModelCanvas{height:clamp(290px,55dvh,750px);min-height:260px;max-height:none;touch-action:none}
@@ -11,3 +11,10 @@
 #planCreatorMount .pc-custom-library button{margin-top:6px}
 #planCreatorMount .pc-custom-library input[type=file]{max-width:100%}
 #planCreatorMount #pcCustomPrompt[hidden]{display:none}
+
+#planCreatorMount .pc-model-furnishing{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;align-items:end;margin:8px 0 12px}
+#planCreatorMount .pc-model-furnishing label{display:grid;gap:4px;min-width:0;font-size:.8rem}
+#planCreatorMount .pc-model-furnishing select{width:100%;min-width:0}
+#planCreatorMount .pc-model-furnishing button{min-width:0;font-size:.85rem;padding:10px 6px;line-height:1.2}
+#planCreatorMount #pcModelFurnishStatus{grid-column:1/-1;margin:0}
+#planCreatorMount #pcModelFurnishStatus:empty{display:none}

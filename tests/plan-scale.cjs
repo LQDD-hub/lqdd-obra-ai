@@ -28,3 +28,9 @@ assert.match(panel.innerHTML,/data-pc-scan-review disabled>Confirmar revisión/)
 plan.background.scaleConfirmed=true;plan.background.graphicalScale=false;plan.background.scaleSource='Escala 1:50 comprobada con regla gráfica';
 ctx.testReview(root,plan);assert(!panel.innerHTML.includes('data-pc-calibrate'));assert(!panel.innerHTML.includes('data-pc-confirm-scale'));assert.match(panel.innerHTML,/data-pc-scan-review >Confirmar revisión/);
 console.log('PASS automatic scale only when paper and metric graphic agree, provisional review has direct actions, confirmed review hides redundant calibration.');
+plan.background.scaleConfirmed=false;plan.background.graphicalScale=false;ctx.testReview(root,plan);
+assert.match(panel.innerHTML,/data-pc-calibrate-wall>Calibrar con un muro/);
+assert.match(panel.innerHTML,/Calibración por dos puntos/);
+assert(src.includes("if(tool==='calibrate-wall')return calibrateWall(p)"));
+assert(src.includes("return calibrateDistance(distance,'Longitud real del muro elegido"));
+console.log('PASS simpler calibration: wall tap is offered, two-point fallback retained.');
