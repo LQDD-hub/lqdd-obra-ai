@@ -32,6 +32,7 @@ assert(canvas.html.includes('data-pc-model-mode="top"'));
 assert(canvas.html.includes('id="pcModelRoom"'));
 assert(canvas.html.includes('data-pc-model-mode="realistic"'));
 assert(canvas.html.includes('id="pcRealisticCanvas"'));
+assert(canvas.html.includes('Vista humana · 1,58 m'));
 assert(dock.html.includes('data-pc-drawer="model"'));
 assert.equal(root.querySelector('[data-pc-undo]').textContent,'↶');
 assert.equal(root.querySelector('[data-pc-full]').textContent,'⛶');

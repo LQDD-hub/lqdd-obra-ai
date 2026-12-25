@@ -29,9 +29,9 @@ function mapTexture(kind){
  c.fillStyle='#dedbd4';c.fillRect(0,0,256,256);
  if(kind==='wood'){
   for(let row=0;row<8;row++){
-   const h=32,y=row*h,tone=205+Math.floor(random()*30);c.fillStyle=`rgb(${tone},${tone-12},${tone-28})`;c.fillRect(0,y,256,h);
-   for(let j=0;j<20;j++){c.strokeStyle=`rgba(99,64,35,${.025+random()*.075})`;c.beginPath();const off=random()*h;c.moveTo(0,y+off);c.bezierCurveTo(70,y+off+(random()-.5)*7,170,y+off+(random()-.5)*5,256,y+off);c.stroke()}
-   c.fillStyle='rgba(68,45,24,.24)';c.fillRect(0,y,256,.9);c.fillRect((row%3)*84,y,1,h);
+   const h=32,y=row*h,tone=198+Math.floor(random()*37);c.fillStyle=`rgb(${tone},${tone-12},${tone-28})`;c.fillRect(0,y,256,h);
+   for(let j=0;j<33;j++){c.lineWidth=.35+random()*.55;c.strokeStyle=`rgba(99,64,35,${.035+random()*.11})`;c.beginPath();const off=random()*h;c.moveTo(0,y+off);c.bezierCurveTo(70,y+off+(random()-.5)*7,170,y+off+(random()-.5)*5,256,y+off);c.stroke()}
+   c.fillStyle='rgba(68,45,24,.32)';c.fillRect(0,y,256,1.3);c.fillRect((row%3)*84,y,1,h);
   }
  }else if(kind==='tile'||kind==='stone'){
   c.fillStyle=kind==='tile'?'#f3f1ec':'#dadad6';c.fillRect(0,0,256,256);
@@ -44,15 +44,25 @@ function mapTexture(kind){
  const texture=new T.CanvasTexture(canvas);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;return texture;
 }
 function createSceneState(renderer=null){
- if(renderer){renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+ if(renderer){renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;}
  const scene=new T.Scene();scene.background=new T.Color('#e6ebef');
  const camera=new T.PerspectiveCamera(42,1,.04,300);
- const sky=new T.HemisphereLight('#fff8eb','#9b9b9b',2.0);scene.add(sky);
- const sun=new T.DirectionalLight('#fff3dc',3.3);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.025;sun.shadow.bias=-.00015;sun.shadow.radius=3;scene.add(sun,sun.target);
- const fill=new T.DirectionalLight('#d4e5ff',.65);scene.add(fill);
+ const sky=new T.HemisphereLight('#fff9ec','#9c9b95',1.25);scene.add(sky);
+ const sun=new T.DirectionalLight('#fff4e3',3.1);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.014;sun.shadow.bias=-.00010;sun.shadow.radius=2;scene.add(sun,sun.target);
+ const fill=new T.DirectionalLight('#dce9ff',.50);scene.add(fill);
  const world=new T.Group();scene.add(world);
- const state={renderer,scene,camera,world,sun,fill,materials:new Map(),textures:new Map(),key:null,walls:[],data:null,b:null};
+ let environment=null;
+ if(renderer){
+  // A small local reflection map gives glass, polished metal and ceramics
+  // a soft studio/window reflection without external images.
+  const cv=document.createElement('canvas');cv.width=256;cv.height=128;
+  const c=cv.getContext('2d'),g=c.createLinearGradient(0,0,0,128);
+  g.addColorStop(0,'#eef5ff');g.addColorStop(.48,'#d7e1e9');g.addColorStop(.55,'#a5a39d');g.addColorStop(1,'#716b61');c.fillStyle=g;c.fillRect(0,0,256,128);
+  c.fillStyle='#fff9e8';c.fillRect(20,25,48,38);c.fillStyle='#a1b1c2';c.fillRect(155,35,34,32);
+  environment=new T.CanvasTexture(cv);environment.mapping=T.EquirectangularReflectionMapping;environment.colorSpace=T.SRGBColorSpace;scene.environment=environment;scene.environmentIntensity=.45;
+ }
+ const state={renderer,scene,camera,world,sun,fill,materials:new Map(),textures:new Map(),key:null,walls:[],data:null,b:null,environment,ceilings:null,eyeAnchor:null};
  return state;
 }
 function makeState(canvas){const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});const state=createSceneState(renderer);states.set(canvas,state);return state}
@@ -62,7 +72,7 @@ function material(state,kind,tint,alpha=1){
  const opts={color:color(tint),roughness:rough,metalness:kind==='metal'?.5:0,side:T.DoubleSide};
  if(['wood','fabric','tile','stone'].includes(kind)){
   if(!state.textures.has(kind))state.textures.set(kind,mapTexture(kind));opts.map=state.textures.get(kind);
-  if(kind==='fabric'){opts.bumpMap=opts.map;opts.bumpScale=.003}
+  opts.bumpMap=opts.map;opts.bumpScale=kind==='fabric'?.003:kind==='wood'?.012:kind==='tile'?.006:.004;
  }
  if(alpha<1||kind==='glass'){opts.transparent=true;opts.opacity=alpha<1?alpha:.25;opts.depthWrite=false;opts.roughness=.12;opts.metalness=0}
  const m=new T.MeshStandardMaterial(opts);state.materials.set(id,m);return m;
@@ -111,7 +121,10 @@ function wallGroups(state,data){
   for(const [group,limit] of [[full,Infinity],[cut,.32]]){
    for(const box of w.boxes){const top=Math.min(box.z1,limit);addBox(state,group,box.a,box.b,box.z0,top,box.thickness,'#f3eee6');if(box.z0===0&&top>.07)addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf')}
    for(const p of w.panels){
-    if(p.kind==='door'){addBox(state,group,p.a,p.b,p.z0,Math.min(p.z1,limit),.037,'#b68b65','wood');continue}
+    if(p.kind==='door'){
+     const end=Math.min(p.z1,limit);addBox(state,group,p.a,p.b,p.z0,end,.037,'#b68b65','wood');
+     if(end>1.05){const h={x:p.a.x+(p.b.x-p.a.x)*.86,y:p.a.y+(p.b.y-p.a.y)*.86},j={x:p.a.x+(p.b.x-p.a.x)*.98,y:p.a.y+(p.b.y-p.a.y)*.98};addBox(state,group,h,j,.96,1.00,.075,'#9b9f9e','metal')}
+     continue}
     const z0=p.z0,z1=Math.min(p.z1,limit);if(z1-z0<.08)continue;
     const edge=.035,l=Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y),t=Math.min(.15,edge/l),at=x=>({x:p.a.x+(p.b.x-p.a.x)*x,y:p.a.y+(p.b.y-p.a.y)*x});
     addBox(state,group,p.a,p.b,z0,z0+edge,.06,'#f0f3f0');addBox(state,group,p.a,p.b,z1-edge,z1,.06,'#f0f3f0');
@@ -124,13 +137,15 @@ function wallGroups(state,data){
  }
 }
 function build(state,data,key){
- releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;
- const floors=[];
+ releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.eyeAnchor=null;
+ const floors=[],ceilings=[];
  for(const r of data.rooms){
   const pts=r.points.map(p=>({...p,z:0})),twod=pts.map(p=>new T.Vector2(p.x,p.y)),triangles=T.ShapeUtils.triangulateShape(twod,[]);
   floors.push({points:pts,triangles,color:r.color||'#e6ded1',material:r.finish||'wood'});
+  ceilings.push({points:pts.map(p=>({...p,z:r.height||state.b.height})),triangles,color:'#f7f5ef',material:'matte'});
  }
  meshFaces(state,floors,state.world);
+ state.ceilings=new T.Group();meshFaces(state,ceilings,state.ceilings);state.ceilings.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false}});state.ceilings.visible=false;state.world.add(state.ceilings);
  wallGroups(state,data);
  meshFaces(state,data.objects.flatMap(o=>o.faces),state.world);
  // Matte ground catches shadows from the cutaway model; no invented room geometry.
@@ -140,18 +155,27 @@ function build(state,data,key){
  Object.assign(state.sun.shadow.camera,{left:-s,right:s,top:s,bottom:-s,near:.1,far:s*5});state.sun.shadow.camera.updateProjectionMatrix();state.sun.shadow.needsUpdate=true;
 }
 function eyePosition(data,b,yaw){
- const r=data.rooms[0];if(!r?.points?.length||data.rooms.length!==1)return null;
- const direction={x:Math.sin(yaw),y:Math.cos(yaw)},pts=r.points;
- const clearance=p=>Math.min(...pts.map((a,i)=>distanceToSegment(p,a,pts[(i+1)%pts.length])));
- // Sample within the actual contour and avoid known furniture footprints.
- const occupied=p=>data.objects.some(o=>o.height>.60&&Math.hypot(p.x-o.x,p.y-o.y)<Math.min(.8,Math.hypot(o.width,o.depth)/2+.12));
- const candidates=[],step=Math.max(.22,b.size/28);
- for(let y=b.y-b.depth/2+step/2;y<b.y+b.depth/2;y+=step)for(let x=b.x-b.width/2+step/2;x<b.x+b.width/2;x+=step){const p={x,y};if(inside(p,pts)&&clearance(p)>.28&&!occupied(p))candidates.push(p)}
- if(!candidates.length)return null;
- const projection=p=>(p.x-b.x)*direction.x+(p.y-b.y)*direction.y;
- candidates.sort((a,c)=>projection(c)-projection(a));
- const eye=candidates[0],targets=candidates.filter(p=>Math.hypot(p.x-eye.x,p.y-eye.y)>.75).sort((a,c)=>projection(a)-projection(c));
- return targets.length?{eye,target:targets[0]}:null;
+ const direction={x:Math.sin(yaw),y:Math.cos(yaw)};
+ const rooms=[...data.rooms].sort((a,c)=>(c.area||0)-(a.area||0));
+ const occupied=p=>data.objects.some(o=>{
+  if(o.height<.16)return false;
+  const a=radians(o.angle||0),dx=p.x-o.x,dy=p.y-o.y;
+  return Math.abs(dx*Math.cos(a)+dy*Math.sin(a))<o.width/2+.18&&Math.abs(-dx*Math.sin(a)+dy*Math.cos(a))<o.depth/2+.18;
+ });
+ for(const r of rooms){
+  const pts=r.points;if(pts.length<3||r.height&&r.height<1.65)continue;
+  const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x)),top=Math.min(...pts.map(p=>p.y)),bottom=Math.max(...pts.map(p=>p.y)),width=right-left,depth=bottom-top;
+  const clearance=p=>Math.min(...pts.map((a,i)=>distanceToSegment(p,a,pts[(i+1)%pts.length]))),candidates=[],step=Math.max(.15,Math.max(width,depth)/36);
+  for(let y=top+step/2;y<bottom;y+=step)for(let x=left+step/2;x<right;x+=step){const p={x,y};if(inside(p,pts)&&clearance(p)>.23&&!occupied(p))candidates.push(p)}
+  if(!candidates.length)continue;
+  const projection=p=>(p.x-b.x)*direction.x+(p.y-b.y)*direction.y;
+  candidates.sort((a,c)=>projection(c)-projection(a));
+  for(const eye of candidates.slice(0,12)){
+   const targets=candidates.filter(p=>Math.hypot(p.x-eye.x,p.y-eye.y)>.48&&[.25,.5,.75].every(t=>inside({x:eye.x+(p.x-eye.x)*t,y:eye.y+(p.y-eye.y)*t},pts))).sort((a,c)=>projection(a)-projection(c));
+   if(targets.length)return {eye,target:targets[0],roomName:r.name||'Estancia',yaw,heading:Math.atan2(targets[0].x-eye.x,targets[0].y-eye.y)};
+  }
+ }
+ return null;
 }
 export function render(canvas,key,getData,view){
  let state=states.get(canvas);if(!state)state=makeState(canvas);
@@ -166,18 +190,30 @@ export function render(canvas,key,getData,view){
 export function createSceneGraph(data){const state=createSceneState();build(state,data,'fixture');return state}
 export function updateView(state,view,width,height){const b=state.b;
  const yaw=radians(view.yaw||0),pitch=radians(Math.max(22,Math.min(78,view.pitch||52))),dx=Math.sin(yaw),dz=Math.cos(yaw);
- const eye=view.eye?eyePosition(state.data,b,yaw):null;
+ if(!view.eye)state.eyeAnchor=null;
+ if(view.eye&&!state.eyeAnchor){const anchor=eyePosition(state.data,b,yaw);if(anchor)state.eyeAnchor={...anchor,pitch:view.pitch||52}}
+ const eye=view.eye?state.eyeAnchor:null;
  if(eye){
-  state.camera.position.set(eye.eye.x-b.x,1.58,eye.eye.y-b.y);state.camera.lookAt(eye.target.x-b.x,1.22,eye.target.y-b.y);state.camera.fov=65;state.camera.zoom=Math.min(1.55,Math.max(.85,view.zoom||1));
+  const heading=eye.heading+yaw-eye.yaw,tilt=radians(Math.max(-38,Math.min(38,(view.pitch||52)-eye.pitch)));
+  const x=eye.eye.x-b.x,z=eye.eye.y-b.y;
+  state.camera.position.set(x,1.58,z);state.camera.lookAt(x+Math.sin(heading)*2,1.58+Math.tan(tilt)*2,z+Math.cos(heading)*2);state.camera.fov=65;state.camera.zoom=Math.min(1.55,Math.max(.85,view.zoom||1));
  }else{
-  const fit=Math.hypot(b.width,b.depth,b.height*.76),distance=fit/(2*Math.tan(radians(21)))*Math.max(1,1/(width/height))*.98;
-  const target=new T.Vector3((view.x||0)*b.size*.5,.35+(b.height*.10),(view.y||0)*b.size*.5);
-  state.camera.position.set(target.x+dx*Math.cos(pitch)*distance,target.y+Math.sin(pitch)*distance,target.z+dz*Math.cos(pitch)*distance);
-  state.camera.lookAt(target);state.camera.fov=42;state.camera.zoom=Math.max(.65,Math.min(5,view.zoom||1));
+  // Fit every corner of the actual scene bounds in the portrait/landscape
+  // camera frustum rather than estimating from an unprojected diagonal.
+  const target=new T.Vector3((view.x||0)*b.size*.5,b.height*.46,(view.y||0)*b.size*.5);
+  const forward=new T.Vector3(dx*Math.cos(pitch),Math.sin(pitch),dz*Math.cos(pitch));
+  const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),up=new T.Vector3(-dx*Math.sin(pitch),Math.cos(pitch),-dz*Math.sin(pitch));
+  const tan=Math.tan(radians(21))*.88,aspect=Math.max(.1,width/height);let distance=0;
+  for(const x of [-b.width/2-.16,b.width/2+.16])for(const y of [0,b.height])for(const z of [-b.depth/2-.16,b.depth/2+.16]){
+   const p=new T.Vector3(x,y,z).sub(target),near=p.dot(forward);
+   distance=Math.max(distance,near+Math.abs(p.dot(right))/(tan*aspect),near+Math.abs(p.dot(up))/tan);
+  }
+  state.camera.position.copy(target).addScaledVector(forward,Math.max(distance,1));state.camera.lookAt(target);state.camera.fov=42;state.camera.zoom=Math.max(.65,Math.min(5,view.zoom||1));
  }
+ if(state.ceilings)state.ceilings.visible=!!eye;
  state.camera.aspect=width/height;state.camera.far=Math.max(300,b.size*12);state.camera.near=Math.max(.025,b.size*.001);state.camera.updateProjectionMatrix();
  for(const w of state.walls){const rear=(w.mid.x-b.x)*dx+(w.mid.y-b.y)*dz<-.12;const full=!!eye||(rear&&w.exterior);w.full.visible=full;w.cut.visible=!full}
- return {eye:!!eye};
+ return {eye:!!eye,roomName:eye?.roomName||''};
 }
 export function capture(canvas){const state=states.get(canvas);if(!state)return null;state.renderer.render(state.scene,state.camera);return canvas.toDataURL('image/png')}
-export function dispose(canvas){const state=states.get(canvas);if(!state)return;releaseWorld(state);state.sun.shadow.map?.dispose();state.renderer.dispose();states.delete(canvas)}
+export function dispose(canvas){const state=states.get(canvas);if(!state)return;releaseWorld(state);state.sun.shadow.map?.dispose();state.environment?.dispose();state.renderer.dispose();states.delete(canvas)}

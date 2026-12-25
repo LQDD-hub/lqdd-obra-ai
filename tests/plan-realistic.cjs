@@ -22,7 +22,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert(count>12);assert.equal(renderer.updateView(state,{yaw:45,pitch:52,zoom:1,eye:false},390,480).eye,false);
  assert(state.walls.some(w=>w.full.visible)&&state.walls.some(w=>w.cut.visible));
  assert.equal(renderer.updateView(state,{yaw:45,pitch:52,zoom:1,eye:true},390,480).eye,true);
- assert(state.walls.every(w=>w.full.visible));assert(Math.abs(state.camera.position.y-1.58)<1e-6);
+ assert(state.walls.every(w=>w.full.visible));assert(Math.abs(state.camera.position.y-1.58)<1e-6);assert(state.ceilings.visible);
+ const anchor=state.camera.position.clone(),quaternion=state.camera.quaternion.clone();
+ renderer.updateView(state,{yaw:100,pitch:57,zoom:1,eye:true},390,480);
+ assert(state.camera.position.distanceTo(anchor)<1e-8);assert(state.camera.quaternion.angleTo(quaternion)>.2);
+ // Whole-floor entry chooses a viable room even without a selected room.
+ const other={key:'other',name:'Otro dormitorio',area:8,points:[{x:6,y:0},{x:8,y:0},{x:8,y:4},{x:6,y:4}],height:2.5,finish:'wood',color:'#d4ae83'};
+ const multi=renderer.createSceneGraph({...data,rooms:[other,...data.rooms]});
+ const eye=renderer.updateView(multi,{yaw:45,pitch:52,zoom:1,eye:true},390,480);
+ assert(eye.eye);assert.equal(eye.roomName,'Salón-cocina');
+ renderer.updateView(multi,{yaw:45,pitch:52,zoom:1,eye:false},360,700);
+ assert(!multi.ceilings.visible);multi.camera.updateMatrixWorld(true);
+ const b=multi.b,V=multi.camera.position.constructor;
+ for(const x of [-b.width/2,b.width/2])for(const y of [0,b.height])for(const z of [-b.depth/2,b.depth/2]){const p=new V(x,y,z).project(multi.camera);assert(Math.abs(p.x)<1&&Math.abs(p.y)<1,'portrait fit')}
+
  assert.equal(JSON.stringify(plan),before);
  console.log('PASS Three.js scene: read-only geometry, physical materials, mixed furniture, cutaway and eye-height camera.');
 })().catch(err=>{console.error(err);process.exit(1)});
