@@ -18,3 +18,17 @@
 #planCreatorMount .pc-model-furnishing button{min-width:0;font-size:.85rem;padding:10px 6px;line-height:1.2}
 #planCreatorMount #pcModelFurnishStatus{grid-column:1/-1;margin:0}
 #planCreatorMount #pcModelFurnishStatus:empty{display:none}
+
+#planCreatorMount .pc-background-quick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:3px 7px;border:1px solid #34716d;border-radius:9px;background:#102e3b;min-height:34px}
+#planCreatorMount .pc-background-quick label{font-size:11px;color:#e3eef1;display:grid;line-height:1.15;white-space:nowrap;margin:0}
+#planCreatorMount .pc-background-quick output{color:#8ce5cb;font-variant-numeric:tabular-nums}
+#planCreatorMount .pc-background-quick input[type=range]{width:100%;min-width:0;margin:0;padding:0;accent-color:#60e9bb;min-height:34px}
+#planCreatorMount .pc-background-quick button{min-height:34px;font-size:11px;padding:4px 7px;white-space:nowrap}
+#planCreatorMount .pc-background-quick button[aria-pressed=true]{color:#8ce5cb;border-color:#60e9bb}
+@media(max-height:500px) and (orientation:landscape){
+ #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick){grid-template-rows:auto auto auto auto minmax(0,1fr) auto}
+ #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-background-quick{grid-column:1/-1;grid-row:3}
+ #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) #pcDimensionBar{grid-row:4}
+ #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-plan-stage,#planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-tool-dock{grid-row:5}
+ #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-context-tools,#planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) #pcStatus{grid-row:6}
+}

@@ -330,16 +330,45 @@ async function removeOriginal(file){
  for(const key of Object.keys(localStorage))if(key.startsWith(prefix))localStorage.removeItem(key);
  return true;
 }
-window.LQDDRemovePlanSource=async(source,remove)=>{
- const prefix='lqdd-plan-editor-v4:';
- if(!source?.startsWith(prefix))return true;
- let raw;try{raw=JSON.parse(source.slice(prefix.length).split('|Página ')[0])}catch{return false}
- const [id,fileId,name,size]=raw;if(id!==context.selectedProjectId)return false;
- const file=(await getFiles(id)).find(f=>String(f.id)===String(fileId)&&f.name===name&&f.size===size);
- if(!file)return true;
- if(remove){if(!await removeOriginal(file))return false;await renderFiles()}
- else clearRemovedSource(file,false);
+function sourcePage(source){
+ const m=/^lqdd-plan-editor-v4:(\[.*?\])\|Página (\d+) de (\d+)(?:\||$)/.exec(String(source||''));
+ if(!m)return null;
+ try{const [projectId,id,name,size]=JSON.parse(m[1]);return {projectId,id,name,size,page:Number(m[2]),pageKey:'lqdd-plan-editor-v4:'+m[1]+'|Página '+m[2]+' de '+m[3]}}catch{return null}
+}
+async function sourceFile(info){
+ if(!info||info.projectId!==context.selectedProjectId||!isProjectActive(info.projectId))return null;
+ const matches=(await getFiles(info.projectId)).filter(f=>f.name===info.name&&f.size===info.size&&!deletedSources.has(fileKey(f)));
+ return matches.find(f=>String(f.id)===String(info.id))||(matches.length===1?matches[0]:null);
+}
+// Closing an editable copy must never invoke deleteFile or discard the uploaded original.
+window.LQDDCloseEditableSource=async(source,clearDraft)=>{
+ const info=sourcePage(source);if(!info)return false;
+ const file=await sourceFile(info);
+ if(file)clearRemovedSource(file,false);
+ if(clearDraft)localStorage.removeItem(info.pageKey);
  return true;
+};
+// The private file remains the source of truth; recover a missing local raster
+// from that exact page, preserving the original crop and the editable geometry.
+window.LQDDRestorePlanBackground=async ref=>{
+ const info=sourcePage(ref?.source),file=await sourceFile(info);if(!file)return null;
+ const ready=await ensureFileBlob(file);let original=null,pdf=null;
+ try{
+  if(ready.blob.type==='application/pdf'||/\.pdf$/i.test(ready.name)){
+   const api=await loadPdfJs();pdf=await api.getDocument({data:await ready.blob.arrayBuffer()}).promise;
+   if(info.page<1||info.page>pdf.numPages)return null;
+   const page=await pdf.getPage(info.page),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(3.2,3600/Math.max(base.width,base.height))});
+   original=document.createElement('canvas');original.width=Math.ceil(viewport.width);original.height=Math.ceil(viewport.height);
+   await page.render({canvasContext:original.getContext('2d',{alpha:false}),viewport}).promise;
+  }else original=await createImageBitmap(ready.blob);
+  if(!original||info.projectId!==context.selectedProjectId||deletedSources.has(fileKey(file)))return null;
+  let x=0,y=0,w=original.width,h=original.height;
+  if(ref.crop){if(!(ref.originalWidth>0&&ref.originalHeight>0))return null;const sx=w/ref.originalWidth,sy=h/ref.originalHeight;x=ref.crop.x*sx;y=ref.crop.y*sy;w=ref.crop.width*sx;h=ref.crop.height*sy}
+  if(!(w>0&&h>0&&x>=0&&y>=0&&x+w<=original.width+1&&y+h<=original.height+1)||Math.abs((w/h)/(ref.width/ref.height)-1)>.02)return null;
+  const canvas=document.createElement('canvas'),k=Math.min(1,3200/Math.max(w,h),Math.sqrt(6000000/(w*h)));canvas.width=Math.max(1,Math.round(w*k));canvas.height=Math.max(1,Math.round(h*k));
+  const c=canvas.getContext('2d',{alpha:false});c.imageSmoothingQuality='high';c.drawImage(original,x,y,w,h,0,0,canvas.width,canvas.height);
+  return await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+ }finally{original?.close?.();await pdf?.destroy?.()}
 };
 async function openPlanViewer(file){
  try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return false}
@@ -409,7 +438,7 @@ async function renderFiles(){
     const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===7?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
    const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Abrir plano';view.addEventListener('click',()=>openPlanViewer(file));
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==context.cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
-   const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar «'+file.name+'» de este proyecto?')){try{if(await removeOriginal(file))renderFiles();else throw Error('No eliminado')}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
+   const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar original';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar el documento original «'+file.name+'» de este proyecto? Las copias editables ya guardadas se conservan.')){try{if(await removeOriginal(file))renderFiles();else throw Error('No eliminado')}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
    const copy=document.createElement('button');copy.type='button';copy.className='file-open pc-open-copy';copy.textContent='Editar plano';
    copy.onclick=async()=>{if(await openPlanViewer(file))window.LQDDPlanEditor?.startCopy()};
    actions.append(copy,view,analyze);if((context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===7){const retry=document.createElement('button');retry.type='button';retry.className='file-open';retry.textContent='Volver a analizar';retry.onclick=()=>analyzePlanFile(file,true);actions.append(retry)}actions.append(download,remove);row.append(info,actions);list.append(row);
