@@ -6,7 +6,7 @@ const {$,activeZone,dataFor,deleteFile,ensureFileBlob,esc,fmt,getFiles,inferZone
 function renderPlans(){
  return '<section class="module-panel plan-workspace"><div class="panel-heading"><div><h3>Planos y documentos</h3><p>Visualiza el documento completo, corrige su geometría y revisa las mediciones.</p></div><span class="beta-tag">PDF · JPG · PNG · DXF</span></div><label class="upload-button" for="projectFiles">＋ Subir planos o fotografías</label><input id="projectFiles" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple hidden><label class="upload-button dxf-upload" for="projectDxfFile">＋ Importar DXF (AutoCAD)</label><input id="projectDxfFile" type="file" accept=".dxf,application/dxf,application/x-dxf" hidden><section id="dxfImportPanel" class="dxf-import-panel" hidden></section><p class="field-help">PDF e imágenes: máximo 20 MB por archivo. Los originales se guardan de forma privada en tu cuenta cuando hay conexión; sin conexión, quedan pendientes en este dispositivo.</p><section class="pc-saved-overview"><h4>Planos editables guardados</h4><div id="pcSavedOverview" class="plan-creator-saved"><p class="field-help">Cargando planos…</p></div></section><h4 class="pc-original-heading">Documentos originales</h4><div id="projectFileList" class="file-list"><p class="empty-projects">Cargando documentos…</p></div><details class="plan-creator-panel" id="planCreatorPanel"><summary>Crear plano o abrir copias editables</summary><div id="planCreatorMount"></div></details><section id="planViewer" class="plan-viewer" hidden aria-label="Visor de planos"><div class="plan-viewer-toolbar"><strong id="planViewerName">Plano</strong><div class="plan-viewer-controls"><button type="button" class="small-button" data-viewer="prev" aria-label="Página anterior">‹</button><span id="planViewerPage">Página 1</span><button type="button" class="small-button" data-viewer="next" aria-label="Página siguiente">›</button><button type="button" class="small-button" data-viewer="fit">Ajustar</button><button type="button" class="small-button" data-viewer="zoom-out" aria-label="Reducir">−</button><button type="button" class="small-button" data-viewer="zoom-in" aria-label="Ampliar">＋</button><button type="button" class="small-button" data-viewer="fullscreen">Pantalla completa</button><button type="button" class="small-button" data-viewer="download">Descargar original</button><button type="button" class="small-button" data-viewer="close">Cerrar</button></div></div><strong id="planViewerSheetTitle" class="field-help" hidden></strong><div id="planViewerStage" class="plan-viewer-stage"><p class="field-help">Cargando plano…</p></div><p class="field-help">«Ajustar» muestra la página completa. Amplía y desplázate para revisar detalles; el original permanece intacto.</p></section><div id="planAnalysis" class="plan-analysis" aria-live="polite"></div></section>';
 }
-let planAnalysisBusy=false;
+let analysisRequest=0,analysisTask=Promise.resolve(),viewerRequest=0;
 function classifyPlanText(text){
  const raw=String(text||'').replace(/\r/g,'\n');
  const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
@@ -59,7 +59,7 @@ const deletedSources=new Set();
 const fileKey=f=>JSON.stringify([f.projectId,f.id,f.name,f.size]);
 window.addEventListener('lqdd:plan-geometry-updated',({detail})=>{
  const box=$('#planGeometrySummary');if(!box)return;
- box.innerHTML=detail.source===analysisSource&&(!analysisPage||String(detail.pageKey).startsWith('Página '+analysisPage+' de '))?esc(detail.pageKey)+' · Editor: '+detail.doors+' puertas · '+detail.windows+' ventanas':'';
+ box.innerHTML=detail.source===analysisSource&&(!analysisFile||detail.fileKey===analysisFile)&&(!analysisPage||String(detail.pageKey).startsWith('Página '+analysisPage+' de '))?esc(detail.pageKey)+' · Editor: '+detail.doors+' puertas · '+detail.windows+' ventanas':'';
 });
 function renderPlanAnalysis(name,analysis,file,scope=null){
  analysisSource=file?.name||name;analysisFile=file?fileKey(file):null;analysisPage=scope;
@@ -201,18 +201,44 @@ function recordPlanScan(visual,detected){
   if(g.type==='door')visual.doors++;else if(g.type==='window')visual.windows++;else visual.unclassified++;
  }
 }
-async function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file)){
- try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return}
- const owner=context.cloudUser?.id,epoch=context.authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(file.projectId)&&!deletedSources.has(fileKey(file));
- const {id,name,blob}=file,out=$('#planAnalysis');if(!out||planAnalysisBusy||deletedSources.has(fileKey(file))||!isProjectActive(file.projectId)||file.projectId!==context.selectedProjectId)return;
- const scope=isPdf(file)?Math.max(1,Math.floor(requestedPage)||1):null,record=context.projectData[file.projectId]?.planTextAnalyses?.[file.cloudId]||file.analysis;
- const cached=scope?record?.pageAnalyses?.[scope]:record,displayName=scope?name+' · Página '+scope+(sheetName(file,scope)?' · '+sheetName(file,scope):''):name;
- if(!force&&cached?.visualVersion===9){renderPlanAnalysis(displayName,cached,file,scope);return}
- if(blob.size>20*1024*1024){alert('El archivo supera el límite de 20 MB.');return}
- planAnalysisBusy=true;
- analysisFile=fileKey(file);analysisPage=scope;
- const visible=()=>active()&&analysisFile===fileKey(file)&&analysisPage===scope;
- const showProgress=(message)=>{if(!visible())return;out.innerHTML='<div class="assistant-explainer">'+esc(message)+'</div>';};
+function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file)){
+ const out=$('#planAnalysis');
+ if(!out||!file||deletedSources.has(fileKey(file))||!isProjectActive(file.projectId)||file.projectId!==context.selectedProjectId)return Promise.resolve(false);
+ const scope=isPdf(file)?Math.max(1,Math.floor(requestedPage)||1):null,key=fileKey(file),owner=context.cloudUser?.id,epoch=context.authEpoch;
+ // Immediately invalidate the previous reading, even while a download/OCR is pending.
+ const viewer=context.activePlanViewer,panel=$('#planViewer');
+ if(viewer&&panel&&!panel.hidden&&(fileKey(viewer.file)!==key||scope&&viewer.page!==scope))closePlanViewer();
+ const ticket=++analysisRequest;
+ analysisFile=key;analysisSource=file.name;analysisPage=scope;
+ const displayName=scope?file.name+' · Página '+scope+(sheetName(file,scope)?' · '+sheetName(file,scope):''):file.name;
+ out.innerHTML='<div class="assistant-explainer" role="status">Preparando lectura de «'+esc(displayName)+'»…</div>';
+ // Open the matching original immediately; both operations share one download.
+ const ready=Promise.resolve().then(()=>ensureFileBlob(file));
+ const preview=openPlanViewer(file,scope||1,{ready,quiet:true});
+ // Serialize expensive OCR work; a superseded request skips its entire reading.
+ return Promise.all([preview,ready]).then(()=>{
+  // Do not block a newer document behind an older, slow file download.
+  if(ticket!==analysisRequest)return false;
+  const task=analysisTask.catch(()=>{}).then(()=>performPlanAnalysis({file,force,scope,key,owner,epoch,ticket,out,displayName,ready}));
+  analysisTask=task;return task;
+ }).catch(error=>{
+  if(ticket===analysisRequest&&$('#planAnalysis')===out&&out.isConnected!==false)out.innerHTML='<div class="check-list">No se pudo analizar «'+esc(displayName)+'». '+esc(error.message||String(error))+'</div>';
+  return false;
+ });
+}
+async function performPlanAnalysis(request){
+ let {file,force,scope,key,owner,epoch,ticket,out,displayName,ready}=request;
+ const active=()=>ticket===analysisRequest&&sameAccount(owner,epoch)&&isProjectActive(file.projectId)&&context.selectedProjectId===file.projectId&&!deletedSources.has(key)&&out.isConnected!==false&&$('#planAnalysis')===out;
+ const visible=()=>active()&&analysisFile===key&&analysisPage===scope;
+ const showProgress=message=>{if(visible())out.innerHTML='<div class="assistant-explainer" role="status">'+esc(message)+'</div>'};
+ if(!active())return false;
+ try{file=await ready}catch{if(visible())showProgress('No se pudo abrir «'+displayName+'». Comprueba tu conexión.');return false}
+ if(!active()||fileKey(file)!==key)return false;
+ const {id,name,blob}=file;
+ const record=(file.cloudId?context.projectData[file.projectId]?.planTextAnalyses?.[file.cloudId]:null)||file.analysis;
+ const cached=scope?record?.pageAnalyses?.[scope]:record;
+ if(!force&&cached?.visualVersion===9){if(visible())renderPlanAnalysis(displayName,cached,file,scope);return true}
+ if(blob.size>20*1024*1024){showProgress('El archivo supera el límite de 20 MB.');return false}
  try{
   const visual={doors:0,windows:0,scopedPages:0,unclassified:0,walls:[],dimensions:[]},surfaceReader=window.LQDDPlanSurfaces,surfaceLists=[];
   function scan(canvas,tokens,proposal,region,vectors=null){
@@ -249,6 +275,7 @@ async function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file))
       const viewport=page.getViewport({scale:Math.min(3.2,4000/Math.max(size.width,size.height))});
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
       await page.render({canvasContext:canvas.getContext('2d',{willReadFrequently:true}),viewport}).promise;
+      if(!active())return;
       let vectors=null;try{vectors=window.LQDDPlanPdfVector?.extract(await page.getOperatorList({annotationMode:0}),viewport,pdfjs.OPS)}catch{}
       const {tokens,areas,scale,crop,region}=preparePdfPlan(canvas,textContent.items,viewport,vectors);
       const local=t=>!region||(t.x>=region.x&&t.x<=region.x+region.width&&t.y>=region.y&&t.y<=region.y+region.height);
@@ -262,11 +289,12 @@ async function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file))
       const complete=tokens.length>=8&&tokens.filter(t=>surfaceReader.names(t.text).length).length>=2;
       let ocrText='',ocrTokens=[];
       if(!complete){
+       if(!active())return;
        if(!ocrAttempted){
         ocrAttempted=true;
         try{worker=await createSpanishOcrWorker()}catch(error){console.warn('OCR no disponible. Se conserva el texto digital.',error)}
        }
-       if(worker)try{
+       if(worker&&active())try{
         const result=await worker.recognize(canvas,{}, {text:true,blocks:true});usedOcr=true;
         ocrText=String(result.data.text||'').trim();const fullOcr=surfaceReader.ocrTokens(result.data);ocrTokens=fullOcr.filter(local);
         if(!sheetName(file,pageNo)){const title=surfaceReader.sheetTitle(fullOcr,canvas.width,canvas.height);if(title&&active()){const list=indexedSheets(file)||Array.from({length:pdf.numPages},(_,i)=>({page:i+1,title:''}));storeSheets(file,list.map(r=>r.page===pageNo?{...r,title}:r));paintSheetPicker()}}
@@ -275,6 +303,7 @@ async function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file))
         const confidence=Number(result.data.confidence);if(Number.isFinite(confidence))ocrConfidences.push(confidence);
        }catch(error){console.warn('OCR de página no disponible',error)}
       }
+      if(!active())return;
       scan(canvas,tokens.length?tokens:ocrTokens,scale,crop,vectors);
       roomText+='\n'+roomRows.join('\n')+'\n'+(region?rows(ocrTokens).join('\n'):ocrText);
       extracted+='\n[PÁGINA '+pageNo+' · TEXTO DIGITAL]\n'+digitalRows.join('\n')+(ocrText?'\n[PÁGINA '+pageNo+' · OCR]\n'+ocrText:'');
@@ -306,7 +335,7 @@ async function analyzePlanFile(file,force=false,requestedPage=chosenSheet(file))
   if(file.cloudId){const d=dataFor(file.projectId);if(d){d.planTextAnalyses??={};d.planTextAnalyses[file.cloudId]=stored;persistData()}}
   if(visible()&&context.selectedProjectId===file.projectId&&out.isConnected)renderPlanAnalysis(displayName,analysis,file,scope);
  }catch(error){if(visible()&&out.isConnected)out.innerHTML='<div class="check-list">No se pudo leer este archivo. Comprueba que el PDF no esté protegido y que tengas conexión para cargar las bibliotecas gratuitas de lectura. Detalle: '+esc(error.message||String(error))+'</div>'}
- finally{planAnalysisBusy=false}
+
 }
 const sheetIndexes=new Map(),sheetTasks=new Map();
 let sheetFiles=[],sheetProject='',sheetListTicket=0;
@@ -378,9 +407,10 @@ async function indexProjectSheets(files,id){
  for(const f of files){if(ticket!==sheetListTicket||id!==context.selectedProjectId||!$('#workPlanSheet'))return;await indexLocalFile(f);if(ticket===sheetListTicket&&id===context.selectedProjectId)paintSheetPicker()}
 }
 function clearVisibleAnalysisForSheet(file,page){
- if(analysisFile&&(analysisFile!==fileKey(file)||(isPdf(file)&&analysisPage!==page))){analysisFile=null;analysisSource='';analysisPage=null;const out=$('#planAnalysis');if(out)out.innerHTML=''}
+ if(analysisFile&&(analysisFile!==fileKey(file)||(isPdf(file)&&analysisPage!==page))){analysisRequest++;analysisFile=null;analysisSource='';analysisPage=null;const out=$('#planAnalysis');if(out)out.innerHTML=''}
 }
 function closePlanViewer(){
+ viewerRequest++;
  window.LQDDPlanEditor?.resetViewer();if(context.activePlanViewer?.url)URL.revokeObjectURL(context.activePlanViewer.url);
  context.activePlanViewer=null;const panel=$('#planViewer');if(panel)panel.hidden=true;
  const editor=$('#lqddPlanEditor');if(editor)editor.hidden=true;
@@ -391,7 +421,7 @@ function clearRemovedSource(file,removeOriginal){
  const key=fileKey(file);
  if(removeOriginal)deletedSources.add(key);
  if(context.activePlanViewer&&fileKey(context.activePlanViewer.file)===key)closePlanViewer();
- if(analysisFile===key){analysisFile=null;analysisSource='';analysisPage=null;const out=$('#planAnalysis');if(out)out.innerHTML=''}
+ if(analysisFile===key){analysisRequest++;analysisFile=null;analysisSource='';analysisPage=null;const out=$('#planAnalysis');if(out)out.innerHTML=''}
  const summary=$('#planGeometrySummary');if(summary&&!context.activePlanViewer)summary.innerHTML='';
 }
 async function removeOriginal(file){
@@ -441,14 +471,17 @@ window.LQDDRestorePlanBackground=async ref=>{
   return await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
  }finally{original?.close?.();await pdf?.destroy?.()}
 };
-async function openPlanViewer(file,requestedPage=chosenSheet(file)){
- try{file=await ensureFileBlob(file)}catch{alert('No se pudo abrir el documento. Comprueba tu conexión.');return false}
- if(deletedSources.has(fileKey(file))||!isProjectActive(file.projectId)||context.selectedProjectId!==file.projectId)return false;
- const panel=$('#planViewer'),stage=$('#planViewerStage'),title=$('#planViewerName');if(!panel||!stage)return;
+async function openPlanViewer(file,requestedPage=chosenSheet(file),options={}){
+ const ticket=++viewerRequest,owner=context.cloudUser?.id,epoch=context.authEpoch,panel=$('#planViewer'),stage=$('#planViewerStage'),title=$('#planViewerName');
+ if(!panel||!stage||!file)return false;
+ const key=fileKey(file),active=()=>ticket===viewerRequest&&sameAccount(owner,epoch)&&!deletedSources.has(key)&&isProjectActive(file.projectId)&&context.selectedProjectId===file.projectId&&$('#planViewer')===panel&&stage.isConnected!==false;
+ if(!active())return false;
  clearVisibleAnalysisForSheet(file,requestedPage||1);
+ try{file=await(options.ready||ensureFileBlob(file))}catch{if(active()&&!options.quiet)alert('No se pudo abrir el documento. Comprueba tu conexión.');return false}
+ if(!active()||fileKey(file)!==key)return false;
  const existing=context.activePlanViewer;
  if(existing?.pdf&&fileKey(existing.file)===fileKey(file)&&!panel.hidden&&stage.dataset.fileKey===fileKey(file)){
-  existing.page=Math.max(1,Math.min(existing.pages,requestedPage||1));existing.scale=1;await renderPlanViewerPage();window.LQDDPlanEditor?.open();panel.scrollIntoView({behavior:'smooth',block:'start'});return true;
+  existing.page=Math.max(1,Math.min(existing.pages,requestedPage||1));existing.scale=1;await renderPlanViewerPage();if(!active()||existing!==context.activePlanViewer)return false;window.LQDDPlanEditor?.open();panel.scrollIntoView({behavior:'smooth',block:'start'});return true;
  }
  window.LQDDPlanEditor?.resetViewer();
  if(context.activePlanViewer?.url)URL.revokeObjectURL(context.activePlanViewer.url);
@@ -463,17 +496,17 @@ async function openPlanViewer(file,requestedPage=chosenSheet(file)){
  try{
   if(file.blob.type==='application/pdf'||/\.pdf$/i.test(file.name)){
    const api=await loadPdfJs();const pdf=await api.getDocument({data:await file.blob.arrayBuffer()}).promise;
-   if(viewer!==context.activePlanViewer||!stage.isConnected)return;context.activePlanViewer.pdf=pdf;context.activePlanViewer.ops=api.OPS;context.activePlanViewer.pages=pdf.numPages;viewer.page=Math.max(1,Math.min(pdf.numPages,requestedPage||1));
-   if(!indexedSheets(file)){if(sheetTasks.has(sheetCacheKey(file)))await sheetTasks.get(sheetCacheKey(file));if(!indexedSheets(file))await readPdfSheets(pdf,file);if(viewer!==context.activePlanViewer||!stage.isConnected)return false;paintSheetPicker()}
+   if(!active()||viewer!==context.activePlanViewer){await pdf.destroy?.();return false}context.activePlanViewer.pdf=pdf;context.activePlanViewer.ops=api.OPS;context.activePlanViewer.pages=pdf.numPages;viewer.page=Math.max(1,Math.min(pdf.numPages,requestedPage||1));
+   if(!indexedSheets(file)){if(sheetTasks.has(sheetCacheKey(file)))await sheetTasks.get(sheetCacheKey(file));if(!indexedSheets(file))await readPdfSheets(pdf,file);if(!active()||viewer!==context.activePlanViewer)return false;paintSheetPicker()}
    await renderPlanViewerPage();
   }else{
    stage.innerHTML='<div class="plan-image-wrap"><img class="plan-viewer-image" src="'+url+'" alt="Vista previa del plano '+esc(file.name)+'"></div>';
   }
   if(!viewer.pdf)await stage.querySelector('img').decode();
-  if(viewer!==context.activePlanViewer||!stage.isConnected)return false;
+  if(!active()||viewer!==context.activePlanViewer)return false;
   window.LQDDPlanEditor?.open();paintSheetPicker();
   return true;
- }catch(error){if(viewer!==context.activePlanViewer)return;stage.innerHTML='<p class="empty-projects">No se pudo mostrar este archivo. Puedes descargarlo o volver a intentarlo. '+esc(error.message||String(error))+'</p>'}
+ }catch(error){if(!active()||viewer!==context.activePlanViewer)return false;stage.innerHTML='<p class="empty-projects">No se pudo mostrar este archivo. Puedes descargarlo o volver a intentarlo. '+esc(error.message||String(error))+'</p>'}
 }
 async function renderPlanViewerPage(){
  const state=context.activePlanViewer,stage=$('#planViewerStage');if(!state?.pdf||!stage)return;
@@ -516,13 +549,13 @@ async function renderFiles(){
    const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES')+' · '+(file.cloudState==='synced'?'En nube privada':'Pendiente de enviar');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
-    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===9?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file));
-   const view=document.createElement('button');view.type='button';view.className='file-open';view.textContent='Abrir plano';view.addEventListener('click',()=>openPlanViewer(file));
+    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===9?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file,true));
+
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==context.cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar original';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar el documento original «'+file.name+'» de este proyecto? Las copias editables ya guardadas se conservan.')){try{if(await removeOriginal(file))renderFiles();else throw Error('No eliminado')}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
    const copy=document.createElement('button');copy.type='button';copy.className='file-open pc-open-copy';copy.textContent='Editar plano';
    copy.onclick=async()=>{if(await openPlanViewer(file))window.LQDDPlanEditor?.startCopy()};
-   actions.append(copy,view,analyze);if(isPdf(file)?Object.keys((context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.pageAnalyses||{}).length:(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===9){const retry=document.createElement('button');retry.type='button';retry.className='file-open';retry.textContent='Volver a analizar';retry.onclick=()=>analyzePlanFile(file,true);actions.append(retry)}actions.append(download,remove);row.append(info,actions);list.append(row);
+   actions.append(analyze,copy,download,remove);row.append(info,actions);list.append(row);
   });
  }catch(error){list.innerHTML='<p class="empty-projects">No se pudo acceder al almacenamiento de archivos de este navegador. Comprueba el espacio disponible.</p>'}
 }
