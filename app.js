@@ -5,7 +5,7 @@ const $ = (selector, root=document) => root.querySelector(selector);
 const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
 const {esc,num,fmt,uid,cents,cents6}=globalThis.LQDDValues;
 const {equalPlanMeasurements,planMeasurementFromItem,needsPlanReview,planReviewLabel,planChangeStatus,measurementResult}=globalThis.LQDDMeasurementGeometry;
-const {ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals}=globalThis.LQDDMaterialQuantities;
+const {ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals}=globalThis.LQDDMaterialQuantities;
 const {DEFAULT_ZONES,zoneKey,projectZones,inferZone,zoneFor,activeZone,zoneRecords,entryZone}=globalThis.LQDDProjectZones;
 const {labourUnitPrice,parseLabourCost,dailyLabourCost,labourCostConfirmed,labourCostAmount,dailyPlanFields}=globalThis.LQDDLabourCosts;
 const {INSTALL_FAMILIES,INSTALL_PRODUCTS,INSTALL_LABOUR,installationJob,installationProducts,installationLegacyBathroom,installationFamilies,installationStateProducts,installationAllowed,installationMeasurementUnit,installationJobFor,installationProductForRecord}=globalThis.LQDDInstallationCatalog;
@@ -952,7 +952,7 @@ const labourController=globalThis.LQDDLabourController.createLabourController({$
 const {installationTask,installationLabourSuggestions,installationLabourCards,LABOUR_CATEGORIES,LABOUR_RATES,labourOptions,readLabourForm,labourSaleLine,labourMeasurementState,labourOption,labourMeasurementOptions,selectLabourMeasurement,updateLabourMeasurementStatus,sameLabourDescription,labourBudgetLink,storeLabourJob,saveLabourForm,labourResultHtml,renderLabourArea,explicitLabourCategory,labourCategory,labourCategoryLabel,labourLinkIssue,confirmLabourLink,speechMeasurementMatch,clearLabourPreview,updateLabourTotal}=labourController;
 const measurementsController=globalThis.LQDDMeasurementsController.createMeasurementsController({$,PLANOS_ENABLED,activeZone,cents,chooseProject,closeRouteDetail,createProjectZone,dataFor,draftKey,entryZone,esc,exportCsv,fmt,getDraft,measurementResult,needsPlanReview,num,openMaterialMeasurement,openSection,persistData,planReviewLabel,project,projectZones,renderModule,renderProjects,reviewNotice,saveDraft,setProjectZone,uid,updateLiveTotal,updateMaterialLinkedTotal,updateRoute,zoneFor,zoneRecords,get activeRoute(){return activeRoute},get activeWorkTab(){return activeWorkTab},get currentView(){return currentView},get editingMeasurementId(){return editingMeasurementId},set editingMeasurementId(value){editingMeasurementId=value},get viewingMeasurementId(){return viewingMeasurementId},set viewingMeasurementId(value){viewingMeasurementId=value},get measurementReviewReady(){return measurementReviewReady},set measurementReviewReady(value){measurementReviewReady=value},get projects(){return projects},get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value},get activeVoiceRecognition(){return activeVoiceRecognition},set activeVoiceRecognition(value){activeVoiceRecognition=value},get activeVoiceFormId(){return activeVoiceFormId},set activeVoiceFormId(value){activeVoiceFormId=value},get voiceFinalText(){return voiceFinalText},set voiceFinalText(value){voiceFinalText=value},get materialsUI(){return materialsUI}});
 const {storeMeasurement,restoreMeasurement,parseBatch,reviewBatch,renderMeasurements,measurementParser,parseSpanishConstructionNumber,normalizeConstructionSpeech,formatMeasurementTranscript,voiceDimension,estimateMasonryMaterials,parseMeasurementSpeech,renderVoiceMaterialEstimate,measurementDimensions,spokenWorkName,workOrder,applyMeasurementSpeech,updateMeasurementTotal,readMeasurementDraft,measurementCalculation,renderMeasurementReview,updateMeasurementLinks,saveMeasurementToProject,parseQuickEntry,measurementVoiceClosed,startVoiceEntry,resetMeasurementDraft,applyQuickEntry}=measurementsController;
-const materialsUI=globalThis.LQDDMaterialCalculator.createMaterialCalculator(()=>pendingPlanMeasurement,{$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials:labourController.openFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords,get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value}});
+const materialsUI=globalThis.LQDDMaterialCalculator.createMaterialCalculator(()=>pendingPlanMeasurement,{$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials:labourController.openFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords,get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value}});
 function renderMaterials(){return materialsUI.render()}
 function updateAdvancedSystemFields(){materialsUI.mount()}
 function openMaterialMeasurement(id){$('#mc')?.mc?.load(id)}
@@ -1385,17 +1385,17 @@ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();ins
 window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null});
 if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
-  const stale=!document.querySelector('script[src$="app.js?v=236"]')||!window.LQDDImportDrawing;
+  const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v236')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v237')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v236');
+   sessionStorage.setItem('lqdd-sw-reloaded','v237');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=236',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=237',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=236'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=237'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

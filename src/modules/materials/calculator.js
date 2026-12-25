@@ -3,7 +3,7 @@
 'use strict';
 
 function createMaterialCalculator(pending,context){
-const {$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords}=context;
+const {$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords}=context;
 // OBRAMAT España, consulta 20-12-2026. Familia, largo, alto, espesor (cm), €/ud sin IVA, referencia.
 // Las claves de texto conservan las estimaciones del catálogo anterior.
 // Catálogo consultado 23/12/2026. Cobertura por caja y precio neto publicados por Obramat.
@@ -560,7 +560,7 @@ const masonryProducts = {
 const masonrySize=dims=>dims.map(x=>String(x).replace('.',',')).join('×')+' cm';
 const masonryLabel=([family,l,h,t])=>family+' '+masonrySize([l,h,t]);
 function purchaseQuantity(q,waste,unit){
- const factor=['ud','saco','saca'].includes(unit)?1:100;
+ const factor=wholePurchaseUnit(unit)?1:100;
  return q>0?Math.max(1,Math.ceil(q*(1+waste/100)*factor-1e-9))/factor:0;
 }
 function nearestMaterialPrice(s,l,h,t){
@@ -762,7 +762,7 @@ const qty=x=>num(x.calculated??x.quantity);
 const quantityKey=(s,x)=>JSON.stringify([s.job,x.ref||'',x.name,materialPurchaseUnit(x)]);
 function validPurchaseQuantity(x,value){
  const n=number(value);
- return Number.isFinite(n)&&n>=0&&n<=1e10&&(!['ud','saco','saca','caja','bolsa','paquete','rollo','bote','lata','palet'].includes(materialPurchaseUnit(x))||Number.isInteger(n));
+ return Number.isFinite(n)&&n>=0&&n<=1e10&&(!wholePurchaseUnit(materialPurchaseUnit(x))||Number.isInteger(n));
 }
 function applyPurchaseQuantity(s,x){
  const suggested=x.recommendedQuantity??qty(x),key=quantityKey(s,x),override=s.quantityOverrides?.[key];
@@ -770,8 +770,8 @@ function applyPurchaseQuantity(s,x){
  x.calculated=override!==undefined&&validPurchaseQuantity(x,override)?number(override):suggested;
  return x;
 }
-const cost=x=>qty(x)*num(x.unitPrice);
-const sum=list=>list.reduce((v,x)=>v+cost(x),0);
+const cost=x=>cents(qty(x)*num(x.unitPrice));
+const sum=list=>cents(list.reduce((v,x)=>v+cost(x),0));
 const euros=v=>Number(v).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
 const ceil=n=>Math.ceil(n-1e-9);
 const number=value=>/^\d+(?:[.,]\d+)?$/.test(String(value??'').trim())?num(value):NaN;
@@ -1521,8 +1521,8 @@ function mount(){
   const x=buy()[+input.dataset.pos];if(!x)return;
   const row=q('[data-shop-row="'+input.dataset.pos+'"]'),error=row&&$('[data-shop="error"]',row);
   const raw=input.value.trim(),parsed=raw===''?0:number(raw);
-  if(!Number.isFinite(parsed)||parsed<0||(field==='pack'&&['ud','saco','saca','caja','bolsa','paquete'].includes(shopUnit(x))&&!Number.isInteger(parsed))){
-   input.setAttribute('aria-invalid','true');if(error)error.textContent='Introduce un número válido'+(field==='pack'&&['ud','saco','saca','caja','bolsa','paquete'].includes(shopUnit(x))?' de unidades enteras':'')+'. Se mantiene el último valor válido.';return
+  if(!Number.isFinite(parsed)||parsed<0||(field==='pack'&&wholePurchaseUnit(shopUnit(x))&&!Number.isInteger(parsed))){
+   input.setAttribute('aria-invalid','true');if(error)error.textContent='Introduce un número válido'+(field==='pack'&&wholePurchaseUnit(shopUnit(x))?' de unidades enteras':'')+'. Se mantiene el último valor válido.';return
   }
   input.removeAttribute('aria-invalid');if(error)error.textContent='';
   d.inventory??={};const old=d.inventory[x.key],value=raw===''?'':String(parsed);

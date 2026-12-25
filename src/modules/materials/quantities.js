@@ -12,6 +12,7 @@ function ceramicDimensions(s){
 function validCeramicDimensions(s){return ceramicDimensions(s).every(v=>Number.isFinite(v)&&v>=2&&v<=500)}
 function invalidSavedCeramic(s){return !!s&&['tileFloor','tileWall'].includes(s.job)&&(!s.tileProduct||s.tileProduct==='manual')&&s.texture==='custom'&&!validCeramicDimensions(s)}
 function materialPurchaseUnit(x){return x.tileBoxArea?'caja':x.insulationPackArea?'paquete':[10482612,10482626,10482654,10922814,10922821,25100809].includes(Number(x.ref))&&/bolsa/i.test(x.name||'')?'bolsa':x.materialUnit||'ud'}
+const wholePurchaseUnit=unit=>['ud','saco','saca','caja','bolsa','paquete','rollo','bote','lata','palet'].includes(unit);
 function materialQuantityUnit(x,n){const u=materialPurchaseUnit(x);return n===1?u:({ud:'ud',saco:'sacos',saca:'sacas',caja:'cajas',bolsa:'bolsas',paquete:'paquetes'})[u]||u}
 function materialNeedsReview(d,x){return invalidSavedCeramic(x.mcConfig)||(!!x.calculationGroupId&&d.materials.some(m=>m.calculationGroupId===x.calculationGroupId&&invalidSavedCeramic(m.mcConfig)))||!!x.stale||(!!x.measurementId&&needsPlanReview(d.measurements.find(m=>m.id===x.measurementId)))}
 function materialGroupKey(x){return x.calculationGroupId||(x.calculationMode==='advanced-system'?'legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials'):'single-'+x.id)}
@@ -36,16 +37,16 @@ function aggregateShopping(list){
 
 function supply(x,d){
  const key=JSON.stringify([x.name,x.materialUnit,x.provider||'',num(x.unitPrice)]);
- const conf=d.inventory?.[key]||{},stock=Math.max(0,num(conf.stock)),pack=Math.max(0,num(conf.pack));
+ const conf=d.inventory?.[key]||{},stock=Math.max(0,num(conf.stock)),rawPack=Math.max(0,num(conf.pack)),whole=wholePurchaseUnit(materialPurchaseUnit(x)),pack=whole&&!Number.isInteger(rawPack)?0:rawPack;
  const required=Math.max(0,num(x.calculated??x.quantity)),missing=Math.max(0,cents6(required-stock));
  const packages=pack&&missing?Math.max(1,Math.ceil(missing/pack-1e-10)):0;
  const originalUnitPrice=num(x.unitPrice),priceInput=String(conf.price??'').trim();
  const unitPrice=priceInput!==''&&/^\d+(?:[.,]\d+)?$/.test(priceInput)?num(priceInput):originalUnitPrice;
- const buy=pack?cents6(packages*pack):['ud','saco','saca'].includes(x.materialUnit)?Math.max(0,Math.ceil(missing-1e-10)):missing;
+ const buy=pack?cents6(packages*pack):whole?Math.max(0,Math.ceil(missing-1e-10)):missing;
  const usedStock=Math.min(required,stock),requiredValue=cents(required*unitPrice),stockValue=cents(usedStock*unitPrice),purchaseValue=cents(buy*unitPrice);
  return {...x,key,stock,pack,required,usedStock,requiredValue,stockValue,purchaseValue,packages,originalUnitPrice,unitPrice,stockInput:conf.stock??'',packInput:conf.pack??'',priceInput,calculated:buy,alt:conf.alt??''}
 }
 function shoppingTotals(lines){return {required:cents(lines.reduce((n,x)=>n+x.requiredValue,0)),covered:cents(lines.reduce((n,x)=>n+x.stockValue,0)),purchase:cents(lines.reduce((n,x)=>n+x.purchaseValue,0))}}
 
-globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals});
+globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals});
 })();
