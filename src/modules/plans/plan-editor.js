@@ -111,7 +111,7 @@ function syncViewerControls(){
  const advanced=advancedOpen(),calibrating=mode==='calibrate';
  const bar=$('#lqddDimensionBar');if(bar)bar.hidden=!advanced;
  layer?.classList?.toggle('is-reference',!advanced&&!calibrating);
- const badge=$('#lqddScaleState'),proposal=base?.lqddGraphicalScale;if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':proposal?proposal.source+' · confirmar':'Escala sin calibrar';
+ const badge=$('#lqddScaleState'),proposal=base?.lqddGraphicalScale;if(badge)badge.textContent=scale?'Escala calibrada · lista para editar':proposal?proposal.source+(proposal.verified?'':' · confirmar'):'Escala sin calibrar';
  const hint=$('#lqddImportScope');if(hint){const r=suggestedRegion();hint.hidden=!r;if(r)$('#lqddScopeLabel').textContent='Usar solo la zona de vivienda ('+r.labels+' rótulos detectados)'}
  const cancel=$('#lqddCalibrationCancel');if(cancel)cancel.hidden=!(calibrating||!$('#lqddScaleForm')?.hidden);
 }
@@ -204,8 +204,8 @@ async function sendToCreator(freshVector=false){
  if(mode!=='idle'&&draft.length){if(!confirm('Hay un trazo sin terminar. ¿Cancelarlo para convertir el plano?'))return;cancelDraft()}
  // The original viewer never opens the old drawing tools. The unified editor
  // can import before scale confirmation; the provisional scale is clearly marked.
- const guess=base.lqddGraphicalScale,scaleConfirmed=Number.isFinite(scale)&&scale>0;
- const ratio=scaleConfirmed?scale:guess?.ratio||12/Math.max(base.naturalWidth||base.width,base.naturalHeight||base.height);
+ const guess=base.lqddGraphicalScale,manualScale=Number.isFinite(scale)&&scale>0,scaleConfirmed=manualScale||guess?.verified===true;
+ const ratio=manualScale?scale:guess?.ratio||12/Math.max(base.naturalWidth||base.width,base.naturalHeight||base.height);
 
  const button=$('#lqddConvert'),reread=$('#lqddVectorReread');
  if(!button||button.disabled)return;
@@ -225,7 +225,7 @@ async function sendToCreator(freshVector=false){
   if(original!==base||origin!==key()||!original.isConnected)return;
   save(false);
   const completeVector=pdfVectors&&window.LQDDPlanPdfVector?.detect(pdfVectors,{width,height,ratio,labels:original.lqddRoomLabels||[]},[],true)?.masked;
-  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v228.3':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:!completeVector&&$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
+  const imported=await window.LQDDImportDrawing({base,width,height,ratio,scaleConfirmed,scaleSource:!manualScale&&guess?.verified?guess.source:undefined,pdfVectors,scaleDenominator:guess?.denominator,graphicalScale:!scaleConfirmed&&!!guess?.ratio,source:origin+(freshVector===true?'|lectura-vectorial-v228.3':''),name:source+' · '+pageKey+(freshVector===true?' · Nueva lectura':''),rooms:structuredClone(rooms),objects:structuredClone(objects),labels:original.lqddRoomLabels||[],crop:!completeVector&&$('#lqddUseRegion')?.checked&&(scaleConfirmed||guess?.ratio)?suggestedRegion(ratio):null});if(imported===false)msg('Conversión cancelada. El original y tu copia anterior se conservan.')
  }catch(err){msg('No se pudo abrir la copia. '+err.message,true)}
  finally{button.disabled=false;if(reread)reread.disabled=false;button.textContent=originalLabel}
 }
@@ -279,7 +279,7 @@ function askScale(forCopy=false){
  layer.classList.remove('is-editing');layer.style.touchAction='pan-x pan-y pinch-zoom';
  $('#lqddMove')?.classList.remove('is-active');
  for(const id of ['#lqddFinish','#lqddCancel','#lqddAddPoint']){const el=$(id);if(el)el.disabled=true}
- $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value=base?.lqddGraphicalScale?.meters?'4':'';
+ $('#lqddScaleForm').hidden=false;$('#lqddScaleMeters').value=base?.lqddGraphicalScale?.meters?String(base.lqddGraphicalScale.meters):'';
  paint();msg(forCopy?'Para convertir el plano original a piezas editables, introduce una distancia real conocida. Después detectaremos los muros y posibles huecos.':'Introduce la distancia real de una cota visible.');
  $('#lqddScaleForm').scrollIntoView({block:'nearest'});
 }
@@ -447,7 +447,7 @@ function mount(){
  if(base instanceof HTMLImageElement&&!base.complete)base.addEventListener('load',()=>{if(base===baseElement())fit()},{once:true});
  layer.classList.toggle('is-editing',mode!=='idle');layer.style.touchAction=mode!=='idle'?'none':'pan-x pan-y pinch-zoom';
  ctx=layer.getContext('2d');fit();$('#lqddPlanEditor').hidden=false;const reread=$('#lqddVectorReread');if(reread)reread.hidden=!base.lqddReadVectors;list();
- if(newDocument){$('#lqddUseRegion').checked=true;msg(scale?'Escala guardada. Puedes abrir el editor profesional.':base.lqddGraphicalScale?base.lqddGraphicalScale.source+'. Confírmala dentro del editor.':'Abre el editor único. Allí puedes calibrar una distancia conocida.')}
+ if(newDocument){$('#lqddUseRegion').checked=true;msg(scale?'Escala guardada. Puedes abrir el editor profesional.':base.lqddGraphicalScale?base.lqddGraphicalScale.source+(base.lqddGraphicalScale.verified?'. Puedes abrir el editor.':'. Confírmala dentro del editor.'):'Abre el editor único. Allí puedes calibrar una distancia conocida.')}
 }
 
 function open(){

@@ -113,7 +113,7 @@ async function importDrawing(data){
    if(region){const r=region.sourceRegion;ctx.drawImage(original.base,r.x,r.y,r.width,r.height,0,0,canvas.width,canvas.height)}else ctx.drawImage(data.base,0,0,canvas.width,canvas.height);
    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
    if(!blob)throw Error('No se pudo preparar el fondo.');
-   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source,scaleConfirmed:data.scaleConfirmed!==false,graphicalScale:!!data.graphicalScale,scaleDenominator:data.scaleDenominator,...(data.dxf&&data.dxfWalls?.length?{dxfAxes:true}:{}),...(data.sourceRegion?{crop:data.sourceRegion,originalWidth:data.originalWidth,originalHeight:data.originalHeight}:{})};
+   const ref={id:uid(),width:data.width*data.ratio,height:data.height*data.ratio,opacity:.65,source:data.source,scaleConfirmed:data.scaleConfirmed!==false,graphicalScale:!!data.graphicalScale,scaleDenominator:data.scaleDenominator,scaleSource:data.scaleSource,...(data.dxf&&data.dxfWalls?.length?{dxfAxes:true}:{}),...(data.sourceRegion?{crop:data.sourceRegion,originalWidth:data.originalWidth,originalHeight:data.originalHeight}:{})};
    await backgroundFile(ref.id,blob);next.background=ref;
    try{
     let detected=data.dxf&&data.dxfWalls?.length?{walls:[],gaps:dxfAxisGaps(next.walls)}:null;
@@ -173,11 +173,14 @@ function rescaleImportedPlan(plan,factor){
  (plan.sourceRoomLabels||[]).forEach(o=>xy(o,['x','y']));
  (plan.scanReview?.gaps||[]).forEach(o=>xy(o,['x1','y1','x2','y2','width']));
  xy(plan.background,['width','height']);
- plan.background.scaleConfirmed=true;plan.background.graphicalScale=false;
+ plan.background.scaleConfirmed=true;plan.background.graphicalScale=false;plan.background.scaleSource='Escala calibrada con una cota real';
  return true;
 }
+let calibrationReviewPlan=null;
+function returnToCalibrationReview(){if(calibrationReviewPlan!==current?.id)return;calibrationReviewPlan=null;showScanReview()}
 function startCalibration(){
  if(!current.background)return;
+ const drawer=$('#pcEditorDrawer',root);calibrationReviewPlan=drawer&&!drawer.hidden&&drawer.dataset.panel==='review'?current.id:null;
  closeEditorDrawer();selected=null;setTool('calibrate');renderSelection();draw();status('Marca el primer extremo de una distancia conocida en el plano.');
 }
 function calibrationTap(p){
@@ -185,10 +188,10 @@ function calibrationTap(p){
  const distance=Math.hypot(p.x-calibrationStart.x,p.y-calibrationStart.y);
  if(distance<.03)return status('Separa los puntos para calibrar con precisión.',true);
  const raw=prompt('Distancia real entre los dos puntos, en metros. Ejemplo: 4,25',fmt(distance));
- if(raw===null){setTool('select');draw();return status('Calibración cancelada.')}
+ if(raw===null){setTool('select');draw();returnToCalibrationReview();return status('Calibración cancelada.')}
  const value=Number(raw.trim().replace(',','.')),factor=value/distance;
  if(!(Number.isFinite(factor)&&factor>.01&&factor<100))return status('Introduce una distancia real positiva y vuelve a tocar el segundo punto.',true);
- snapshot();rescaleImportedPlan(current,factor);selected=null;render();fitPlan();status('Escala calibrada. Revisa las alturas, los grosores y los huecos antes de medir.');
+ snapshot();rescaleImportedPlan(current,factor);selected=null;render();fitPlan();returnToCalibrationReview();status('Escala calibrada. Revisa las alturas, los grosores y los huecos antes de medir.');
 }
 function ensureCalibrated(){
  if(calibrated())return true;
@@ -3058,7 +3061,11 @@ function renderScanReview(){
   const {gap:g,number}=entry,i=items.findIndex(e=>e.gap.id===g.id),id=safe(g.id),hint=g.type==='door'?'Posible puerta':g.type==='window'?'Posible ventana':'Sin clasificar';
   content+='<div class="pc-scan-nav"><button type="button" class="small-button" data-pc-scan-prev '+(i===0?'disabled':'')+' aria-label="Hueco anterior">‹</button><select id="pcScanSelect" aria-label="Elegir hueco">'+items.map(e=>'<option value="'+safe(e.gap.id)+'" '+(e.gap.id===g.id?'selected':'')+'>Hueco '+e.number+'</option>').join('')+'</select><button type="button" class="small-button" data-pc-scan-next '+(i===items.length-1?'disabled':'')+' aria-label="Hueco siguiente">›</button></div><div class="pc-scan-preview"><canvas id="pcScanPreview" aria-label="Plano con huecos numerados"></canvas><div class="pc-scan-view"><button type="button" class="small-button" data-pc-scan-view="overview" aria-pressed="'+!scanZoom+'">Plano completo</button><button type="button" class="small-button" data-pc-scan-view="zoom" aria-pressed="'+scanZoom+'">Acercar hueco</button></div><small id="pcScanLegend"></small></div><div class="pc-scan-row"><strong>Hueco '+number+' · '+fmt(g.width)+' m'+(calibrated(current)?'':' (provisional)')+' · '+hint+'</strong><div><button type="button" class="primary-button" data-pc-scan-door="'+id+'">Puerta</button><button type="button" class="primary-button" data-pc-scan-window="'+id+'">Ventana</button><button type="button" class="small-button" data-pc-scan-ignore="'+id+'">Descartar</button></div><button type="button" class="small-button" data-pc-scan-locate>Ver hueco en el editor</button></div>';
  }else if(review?.pending)content+='<p class="field-help">No quedan huecos pendientes. Revisa los muros, la escala y las alturas antes de confirmar.</p>';
- content+=(current.background?'<button type="button" class="small-button" data-pc-detect>Volver a detectar</button>':'')+(review?.pending?'<button type="button" class="primary-button" data-pc-scan-review '+(items.length?'disabled':'')+'>Confirmar revisión</button>':'');
+ if(!calibrated(current)){
+  const ref=current.background,den=Number(ref.scaleDenominator),detected=ref.graphicalScale;
+  content+='<p class="field-help">Escala '+(detected?'detectada, pendiente de confirmar'+(den>0?' · 1:'+den:''):'sin calibrar')+'. Comprueba una cota real antes de terminar.</p>'+(detected?'<button type="button" class="primary-button" data-pc-confirm-scale>Usar escala detectada'+(den>0?' · 1:'+den:'')+'</button>':'')+'<button type="button" class="small-button" data-pc-calibrate>Calibrar con una cota</button>';
+ }else if(current.background?.scaleSource)content+='<p class="field-help">'+safe(current.background.scaleSource)+'</p>';
+ content+=(current.background?'<button type="button" class="small-button" data-pc-detect>Volver a detectar</button>':'')+(review?.pending?'<button type="button" class="primary-button" data-pc-scan-review '+(items.length||!calibrated(current)?'disabled':'')+'>Confirmar revisión</button>':'');
  panel.innerHTML=content;
  const button=$('[data-pc-drawer="review"]',root);if(button){button.textContent=review?.pending?'Revisar · '+items.length:'Reconocer';button.hidden=!current.background}
  drawScanPreview();
@@ -3078,7 +3085,7 @@ function ignoreScanGap(id){
 }
 function reviewScan(){
  if(scanEntries(current).length){showScanReview();status('Revisa cada hueco antes de confirmar. No se descartan sugerencias automáticamente.',true);return false}
- if(!ensureCalibrated())return false;
+ if(!calibrated()){showScanReview();status('Confirma la escala detectada o calibra con una cota antes de terminar.',true);return false}
  if(!current.scanReview?.pending)return true;
  if(!confirm('¿Has revisado las medidas reales, los muros y los huecos? Las alturas y espesores sugeridos deben verificarse en obra.'))return false;
  snapshot();current.scanReview.pending=false;renderScanReview();closeEditorDrawer();draw();status('Revisión confirmada. Pulsa Guardar para conservarla.');return true;
@@ -3108,7 +3115,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v250</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v252</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -3153,7 +3160,8 @@ function onClick(e){
  if(b.hasAttribute('data-pc-calibrate'))return startCalibration();
  if(b.hasAttribute('data-pc-confirm-scale')){
   if(!current.background?.graphicalScale||!confirm('¿Has comprobado la escala detectada con una cota conocida del plano? Si tienes dudas, calibra una distancia conocida.'))return;
-  snapshot();current.background.scaleConfirmed=true;current.background.graphicalScale=false;render();draw();status('Escala confirmada. Revisa las medidas en obra.');return;
+  const drawer=$('#pcEditorDrawer',root),fromReview=drawer&&!drawer.hidden&&drawer.dataset.panel==='review';
+  snapshot();current.background.scaleConfirmed=true;current.background.graphicalScale=false;render();draw();if(fromReview)showScanReview();status('Escala confirmada. Revisa las medidas en obra.');return;
  }
  if(b.hasAttribute('data-pc-custom-create'))return createCustomElement(b);
  if(b.hasAttribute('data-pc-custom-prompt')){const field=$('#pcCustomPrompt',root);field.value=customPrompt();field.hidden=false;field.select();navigator.clipboard?.writeText(field.value)?.catch(()=>{});return}

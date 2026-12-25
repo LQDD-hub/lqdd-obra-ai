@@ -9,16 +9,29 @@ function textPositions(items,viewport){
  }).filter(i=>Number.isFinite(i.x)&&Number.isFinite(i.y));
 }
 function scaleCandidates(labels){
- const bins=Array.from({length:5},(_,i)=>labels.filter(t=>t.text===String(i)).slice(0,60)),out=[];
- for(const a of bins[0])for(const b of bins[4]){
-  const len=Math.hypot(b.x-a.x,b.y-a.y),step=len/4;if(step<14||step>500||Math.abs(b.y-a.y)>Math.max(3,step*.05))continue;
-  const dx=(b.x-a.x)/4,dy=(b.y-a.y)/4;if(dx<=0)continue;
+ const bins=Array.from({length:7},(_,i)=>labels.filter(t=>t.text===String(i)).slice(0,60)),out=[];
+ // Retain legacy 0–4 support; other rulers must explicitly say metres.
+ const endpoints=[...bins[4].map(t=>({...t,meters:4,metricUnit:false}))];
+ // Text extractors may split the terminal number and its unit into two items.
+ for(let n=2;n<=6;n++)for(const t of bins[n]){
+  const right=t.x+(t.width||t.height*.55)/2;
+  if(labels.some(u=>/^m$/i.test(u.text.trim())&&Math.abs(u.y-t.y)<t.height*.6&&u.x-(u.width||u.height*.55)/2>=right-t.height*.2&&u.x-(u.width||u.height*.55)/2<=right+t.height*1.1))
+   endpoints.push({...t,meters:n,metricUnit:true});
+ }
+ for(const t of labels){
+  const m=String(t.text).trim().match(/^([2-6])\s*m$/i);if(!m)continue;
+  const n=Number(m[1]),digitWidth=bins[n-1][0]?.width||t.height*.55;
+  endpoints.push({...t,x:t.x-(t.width||digitWidth)/2+digitWidth/2,meters:n,metricUnit:true});
+ }
+ for(const a of bins[0])for(const b of endpoints.slice(0,100)){
+  const meters=b.meters,len=Math.hypot(b.x-a.x,b.y-a.y),step=len/meters;if(step<14||step>500||Math.abs(b.y-a.y)>Math.max(3,step*.05))continue;
+  const dx=(b.x-a.x)/meters,dy=(b.y-a.y)/meters;if(dx<=0)continue;
   const ticks=[a];let ok=true;
-  for(let i=1;i<=3;i++){
+  for(let i=1;i<meters;i++){
    const x=a.x+dx*i,y=a.y+dy*i,t=bins[i].find(t=>Math.hypot(t.x-x,t.y-y)<Math.max(3,step*.055));
    if(!t){ok=false;break}ticks.push(t);
   }
-  if(ok){ticks.push(b);out.push({ratio:4/len,ticks,step,x1:a.x,x2:b.x,y:(a.y+b.y)/2})}
+  if(ok){ticks.push(b);out.push({ratio:meters/len,meters,metricUnit:b.metricUnit,ticks,step,x1:a.x,x2:b.x,y:(a.y+b.y)/2})}
  }
  return out;
 }
@@ -34,13 +47,13 @@ function graphicalScale(labels,pixels,w,h){
    let horizontal=0,tickHits=0;
    for(let i=0;i<80;i++){const x=c.x1+(c.x2-c.x1)*(i+.5)/80;let hit=false;for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)if(ink(x,y)){hit=true;break}horizontal+=hit?1:0}
    for(const t of c.ticks){let best=0;for(let x=t.x-pad;x<=t.x+pad;x++){let n=0;for(let y=Math.min(y0,y1);y<=Math.max(y0,y1);y++)if(ink(x,y))n++;best=Math.max(best,n)}if(best>=Math.max(2,bar*.16))tickHits++}
-   if(horizontal>=52&&tickHits>=4)supported=true;
+   if(horizontal>=52&&tickHits>=Math.min(4,c.ticks.length))supported=true;
   }
   if(supported)found.push(c);
  }
  if(!found.length)return null;
  if(found.some(c=>Math.abs(c.ratio-found[0].ratio)/found[0].ratio>.025))return null;
- return {...found[0],meters:4,source:'Escala gráfica 0–4 m'};
+ const best=found.find(c=>c.metricUnit)||found[0];return {...best,source:'Escala gráfica 0–'+best.meters+' m'};
 }
 // A printed paper scale is only a proposal. Resized sheets must be calibrated.
 function printedScale(labels,viewport){
@@ -53,6 +66,11 @@ function printedScale(labels,viewport){
  const n=[...denominators][0],m=viewport?.transform,zoom=m&&Math.hypot(m[0],m[1]);
  if(n<10||n>500||!(zoom>0))return null;
  return {ratio:.0254*n/(72*zoom),denominator:n,source:'Escala impresa 1:'+n};
+}
+function resolvePdfScale(printed,graphical){
+ if(printed&&graphical?.metricUnit&&Math.abs(printed.ratio-graphical.ratio)/printed.ratio<=.02)
+  return {...printed,verified:true,source:'Escala 1:'+printed.denominator+' comprobada con regla gráfica'};
+ return graphical||printed||null;
 }
 // Expand a group of labelled areas up to the blank gutters around its drawing.
 // A second distribution view and the small site plans are outside these gutters.
@@ -109,5 +127,5 @@ function croppedGeometry(data,crop){
  const point=p=>({...p,x:p.x-crop.x,y:p.y-crop.y}),map=r=>({...r,points:r.points.map(point)});
  return {...data,width:crop.width,height:crop.height,labels:(data.labels||[]).filter(inCrop).map(point),rooms:(data.rooms||[]).map(map),objects:(data.objects||[]).map(map),sourceRegion:crop,originalWidth:data.width,originalHeight:data.height};
 }
-const api={printedScale,areaRegion,textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
+const api={resolvePdfScale,printedScale,areaRegion,textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
 })(typeof window!=='undefined'?window:{});

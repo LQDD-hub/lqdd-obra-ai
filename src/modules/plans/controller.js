@@ -173,7 +173,7 @@ function preparePdfPlan(canvas,items,viewport){
  const printed=I.printedScale(tokens,viewport),rulers=I.scaleCandidates(tokens);
  if(!printed&&!rulers.length)return {tokens,areas};
  const {width:w,height:h}=canvas,pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
- const scale=(rulers.length&&I.graphicalScale(tokens,pixels,w,h))||printed;
+ const scale=I.resolvePdfScale(printed,rulers.length?I.graphicalScale(tokens,pixels,w,h):null);
  if(!scale)return {tokens,areas};
  canvas.lqddGraphicalScale=scale;
  const region=I.areaRegion(areas,scale.ratio,pixels,w,h);

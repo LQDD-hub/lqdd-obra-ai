@@ -1,0 +1,30 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const I=require('../src/modules/plans/plan-import.js');
+const tokens=require('./fixtures/chale-plan-text.json');
+const printed=I.printedScale(tokens,{transform:[1,0,0,-1,0,0]});
+assert.equal(printed.denominator,50);
+const ruler=I.scaleCandidates(tokens).find(c=>c.meters===3&&c.metricUnit);
+assert(ruler);assert(Math.abs(ruler.ratio/printed.ratio-1)<.001);
+// Synthetic ruler matching coordinates from the PDF; require a visible bar, not just numbers.
+const w=1200,h=840,pixels=new Uint8ClampedArray(w*h*4).fill(255);
+for(let x=Math.round(ruler.x1);x<=Math.round(ruler.x2);x++)for(let y=Math.round(ruler.y-22);y<=Math.round(ruler.y-8);y++){let j=4*(y*w+x);pixels[j]=pixels[j+1]=pixels[j+2]=25}
+assert.equal(I.graphicalScale(tokens,new Uint8ClampedArray(w*h*4).fill(255),w,h),null);
+const g=I.graphicalScale(tokens,pixels,w,h);assert(g?.metricUnit);
+assert.equal(I.resolvePdfScale(printed,g).verified,true);
+assert.equal(I.resolvePdfScale(printed,{...g,ratio:g.ratio*1.1}).verified,undefined);
+assert.equal(I.resolvePdfScale(printed,null).verified,undefined);
+assert.equal(I.resolvePdfScale(null,g).verified,undefined);
+assert.equal(I.resolvePdfScale(printed,{...g,metricUnit:false}).verified,undefined);
+const panel={innerHTML:''},root={querySelector:s=>s==='[data-pc-panel="review"]'?panel:null};
+const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
+ctx.window=ctx;vm.createContext(ctx);
+const src=fs.readFileSync(path.join(__dirname,'../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.testReview=(target,plan)=>{root=target;current=plan;renderScanReview()};})();');
+vm.runInContext(src,ctx);
+const plan={id:'fixture',walls:[],openings:[],background:{scaleConfirmed:false,graphicalScale:true,scaleDenominator:50},scanReview:{pending:true,scanned:true,gaps:[]}};
+ctx.testReview(root,plan);
+assert.match(panel.innerHTML,/data-pc-confirm-scale>Usar escala detectada · 1:50/);
+assert.match(panel.innerHTML,/data-pc-calibrate>Calibrar con una cota/);
+assert.match(panel.innerHTML,/data-pc-scan-review disabled>Confirmar revisión/);
+plan.background.scaleConfirmed=true;plan.background.graphicalScale=false;plan.background.scaleSource='Escala 1:50 comprobada con regla gráfica';
+ctx.testReview(root,plan);assert(!panel.innerHTML.includes('data-pc-calibrate'));assert(!panel.innerHTML.includes('data-pc-confirm-scale'));assert.match(panel.innerHTML,/data-pc-scan-review >Confirmar revisión/);
+console.log('PASS automatic scale only when paper and metric graphic agree, provisional review has direct actions, confirmed review hides redundant calibration.');
