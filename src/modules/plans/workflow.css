@@ -32,3 +32,11 @@
  #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-plan-stage,#planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-tool-dock{grid-row:5}
  #planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) .pc-context-tools,#planCreatorMount.pc-expanded .pc-mobile-workspace:has(.pc-background-quick) #pcStatus{grid-row:6}
 }
+
+/* WebGL view is separate from the technical/2D/canvas views. */
+#planCreatorMount .pc-model-modes{grid-template-columns:repeat(4,minmax(0,1fr))}
+#planCreatorMount #pcRealisticCanvas{display:block;width:100%;height:clamp(290px,55dvh,750px);min-height:260px;max-height:none;touch-action:none;border-radius:12px;background:#e6ebef}
+#planCreatorMount #pcRealisticCanvas[hidden],#planCreatorMount #pcModelCanvas[hidden],#planCreatorMount .pc-realistic-eye[hidden],#planCreatorMount #pcRealisticNotice:empty{display:none!important}
+#planCreatorMount .pc-realistic-eye{display:block;margin:6px auto;min-height:36px}
+#planCreatorMount .pc-realistic-eye[aria-pressed=true]{border-color:#f6ac54;color:#ffcf80;background:#49351e}
+#planCreatorMount #pcRealisticNotice{display:block;text-align:center;margin:6px 0}

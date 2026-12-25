@@ -30,6 +30,8 @@ assert.equal(root.querySelector('#pcModelCanvas'),canvas);
 assert.equal(root.querySelector('#pcModelCutaway'),null);
 assert(canvas.html.includes('data-pc-model-mode="top"'));
 assert(canvas.html.includes('id="pcModelRoom"'));
+assert(canvas.html.includes('data-pc-model-mode="realistic"'));
+assert(canvas.html.includes('id="pcRealisticCanvas"'));
 assert(dock.html.includes('data-pc-drawer="model"'));
 assert.equal(root.querySelector('[data-pc-undo]').textContent,'↶');
 assert.equal(root.querySelector('[data-pc-full]').textContent,'⛶');
