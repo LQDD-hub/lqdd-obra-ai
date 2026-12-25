@@ -1,0 +1,37 @@
+// Scope-aware DOM fixture: reproduce the JS failure caused by moving the 3D canvas
+// into an unattached drawer and then querying the former parent.
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+class Node{
+ constructor(selector=''){this.selector=selector;this.children=[];this.parent=null;this.id=selector[0]==='#'?selector.slice(1):'';this.html='';this.textContent=selector;this.attributes={};this.dataset={};this.classList={contains:()=>false};}
+ append(...nodes){for(const node of nodes){assert(node,'Missing DOM node');node.remove();node.parent=this;this.children.push(node)}}
+ remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null}}
+ before(n){const p=this.parent;assert(p);n.remove();p.children.splice(p.children.indexOf(this),0,n);n.parent=p}
+ querySelector(s){for(const n of this.children){if(n.selector===s)return n;const child=n.querySelector(s);if(child)return child}return null}
+ querySelectorAll(s){return this.children.flatMap(n=>[...(n.selector===s?[n]:[]),...n.querySelectorAll(s)])}
+ matches(s){return s.split(',').includes(this.selector)}
+ closest(s){return s==='label'?this.parent:null}
+ setAttribute(k,v){this.attributes[k]=v}
+ insertAdjacentHTML(where,html){this.html+=html}
+ set innerHTML(html){this.html=html;for(const m of html.matchAll(/<section data-pc-panel="([^"]+)"/g))this.append(new Node('[data-pc-panel="'+m[1]+'"]'))}
+ get innerHTML(){return this.html}
+}
+const root=new Node('#planCreatorMount'),workspace=new Node('.pc-mobile-workspace');root.append(workspace);
+const add=(parent,s)=>{const n=new Node(s);parent.append(n);return n};
+const dock=add(workspace,'.pc-tool-dock'),head=add(workspace,'.pc-plan-head');
+for(const s of ['[data-pc-undo]','[data-pc-redo]','[data-pc-fit]','[data-pc-zoom="in"]','[data-pc-zoom="out"]','[data-pc-tool="pan"]','[data-pc-full]'])add(dock,s);
+for(const s of ['label[for="pcElementSelect"]','#pcElementSelect','.pc-pick-bar','.pc-precision-tools','.pc-session-tools','.pc-catalog-bar','#pcDoorQuick','#pcInspector','#pcObjectQuick','#pcWallQuick','#pcGroupQuick','[data-pc-group-old]','.pc-underlay','details.pc-settings','.plan-creator-actions','#pcCanvas'])add(workspace,s);
+add(add(workspace,'.pc-template-strip'),'.pc-template-strip>div');
+const model=add(workspace,'#pcModelPanel'),cutawayLabel=add(model,'label');add(cutawayLabel,'#pcModelCutaway');const canvas=add(model,'#pcModelCanvas');
+const context={console,document:{createElement:()=>new Node(),addEventListener(){}},addEventListener(){},MutationObserver:class{}};
+context.window=context;vm.createContext(context);
+const source=fs.readFileSync(process.argv[2]||path.join(__dirname,'../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.testOrganize=(target)=>{root=target;current=fresh();organizeWorkspace()};})();');
+vm.runInContext(source,context);context.testOrganize(root);
+assert.equal(root.querySelector('#pcModelCanvas'),canvas);
+assert.equal(root.querySelector('#pcModelCutaway'),null);
+assert(canvas.html.includes('data-pc-model-mode="top"'));
+assert(canvas.html.includes('id="pcModelRoom"'));
+assert(dock.html.includes('data-pc-drawer="model"'));
+assert.equal(root.querySelector('[data-pc-undo]').textContent,'↶');
+assert.equal(root.querySelector('[data-pc-full]').textContent,'⛶');
+assert.equal(root.querySelector('.pc-underlay').parent.selector,'[data-pc-panel="more"]');
+console.log('PASS editor organization: moved canvas correctly queried in detached drawer; compact toolbar and background controls preserved.');
