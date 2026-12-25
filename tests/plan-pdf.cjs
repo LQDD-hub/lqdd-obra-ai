@@ -2,10 +2,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
 const src=path.join(__dirname,'../src/modules/plans/plan-creator.js');
 function load(file){
- const ctx={console,TextEncoder,document:{addEventListener(){}},MutationObserver:class{},addEventListener(){}};
+ const data=new Map();let owner='account-test';const ctx={console,TextEncoder,localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},LQDDCustomElementsKey:()=>owner,document:{addEventListener(){}},MutationObserver:class{},addEventListener(){}};
  ctx.window=ctx;vm.createContext(ctx);
- const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,'globalThis.testPdf={buildTechnicalPlanPdf,enclosures,physicalPlan,pdfUsefulArea,pdfWallPoly,pdfWallJoins,pdfInnerContour, '+(file===src?'pdfRoomRows,pdfRoomWarnings,pdfInteriorSides,pdfElementGroups':'')+'};})();');
- vm.runInContext(source,ctx,{filename:file});return ctx.testPdf;
+ const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,'globalThis.testPdf={buildTechnicalPlanPdf,enclosures,physicalPlan,pdfUsefulArea,pdfWallPoly,pdfWallJoins,pdfInnerContour, '+(file===src?'pdfRoomRows,pdfRoomWarnings,pdfInteriorSides,pdfElementGroups,modelGeometry,modelRoomGeometry,planDiagnostics,visualElementFaces,elementParts,doorGeometry,validElement,validCustomImage,customLibrary,saveCustomLibrary,newElement,setCustomTemplate:v=>{customTemplate=v}':'')+'};})();');
+ vm.runInContext(source,ctx,{filename:file});return Object.assign(ctx.testPdf,{switchAccount:k=>{owner=k}});
 }
 const api=load(src),walls=[];
 const wall=(x1,y1,x2,y2,thickness=.2)=>{const id='w'+(walls.length+1);walls.push({id,x1,y1,x2,y2,thickness,height:2.5,kind:'wall'});return id};
@@ -46,6 +46,28 @@ const distinct=api.pdfElementGroups([...plan.elements,{...plan.elements[1],width
 assert(distinct.some(g=>g[0]==='12'&&g[3]==='1'&&g[1]==='Armario'));
 
 if(process.argv[3]){const old=load(process.argv[3]),physical=old.physicalPlan(plan),footprints=[...physical.walls.map(w=>old.pdfWallPoly(w)),...old.pdfWallJoins(physical.walls)];for(const q of rows){const r=old.enclosures(plan.walls).find(r=>r.key===q.r.key);assert.equal(q.inner.area,old.pdfUsefulArea(r,footprints));assert.equal(JSON.stringify(q.inner.points),JSON.stringify(old.pdfInnerContour(r,plan.walls)))}}
+
+const scene=api.modelGeometry(plan);
+const isolated=api.modelRoomGeometry(scene,office.r);
+assert.equal(isolated.rooms.length,1);assert.equal(isolated.rooms[0].key,office.r.key);
+assert(isolated.boxes.length>0&&isolated.boxes.length<scene.boxes.length);
+assert.equal(JSON.stringify(plan),before);
+const check=JSON.parse(before);check.openings=check.openings.filter(o=>o.type!=='door');check.elements.push({id:'collision',type:'table',x:0,y:2,width:1,depth:1,height:.75,angle:0});check.walls.push({id:'loose',x1:20,y1:20,x2:22,y2:20,height:2.5,thickness:.15});
+const found=api.planDiagnostics(check);
+assert(found.some(f=>f.code==='wall-object'&&f.id==='collision'));
+assert(found.some(f=>f.code==='access'));assert(found.some(f=>f.code==='floor'));assert(found.some(f=>f.code==='open-wall'&&f.id==='loose'));
+const slide=api.doorGeometry(3,4,1,0,.4,{doorMode:'sliding'});
+assert.equal(slide.sweep,0);assert(Math.abs(Math.hypot(slide.leaf.x-slide.hinge.x,slide.leaf.y-slide.hinge.y)-.8)<1e-8);
+const saved={libraryId:'testdesk',name:'Estudio',width:1.8,depth:.8,height:1.25,customShape:'desk',customImage:'data:image/jpeg;base64,AAAA'};
+assert(api.validCustomImage(saved.customImage));assert(!api.validCustomImage('data:image/svg+xml;base64,AAAA'));
+assert(api.saveCustomLibrary([saved]));assert.equal(api.customLibrary().length,1);api.switchAccount('second');assert.equal(api.customLibrary().length,0);api.switchAccount('account-test');assert.equal(api.customLibrary()[0].name,'Estudio');
+api.setCustomTemplate(saved);
+const desk=api.newElement('custom',{x:2,y:3}),desk2=api.newElement('custom',{x:4,y:3});
+assert(api.validElement(desk));assert.equal(desk.width,1.8);assert.notEqual(desk.id,desk2.id);
+for(const [shape,w,d,h] of [['desk',1.8,.8,1.25],['pool',8,4,1.4],['round',1,1,.75],['box',2,1,1]]){const object={...desk,customShape:shape,width:w,depth:d,height:h};const faces=api.visualElementFaces(object);assert(faces.length>=5);assert(faces.every(f=>f.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))));assert(Math.max(...faces.flatMap(f=>f.points.map(p=>p.z)))<=h+.00001)}
+const extended=JSON.parse(before);extended.elements.push(desk);assert(Buffer.from(api.buildTechnicalPlanPdf(extended,{})).toString('ascii').includes('Estudio'));
+console.log('PASS 3D: selected room, sliding door, diagnostics, private custom library and metric forms');
+
 const output=process.argv[2];if(output)fs.writeFileSync(output,bytes);
 console.log(JSON.stringify({rooms:rows.map(q=>({ref:q.ref,name:q.name,area:q.inner.area,sides:api.pdfInteriorSides(q)})),warnings:warn,groups},null,2));
 console.log('PASS PDF: geometry unchanged, repeated sides preserved, warnings and exact furniture groups');

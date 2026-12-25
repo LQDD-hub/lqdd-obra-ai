@@ -568,6 +568,7 @@ window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  openSection('mediciones',selectedProjectId);
  return {ok:true,count:added.length+updates.length,skipped:skipped.length,message:added.length+' nueva(s) · '+updates.length+' actualizada(s) · '+skipped.length+' sin cambios. Revisa los cálculos de materiales vinculados.'};
 };
+window.LQDDCustomElementsKey=()=>hasAccount()?accountKey('lqdd-custom-elements-v1'):null;
 window.LQDDPlanCreatorProjectId=()=>isProjectActive(selectedProjectId)?selectedProjectId:null;
 window.LQDDPlanCreatorProjectName=()=>project()?.name||'';
 window.LQDDPlanCreatorProjectData=()=>{const p=project();return {name:p?.name||'',address:p?.location||''}};
@@ -1445,9 +1446,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v247')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v248')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v247');
+   sessionStorage.setItem('lqdd-sw-reloaded','v248');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

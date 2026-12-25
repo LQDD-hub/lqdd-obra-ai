@@ -1,0 +1,13 @@
+#planCreatorMount .pc-model-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+#planCreatorMount .pc-model-modes button{min-width:0;padding:9px 5px;font-size:.81rem}
+#planCreatorMount .pc-model-modes button[aria-pressed=true]{color:#ffcf80;border-color:#f6ac54;background:#49351e}
+#planCreatorMount .pc-model-room{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:8px 0}
+#planCreatorMount #pcModelCanvas{height:clamp(290px,55dvh,750px);min-height:260px;max-height:none;touch-action:none}
+#planCreatorMount .pc-check-list{list-style:none;padding:0;display:grid;gap:6px}
+#planCreatorMount .pc-check-list li,#planCreatorMount .pc-custom-row{display:flex;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid #415264}
+#planCreatorMount .pc-check-list li>span,#planCreatorMount .pc-custom-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+#planCreatorMount .pc-custom-row small{display:block;color:#aabed0}
+#planCreatorMount .pc-custom-library details{margin-top:10px}
+#planCreatorMount .pc-custom-library button{margin-top:6px}
+#planCreatorMount .pc-custom-library input[type=file]{max-width:100%}
+#planCreatorMount #pcCustomPrompt[hidden]{display:none}
