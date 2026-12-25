@@ -34,8 +34,13 @@ function ocrTokens(data){
 }
 // Some CAD exports place the area on its own line under the room name.
 // Keep nearby words together, but never join separate labels across the sheet.
-function stackedAreas(tokens,source){
- const labels=[],values=[];
+function roomLabelText(text){
+ const raw=String(text||'').trim().replace(/^(?:E|R)\s*0*\d{1,3}\s*[:·–—-]?\s*/i,'').trim();
+ if(raw.length<2||raw.length>70||!/[\p{L}]{2}/u.test(raw)||/[^\p{L}\p{N}\s/()'’.,&–—-]/u.test(raw)||/\b(?:escala|superficie|total|cuadro|cotas?|plano|proyecto|nota|referencia|muros?|tabiques?|secci[oó]n|alzado|altura|formato|hoja|pavimento|mobiliario)\b/i.test(raw)||/^(?:p|v|e|r)\s*\d+$/i.test(raw))return '';
+ return raw.replace(/\s+/g,' ');
+}
+function stackedAreas(tokens,source,positioned=false){
+ const labels=[],values=[],inline=[];
  for(const row of groupRows(tokens)){
   const chunks=[];
   for(const t of row.tokens){
@@ -47,8 +52,10 @@ function stackedAreas(tokens,source){
   for(const c of chunks){
    c.x=(c.left+c.right)/2;
    const rooms=names(c.text),areas=areaValues(c.text);
-   if(rooms.length===1&&!areas.length&&!totalPattern.test(normalize(c.text)))labels.push({...c,name:rooms[0].name});
-   if(!rooms.length&&areas.length===1&&/^\s*(?:E\s*0*\d+\s*[·:–—-]\s*)?(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value});
+   const label=positioned?roomLabelText(c.text):'';
+   if(!areas.length&&!totalPattern.test(normalize(c.text))&&(rooms.length===1||positioned&&label))labels.push({...c,name:label||rooms[0].name,known:rooms.length===1});
+   if(positioned&&areas.length===1){const name=roomLabelText(c.text.slice(0,areas[0].index+1).replace(/[:·–—-]\s*$/,''));if(name)inline.push({name,area:areas[0].value,source,x:c.x,y:c.y,width:c.right-c.left,height:c.height})}
+   if(!rooms.length&&areas.length===1&&/^\s*(?:E\s*0*\d+\s*[·:–—-]\s*)?(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value,explicit:/^\s*E\s*0*\d+\s*[·:–—-]/i.test(c.text)});
   }
  }
  const pairs=[],used=new Set();
@@ -64,7 +71,7 @@ function stackedAreas(tokens,source){
   if(used.has(l)){l.ambiguous=true;continue}
   used.add(l);pairs.push({label:l,area:a.area});
  }
- return pairs.filter(p=>!p.label.ambiguous).map(({label:l,area})=>({name:l.name,area,source,x:l.x,y:l.y}));
+ return [...inline,...pairs.filter(p=>!p.label.ambiguous).map(({label:l,area})=>({name:l.name,area,source,x:l.x,y:l.y,width:l.right-l.left,height:l.height}))];
 }
 function readRows(rows,source){
  const out=[];
@@ -123,6 +130,6 @@ function openingReferences(text){
  const sequence=values=>{const ids=[...values].sort((a,b)=>a-b);return ids.length>=2&&ids.every((n,i)=>n===i+1)?ids:[]};
  return {doors:sequence(refs.door),windows:sequence(refs.window)};
 }
-const api={openingReferences,stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
+const api={roomLabelText,openingReferences,stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanSurfaces=api;
 })(typeof window!=='undefined'?window:{});

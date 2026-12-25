@@ -15,13 +15,23 @@ function intersects(a,b,c,d){return cross(a,b,c)*cross(a,b,d)<-1e-10&&cross(c,d,
 function polygonFits(o,pts){const p=getCorners(o,.015);return p.every(x=>inside(x,pts))&&p.every((a,i)=>!pts.some((b,j)=>intersects(a,p[(i+1)%p.length],b,pts[(j+1)%pts.length])))}
 function wallBox(w){const dx=w.x2-w.x1,dy=w.y2-w.y1;return{x:(w.x1+w.x2)/2,y:(w.y1+w.y2)/2,width:Math.hypot(dx,dy)+.01,depth:w.thickness||.15,angle:Math.atan2(dy,dx)*180/Math.PI}}
 function openingBoxes(plan){return (plan.openings||[]).flatMap(o=>{const w=plan.walls.find(w=>w.id===o.wallId);if(!w)return[];const x=w.x1+(w.x2-w.x1)*o.t,y=w.y1+(w.y2-w.y1)*o.t,angle=Math.atan2(w.y2-w.y1,w.x2-w.x1)*180/Math.PI;const free=o.type==='door'?Math.max(.70,o.width)+.25:.25;return[{x,y,width:o.width+.30,depth:2*free+(w.thickness||.15),angle,isOpening:true}]})}
-function roomLabelAt(room,labels){return (labels||[]).filter(l=>labelType(l.text)&&inside(l,room.points)).sort((a,b)=>String(b.text).length-String(a.text).length)[0]}
+function roomLabelAt(room,labels){
+ const hits=(labels||[]).filter(l=>typeof l.text==='string'&&(l.pdfArea>0||labelType(l.text))&&inside(l,room.points));
+ const measured=hits.filter(l=>l.pdfArea>0),candidates=measured.length?measured:hits;
+ const normalized=new Map();
+ for(const l of candidates){const k=norm(l.text).replace(/[\s/–—-]+/g,'');const old=normalized.get(k);if(!old||l.positionedRoom&&!old.positionedRoom)normalized.set(k,l)}
+ const distinct=[...normalized.values()];
+ if(distinct.length===1)return distinct[0];
+ // A short recognized fragment and the full positioned name may overlap; never choose between separate competing names.
+ const full=distinct.filter(x=>distinct.every(y=>x===y||(norm(x.text).startsWith(norm(y.text)+' ')&&Math.hypot(x.x-y.x,x.y-y.y)<.2)));
+ return full.length===1?full[0]:null;
+}
 function recognize(plan,rooms){const ranked=[...rooms].sort((a,b)=>b.area-a.area);const proposals=rooms.map((r,i)=>{
  const saved=plan.roomUses?.[r.key],named=plan.roomNames?.[r.key],pdf=roomLabelAt(r,plan.sourceRoomLabels),items=(plan.elements||[]).filter(o=>!o.designerGenerated&&inside(o,r.points)).map(o=>o.type);
  const typedName=labelType(named),pdfType=labelType(pdf?.text),evidence=typedName||pdfType|| (items.some(t=>['toilet','shower','bath'].includes(t))?'bathroom':items.some(t=>['hob','fridge','counter','sink'].includes(t))?'kitchen':items.some(t=>['bed','singleBed'].includes(t))?'bedroom':items.includes('sofa')?'living':null);
  const b=bounds(r.points),narrow=Math.min(b.right-b.left,b.bottom-b.top)<1.55;
- const type=saved&&kinds[saved]?saved:evidence|| (narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
- return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved?'Confirmado':evidence?(typedName?'Nombre de estancia':pdfType?'Texto del PDF / anotación':'Mobiliario existente'):'Sugerencia por forma y superficie',confirmed:!!(saved||evidence),index:i};
+ const type=saved&&kinds[saved]?saved:evidence|| (pdf?'other':narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
+ return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved?'Confirmado':typedName?'Nombre de estancia':pdf?'Texto del PDF / anotación':evidence?'Mobiliario existente':'Sugerencia por forma y superficie',confirmed:!!(saved||evidence||pdf),index:i};
  });const bedrooms=proposals.filter(r=>r.type==='bedroom'),used=new Set(bedrooms.map(r=>/^dormitorio\s+(\d+)$/i.exec(r.name)?.[1]).filter(Boolean).map(Number));let counter=1;for(const r of bedrooms){if(!/^dormitorio$/i.test(r.name))continue;while(used.has(counter))counter++;r.name='Dormitorio '+counter;used.add(counter++)}return proposals}
 const planName=(plan,r)=>plan.roomNames?.[r.key];
 const recipes={
@@ -72,6 +82,6 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
  return {...profile,items:furniture,unplaced,count,rooms};
 }
 function generate(plan,rooms,catalog){return styles.map(s=>makeProposal(plan,rooms,catalog,s))}
-const api={kinds,styles,labelType,inside,identify:recognize,generate,overlaps,polygonFits,openingBoxes,getCorners};
+const api={kinds,styles,labelType,inside,roomLabelAt,identify:recognize,generate,overlaps,polygonFits,openingBoxes,getCorners};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanDesigner=api;
 })(typeof window!=='undefined'?window:{});

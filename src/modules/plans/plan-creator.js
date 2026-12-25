@@ -61,7 +61,7 @@ function translatePlan(data){
   }
  }
  for(const r of rooms)add(r.points,true,r.height);
- plan.sourceRoomLabels=[...(data.labels||[]).filter(l=>typeof l.text==='string'&&(!window.LQDDPlanDesigner||window.LQDDPlanDesigner.labelType(l.text))&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({...metric(l),text:l.text.slice(0,100),...(l.pdfArea>0?{pdfArea:l.pdfArea}:{})})),...rooms.filter(r=>r.name&&r.points?.length).map(r=>({...metric(roomCenter(r.points)),text:r.name}))];
+ plan.sourceRoomLabels=[...(data.labels||[]).filter(l=>typeof l.text==='string'&&(l.pdfArea>0||!window.LQDDPlanDesigner||window.LQDDPlanDesigner.labelType(l.text))&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({...metric(l),text:l.text.slice(0,100),...(l.pdfArea>0?{pdfArea:l.pdfArea}:{}),...(l.positionedRoom?{positionedRoom:true}:{})})),...rooms.filter(r=>r.name&&r.points?.length).map(r=>({...metric(roomCenter(r.points)),text:r.name}))];
  for(const o of objects)if(o.type==='wall')add(o.points,false,o.height);
  for(const o of objects.filter(o=>['door','window'].includes(o.type))){
   if(o.points.length<2){skipped++;continue}
@@ -78,6 +78,15 @@ function translatePlan(data){
  }
  return {plan,skipped}
 }
+function recoverSourceRoomLabels(plan,data){
+ if(plan.sourceRoomLabels?.length||!plan.background||!data.labels?.length)return;
+ const b=plan.background,c=b.crop||{x:0,y:0,width:data.width,height:data.height};
+ // Old copies may have been imported at a different render resolution; scale crop coordinates accordingly.
+ const sx=b.originalWidth?data.width/b.originalWidth:1,sy=b.originalHeight?data.height/b.originalHeight:1;
+ const x=c.x*sx,y=c.y*sy,w=c.width*sx,h=c.height*sy;
+ if(!(w>0&&h>0&&b.width>0&&b.height>0))return;
+ plan.sourceRoomLabels=data.labels.filter(l=>typeof l.text==='string'&&(l.pdfArea>0||window.LQDDPlanDesigner?.labelType(l.text))&&l.x>=x&&l.x<=x+w&&l.y>=y&&l.y<=y+h).map(l=>({text:l.text.slice(0,100),x:(l.x-x-w/2)*b.width/w,y:(l.y-y-h/2)*b.height/h,...(l.pdfArea>0?{pdfArea:l.pdfArea}:{}),...(l.positionedRoom?{positionedRoom:true}:{})}));
+}
 async function importDrawing(data){
  if(openingImport)return;
  const target=$('#planCreatorPanel'),mountPoint=$('#planCreatorMount');
@@ -91,6 +100,7 @@ async function importDrawing(data){
   const prev=plans.find(p=>p.background?.source===data.source);
   // One editor and one primary editable copy for each document page.
   if(current.background?.source===data.source){
+   recoverSourceRoomLabels(current,data);
    $('#planViewer').hidden=true;root.classList.add('pc-expanded');updateFullscreenButton();render();fitPlan();return true;
   }
   const reopen=!!prev;
@@ -101,7 +111,7 @@ async function importDrawing(data){
    }
   }
   let next,skipped=0;
-  if(reopen){next=structuredCopy(prev);if(!next.sourceRoomLabels?.length&&data.labels?.length&&!next.background.crop)next.sourceRoomLabels=data.labels.filter(l=>window.LQDDPlanDesigner?.labelType(l.text)&&Number.isFinite(l.x)&&Number.isFinite(l.y)).map(l=>({text:l.text.slice(0,100),x:(l.x-data.width/2)*data.ratio,y:(l.y-data.height/2)*data.ratio}))}
+  if(reopen){next=structuredCopy(prev);recoverSourceRoomLabels(next,data)}
   else{
    const original=data,region=window.LQDDPlanImport?.croppedGeometry(data,data.crop);if(region)data=region;
    const result=translatePlan(data);next=result.plan;skipped=result.skipped;
@@ -1446,16 +1456,19 @@ function roomInterior(room,walls){
 }
 const floorFinishes={none:['Sin definir','#d7c6ab'],ceramic:['Cerámica clara','#e5e3d9'],wood:['Madera','#b98b58'],stone:['Piedra','#aab0b3'],concrete:['Hormigón','#b8bec3'],dark:['Pavimento oscuro','#687580']};
 const floorFinish=r=>floorFinishes[current.roomFinishes?.[r.key]]||floorFinishes.none;
-function roomName(r,i){return current.roomNames?.[r.key]||'Estancia '+(i+1)}
+function originalRoomLabel(plan,r){return window.LQDDPlanDesigner?.roomLabelAt?.(r,plan.sourceRoomLabels)||null}
+function roomNameFor(plan,r,i){return plan.roomNames?.[r.key]||originalRoomLabel(plan,r)?.text||'Estancia '+(i+1)}
+function originalRoomArea(plan,r){return originalRoomLabel(plan,r)?.pdfArea||plan.pdfAreas?.[r.key]||null}
+function roomName(r,i){return roomNameFor(current,r,i)}
 function planRooms(){
  const el=$('#pcAreas',root),list=$('#pcRoomList',root);if(!el)return;
  const rooms=enclosures(current.walls),inside=rooms.map(r=>roomInterior(r,current.walls));
  el.textContent=rooms.length?rooms.length+' estancia(s) · '+fmt(rooms.reduce((s,r)=>s+r.area,0))+' m² entre ejes'+(inside.every(Boolean)?' · '+fmt(inside.reduce((s,r)=>s+r.area,0))+' m² interiores estimados':''):'Cierra el contorno uniendo los extremos para medir el suelo.';
  if(!list)return;
- const signature=JSON.stringify(rooms.map((r,i)=>[r.key,fmt(r.area),fmt(r.perimeter),roomName(r,i),inside[i]?.area,inside[i]?.perimeter,current.roomFinishes?.[r.key],current.pdfAreas?.[r.key]]));
+ const signature=JSON.stringify(rooms.map((r,i)=>[r.key,fmt(r.area),fmt(r.perimeter),roomName(r,i),inside[i]?.area,inside[i]?.perimeter,current.roomFinishes?.[r.key],originalRoomArea(current,r)]));
  if(list.dataset.signature===signature)return;
  list.dataset.signature=signature;
- list.innerHTML=rooms.length?rooms.map((r,i)=>'<div class="pc-room-row"><label>Estancia '+(i+1)+'<input type="text" data-pc-room-name="'+safe(r.key)+'" maxlength="60" value="'+safe(roomName(r,i))+'"></label><strong>'+fmt(r.area)+' m²</strong><small>Entre ejes · Perímetro '+fmt(r.perimeter)+' m</small>'+(current.pdfAreas?.[r.key]?'<small>PDF original · '+fmt(current.pdfAreas[r.key])+' m²</small>':'')+'<small>'+ (inside[i]?'Interior estimado: '+fmt(inside[i].area)+' m² · '+fmt(inside[i].perimeter)+' m de perímetro':'Interior no calculable con seguridad: revisa el contorno y mide manualmente.')+'</small><label class="pc-room-finish">Pavimento (vista 3D)<select data-pc-room-finish="'+safe(r.key)+'">'+Object.entries(floorFinishes).map(([k,f])=>'<option value="'+k+'" '+((current.roomFinishes?.[r.key]||'none')===k?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label></div>').join(''):'<p class="field-help">Une los muros para detectar estancias y calcular su superficie entre ejes.</p>';
+ list.innerHTML=rooms.length?rooms.map((r,i)=>'<div class="pc-room-row"><label>Estancia '+(i+1)+'<input type="text" data-pc-room-name="'+safe(r.key)+'" maxlength="60" value="'+safe(roomName(r,i))+'"></label><strong>'+fmt(r.area)+' m²</strong><small>Entre ejes · Perímetro '+fmt(r.perimeter)+' m</small>'+(originalRoomArea(current,r)?'<small>Original · '+fmt(originalRoomArea(current,r))+' m²</small>':'')+'<small>'+ (inside[i]?'Interior estimado: '+fmt(inside[i].area)+' m² · '+fmt(inside[i].perimeter)+' m de perímetro':'Interior no calculable con seguridad: revisa el contorno y mide manualmente.')+'</small><label class="pc-room-finish">Pavimento (vista 3D)<select data-pc-room-finish="'+safe(r.key)+'">'+Object.entries(floorFinishes).map(([k,f])=>'<option value="'+k+'" '+((current.roomFinishes?.[r.key]||'none')===k?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label></div>').join(''):'<p class="field-help">Une los muros para detectar estancias y calcular su superficie entre ejes.</p>';
 }
 function roomCenter(points){return {x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length}}
 function roomLabelPlacement(r,width,height,items,plan=current){
@@ -1478,7 +1491,7 @@ function drawRoomLabels(c,g){
  c.save();c.textAlign='center';c.textBaseline='middle';
  rooms.forEach((r,i)=>{
   if(r.area<.45)return;
-  const name=roomName(r,i),line=fmt(r.area)+' m²';let found=null;
+  const name=roomName(r,i),original=originalRoomArea(current,r),line=original?fmt(original)+' m² · orig.':fmt(r.area)+' m² · ejes';let found=null;
   for(const size of [14,12,11,10,9]){
    c.font='600 '+size+'px sans-serif';
    const width=Math.max(c.measureText(name).width,c.measureText(line).width)+6,height=size*2+5;
@@ -1544,7 +1557,7 @@ function modelFloorColor(r,plan=current){
  const finish=plan.roomFinishes?.[r.key];
  if(finish&&finish!=='none'&&floorFinishes[finish])return floorFinishes[finish][1];
  if(plan.designColors){
-  const api=window.LQDDPlanDesigner,type=plan.roomUses?.[r.key]||api?.labelType(plan.roomNames?.[r.key]);
+  const api=window.LQDDPlanDesigner,type=plan.roomUses?.[r.key]||api?.labelType(roomNameFor(plan,r,0));
   if(type&&api?.kinds[type])return api.kinds[type][1];
  }
  return '#dfd4c2';
@@ -1620,7 +1633,7 @@ function drawModel(target=null,options={}){
  canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
  const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
  const background=c.createLinearGradient(0,0,width,height);background.addColorStop(0,'#f7f8fa');background.addColorStop(.55,'#e8edf0');background.addColorStop(1,'#becbd2');c.fillStyle=background;c.fillRect(0,0,width,height);
- const summary=preview?null:$('#pcModelSummary',root);if(summary)summary.textContent=(selectedRoom?(plan.roomNames?.[selectedRoom.key]||'Estancia seleccionada'):'Toda la planta')+' · '+(mode==='construction'?'Muros y huecos':mode==='top'?'Vista superior':'Vista interior');
+ const summary=preview?null:$('#pcModelSummary',root);if(summary)summary.textContent=(selectedRoom?(roomNameFor(plan,selectedRoom,enclosures(plan.walls).findIndex(r=>r.key===selectedRoom.key))):'Toda la planta')+' · '+(mode==='construction'?'Muros y huecos':mode==='top'?'Vista superior':'Vista interior');
  if(!plan.walls.length&&!elements(plan).some(o=>!elementInfo(o)[6])){c.fillStyle='#53667a';c.font='14px sans-serif';c.textAlign='center';c.fillText('Dibuja los muros para generar la maqueta.',width/2,height/2);return}
  const {boxes,panels,rooms}=modelRoomGeometry(modelGeometry(plan),selectedRoom),faces=[],floors=[],baseFaces=[],maxWall=cutaway ? .42 : Infinity;
  const theta=(options.yaw??modelYaw)*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),pitch=(options.pitch??(mode==='top'?90:modelPitch))*Math.PI/180,sp=Math.sin(pitch),cp=Math.cos(pitch);
@@ -1650,7 +1663,7 @@ function drawModel(target=null,options={}){
   prism(corners,b.z0,b.z1,b.kind==='partition'?'#e3ded4':'#e9e8e2','#9b9f9e',faces,'#f8f6ef');
   for(const side of [-1,1]){
    const point={x:midpoint.x+nx*side*1.1,y:midpoint.y+ny*side*1.1},room=rooms.find(r=>window.LQDDPlanDesigner?.inside(point,r.points));
-   const type=room&&(plan.roomUses?.[room.key]||window.LQDDPlanDesigner?.labelType(plan.roomNames?.[room.key]));
+   const type=room&&(plan.roomUses?.[room.key]||window.LQDDPlanDesigner?.labelType(roomNameFor(plan,room,0)));
    if(type!=='bathroom')continue;
    const x0=b.a.x+nx*side*1.006,y0=b.a.y+ny*side*1.006,dx=(b.b.x-b.a.x)/len,dy=(b.b.y-b.a.y)/len;
    // Avoid excessive subdivision on long imported walls.
@@ -1691,7 +1704,7 @@ function drawModel(target=null,options={}){
  baseFaces.sort((a,b)=>a.depth-b.depth).forEach(paint);floors.sort((a,b)=>a.depth-b.depth).forEach(f=>{
   paint(f);const r=f.room;if(!r)return;
   // Fine floor joints with different patterns for warm wood-like and tiled zones.
-  const type=plan.roomUses?.[r.key]||window.LQDDPlanDesigner?.labelType(plan.roomNames?.[r.key]),finish=plan.roomFinishes?.[r.key],tile=finish&&finish!=='none'?['ceramic','stone','dark'].includes(finish):['kitchen','bathroom','terrace'].includes(type),wood=finish&&finish!=='none'?finish==='wood':['living','bedroom','office','dining'].includes(type);
+  const type=plan.roomUses?.[r.key]||window.LQDDPlanDesigner?.labelType(roomNameFor(plan,r,0)),finish=plan.roomFinishes?.[r.key],tile=finish&&finish!=='none'?['ceramic','stone','dark'].includes(finish):['kitchen','bathroom','terrace'].includes(type),wood=finish&&finish!=='none'?finish==='wood':['living','bedroom','office','dining'].includes(type);
   if(!tile&&!wood)return;
   const b=groupBounds(r.points.map((p,i)=>({x1:p.x,y1:p.y,x2:r.points[(i+1)%r.points.length].x,y2:r.points[(i+1)%r.points.length].y})));
   if(!b||b.width*b.height>5000)return;
@@ -1881,7 +1894,7 @@ function planPieceMeasurements(plan,scope='all'){
  return rows;
 }
 function wallMeasurements(plan){plan=physicalPlan(plan);return plan.walls.map((w,i)=>{const length=Math.hypot(w.x2-w.x1,w.y2-w.y1),height=w.height||2.5,openingArea=plan.openings.filter(o=>o.wallId===w.id).reduce((a,o)=>a+o.width*(o.height||(o.type==='door'?2.1:1.2)),0);return {planId:plan.id,elementId:plan.id+'-'+w.id,category:'wall',name:w.name||((w.kind==='partition'?'Tabique ':'Muro ')+(i+1)),length,height,width:height,openingArea,area:length*height-openingArea}}).filter(x=>x.area>0)}
-function floorMeasurements(plan){const rooms=enclosures(plan.walls);return rooms.flatMap((r,i)=>{const m=plan.floorInside?roomInterior(r,plan.walls):r;return m?[{planId:plan.id,elementId:plan.id+'-floor-'+r.key,category:'estancia',area:m.area,perimeter:m.perimeter,name:'Solería '+(plan.roomNames?.[r.key]||'Estancia '+(i+1))+(plan.floorInside?' interior estimado':' entre ejes')}]:[]})}
+function floorMeasurements(plan){const rooms=enclosures(plan.walls);return rooms.flatMap((r,i)=>{const m=plan.floorInside?roomInterior(r,plan.walls):r;return m?[{planId:plan.id,elementId:plan.id+'-floor-'+r.key,category:'estancia',area:m.area,perimeter:m.perimeter,name:'Solería '+(roomNameFor(plan,r,i))+(plan.floorInside?' interior estimado':' entre ejes')}]:[]})}
 function planMeasurements(plan){return [...wallMeasurements(plan),...floorMeasurements(plan),...planPieceMeasurements(plan)]}
 function pieceMeasurementPanel(){return '<details class="pc-settings pc-piece-measure"><summary>Mediciones de puertas, ventanas y elementos</summary><div class="pc-tech-mode"><label>Incluir<select id="pcMeasureScope"><option value="all">Todas las piezas (incluidas las ocultas)</option><option value="openings">Solo puertas y ventanas</option><option value="objects">Componentes y mobiliario</option><option value="installations">Solo instalaciones</option></select></label></div><div id="pcPiecePreview" class="pc-tech-readout"></div><button type="button" class="small-button" data-pc-piece-measure>Enviar a Mediciones</button><p class="field-help">Se guarda una unidad por pieza con sus medidas. Repite el envío para actualizar las piezas existentes; no se eliminan registros automáticamente.</p></details>'}
 function updatePiecePreview(){const select=$('#pcMeasureScope',root),el=$('#pcPiecePreview',root);if(!select||!el)return;const items=planPieceMeasurements(current,select.value);const counts={};for(const item of items){const key=item.category==='door'?'Puertas':item.category==='window'?'Ventanas':elementCatalog[item.elementType]?.[1]||'Otros';counts[key]=(counts[key]||0)+1;}const html='<strong>'+items.length+' unidades</strong>'+Object.entries(counts).map(([k,n])=>'<small>'+safe(k)+' · '+n+' ud</small>').join('');if(el.innerHTML!==html)el.innerHTML=html;}
@@ -1916,7 +1929,7 @@ function technicalPlanSvg(plan){
   const mid=at(.5),offset=Math.max(14,(w.thickness||.15)*k/2+12),pos={x:mid.x-uy*offset,y:mid.y+ux*offset};
   dimensionLabels.push({pos,text:len*k>80?'M'+(i+1)+' · '+fmt(len)+' m':'M'+(i+1)});
  });
- rooms.forEach((room,i)=>{const name=plan.roomNames?.[room.key]||'Estancia '+(i+1),area=fmt(room.area)+' m²',p=roomLabelPlacement(room,Math.max(name.length*8,area.length*7)/k,37/k,items,plan)||roomCenter(room.points),v=P(p.x,p.y);label({x:v.x,y:v.y-9},name,17);label({x:v.x,y:v.y+10},area,15)});
+ rooms.forEach((room,i)=>{const name=roomNameFor(plan,room,i),area=fmt(room.area)+' m²',p=roomLabelPlacement(room,Math.max(name.length*8,area.length*7)/k,37/k,items,plan)||roomCenter(room.points),v=P(p.x,p.y);label({x:v.x,y:v.y-9},name,17);label({x:v.x,y:v.y+10},area,15)});
  // Keep dense wall references readable; all lengths remain in the wall schedule.
  const occupied=[];for(const d of dimensionLabels){const width=d.text.length*7.7;let pos=d.pos;for(let i=0;i<4&&occupied.some(o=>Math.abs(o.x-pos.x)<(o.w+width)/2&&Math.abs(o.y-pos.y)<17);i++)pos={x:pos.x,y:pos.y+18};if(pos.y<H-8){label(pos,d.text,14);occupied.push({...pos,w:width})}}
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Planta acotada vectorial" font-family="Arial, sans-serif"><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+out.join('')+'</svg>';
@@ -1991,7 +2004,7 @@ function pdfCorridorSize(name,pts){
 }
 // PDF-only helpers. Preserve each room's actual contour, area and source geometry.
 function pdfRoomRows(plan,physical=physicalPlan(plan),footprints=[...physical.walls.map(w=>pdfWallPoly(w)),...pdfWallJoins(physical.walls)]){
- return enclosures(plan.walls).map((r,i)=>({r,ref:'E'+String(i+1).padStart(2,'0'),name:plan.roomNames?.[r.key]||'Estancia '+(i+1),inner:{area:pdfUsefulArea(r,footprints),points:pdfInnerContour(r,plan.walls)}}));
+ return enclosures(plan.walls).map((r,i)=>({r,ref:'E'+String(i+1).padStart(2,'0'),name:roomNameFor(plan,r,i),inner:{area:pdfUsefulArea(r,footprints),points:pdfInnerContour(r,plan.walls)}}));
 }
 function pdfRoomWarnings(plan,rows=pdfRoomRows(plan)){
  const total=rows.reduce((s,q)=>s+q.inner.area,0),warnings=[];
@@ -2877,7 +2890,7 @@ function planDiagnostics(plan){
   if(hit)add('door-object',(o.name||'Puerta')+' puede chocar con '+elementName(hit.o)+' durante la apertura.','opening',o.id);
  }
  for(const [i,r] of rooms.entries()){
-  const name=plan.roomNames?.[r.key]||'Estancia '+(i+1),finish=plan.roomFinishes?.[r.key];
+  const name=roomNameFor(plan,r,i),finish=plan.roomFinishes?.[r.key];
   if(!finish||finish==='none'||!floorFinishes[finish])add('floor',name+': pavimento sin definir.');
   const hasDoor=physical.openings.some(o=>{if(o.type!=='door')return false;const w=physical.walls.find(w=>w.id===o.wallId);if(!w)return false;const p={x:w.x1+(w.x2-w.x1)*o.t,y:w.y1+(w.y2-w.y1)*o.t};return r.points.some((a,i)=>{const b=r.points[(i+1)%r.points.length];return distPointSegment(p,{x1:a.x,y1:a.y,x2:b.x,y2:b.y}).d<.008})});
   if(!hasDoor)add('access',name+': no se ha dibujado ninguna puerta de acceso.');
@@ -2970,7 +2983,7 @@ function setRoomOverlay(on){
  const checkbox=$('#pcRoomLabels',root),button=$('[data-pc-room-overlay]',root);
  if(checkbox)checkbox.checked=roomOverlay;
  if(button)button.setAttribute('aria-pressed',String(roomOverlay));
- draw();status(roomOverlay?'Superficies detectadas entre ejes; comprueba la escala y el contorno.':'Etiquetas de estancias ocultas.');
+ draw();status(roomOverlay?'Etiquetas: superficie original si se ha leído; si no, entre ejes. Comprueba el trazado.':'Etiquetas de estancias ocultas.');
 }
 // Los números pertenecen al orden original del reconocimiento, no a la lista filtrada.
 function scanEntries(plan){return (plan.scanReview?.gaps||[]).map((gap,i)=>({gap,number:i+1})).filter(e=>e.gap.state==='pending')}
@@ -3115,7 +3128,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v252</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v253</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

@@ -156,7 +156,7 @@ async function enrichPlanLabels(canvas){
  const S=window.LQDDPlanSurfaces;if(!S)return;
  const digital=canvas.lqddRoomLabels||[];
  if(digital.length>=8&&digital.filter(t=>S.names(t.text).length).length>=2)return;
- if(!canvas.lqddLabelPromise)canvas.lqddLabelPromise=(async()=>{let worker;try{worker=await createSpanishOcrWorker();const result=await worker.recognize(canvas,{}, {text:true,blocks:true});const tokens=S.ocrTokens(result.data).filter(t=>t.height>0),merged=[...digital];for(const t of tokens){if(!digital.some(d=>Math.abs(d.x-t.x)<Math.max(d.width,t.width)/2&&Math.abs(d.y-t.y)<Math.max(d.height,t.height)*.7))merged.push(t)}for(const a of S.stackedAreas(merged,'OCR / PDF')){const label=merged.find(t=>Math.abs(t.x-a.x)<.5*t.height&&Math.abs(t.y-a.y)<.5*t.height&&S.names(t.text).some(r=>S.key(r.name)===S.key(a.name)));if(label&&!label.pdfArea)label.pdfArea=a.area}canvas.lqddRoomLabels=merged;}catch(e){console.warn('No se pudo completar el OCR; se conserva el texto digital.',e)}finally{await worker?.terminate()}})();
+ if(!canvas.lqddLabelPromise)canvas.lqddLabelPromise=(async()=>{let worker;try{worker=await createSpanishOcrWorker();const result=await worker.recognize(canvas,{}, {text:true,blocks:true});const tokens=S.ocrTokens(result.data).filter(t=>t.height>0),merged=[...digital];for(const t of tokens){if(!digital.some(d=>Math.abs(d.x-t.x)<Math.max(d.width,t.width)/2&&Math.abs(d.y-t.y)<Math.max(d.height,t.height)*.7))merged.push(t)}for(const a of S.stackedAreas(merged,'OCR / PDF')){const label=merged.find(t=>Math.abs(t.x-a.x)<.5*t.height&&Math.abs(t.y-a.y)<.5*t.height&&S.names(t.text).some(r=>S.key(r.name)===S.key(a.name)));if(label&&!label.pdfArea)label.pdfArea=a.area}canvas.lqddRoomLabels=[...merged,...S.stackedAreas(merged,'OCR / PDF',true).map(a=>({text:a.name,x:a.x,y:a.y,width:a.width,height:a.height,pdfArea:a.area,positionedRoom:true}))];}catch(e){console.warn('No se pudo completar el OCR; se conserva el texto digital.',e)}finally{await worker?.terminate()}})();
  await canvas.lqddLabelPromise;
 }
 window.LQDDReadPlanLabels=enrichPlanLabels;
@@ -169,6 +169,12 @@ function preparePdfPlan(canvas,items,viewport){
   const label=tokens.find(t=>Math.abs(t.x-a.x)<.5*t.height&&Math.abs(t.y-a.y)<.5*t.height&&S.names(t.text).some(r=>S.key(r.name)===S.key(a.name)));
   if(label)label.pdfArea=a.area;
  }
+ const positionLabels=region=>{
+  const local=region?tokens.filter(t=>t.x>=region.x&&t.x<=region.x+region.width&&t.y>=region.y&&t.y<=region.y+region.height):tokens;
+  const found=S.stackedAreas(local,'PDF',true);
+  canvas.lqddRoomLabels=[...tokens,...found.map(a=>({text:a.name,x:a.x,y:a.y,width:a.width,height:a.height,pdfArea:a.area,positionedRoom:true}))];
+ };
+ positionLabels(null);
  if(!I)return {tokens,areas};
  const printed=I.printedScale(tokens,viewport),rulers=I.scaleCandidates(tokens);
  if(!printed&&!rulers.length)return {tokens,areas};
@@ -177,7 +183,7 @@ function preparePdfPlan(canvas,items,viewport){
  if(!scale)return {tokens,areas};
  canvas.lqddGraphicalScale=scale;
  const region=I.areaRegion(areas,scale.ratio,pixels,w,h);
- canvas.lqddAreaRegion=region;
+ canvas.lqddAreaRegion=region;if(region)positionLabels(region);
  const crop=region||I.dwellingRegion(tokens,scale.ratio,w,h,window.LQDDPlanDesigner?.labelType);
  return {tokens,areas,scale,crop,region};
 }

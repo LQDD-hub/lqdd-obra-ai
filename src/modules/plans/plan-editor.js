@@ -222,6 +222,12 @@ async function sendToCreator(freshVector=false){
   if(original.lqddReadVectors){msg('Leyendo líneas vectoriales del PDF…');try{pdfVectors=await original.lqddReadVectors()}catch(err){console.warn('Geometría vectorial no disponible; se usa reconocimiento visual.',err)}}
   if(original!==base||origin!==key()||!original.isConnected)return;
   if(original instanceof HTMLCanvasElement&&window.LQDDReadPlanLabels){msg('Completando lectura de letras y superficies…');await window.LQDDReadPlanLabels(original)}
+  else if(original instanceof HTMLImageElement&&window.LQDDReadPlanLabels&&!original.lqddRoomLabels){
+   msg('Leyendo los nombres y superficies de la imagen…');
+   const work=document.createElement('canvas'),k=Math.min(1,3000/Math.max(width,height));work.width=Math.max(1,Math.round(width*k));work.height=Math.max(1,Math.round(height*k));
+   try{const c=work.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,work.width,work.height);c.drawImage(original,0,0,work.width,work.height);await window.LQDDReadPlanLabels(work);const sx=width/work.width,sy=height/work.height;original.lqddRoomLabels=(work.lqddRoomLabels||[]).map(l=>({...l,x:l.x*sx,y:l.y*sy,width:(l.width||0)*sx,height:(l.height||0)*sy}))}
+   finally{work.width=work.height=0}
+  }
   if(original!==base||origin!==key()||!original.isConnected)return;
   save(false);
   const completeVector=pdfVectors&&window.LQDDPlanPdfVector?.detect(pdfVectors,{width,height,ratio,labels:original.lqddRoomLabels||[]},[],true)?.masked;
