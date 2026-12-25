@@ -685,6 +685,37 @@ function zonePicker(d,manage=false){
  const options=projectZones(d).map(z=>{const n=count(z);return '<option value="'+esc(z)+'" '+(current===z?'selected':'')+'>'+esc(z==='Varios'?'Sin zona asignada':z)+(manage?' · '+n+' '+(n===1?'medición':'mediciones'):'')+'</option>'}).join('');
  return '<div class="project-zone-field no-print"><div class="project-zone-bar" style="display:block"><label for="workZone">'+(manage?'Estancias del proyecto':'Zona de trabajo')+'<select id="workZone"><option value="">Todas las zonas'+(manage?' · '+d.measurements.length+' '+(d.measurements.length===1?'medición':'mediciones'):'')+'</option>'+options+'</select></label></div>'+(manage?'<div class="form-actions"><button type="button" class="small-button" data-action="create-zone">＋ Añadir estancia</button>'+(current?'<button type="button" class="small-button danger-button" data-action="delete-zone">Eliminar estancia</button>':'')+'</div>':(!current?'<p class="zone-context-help">Elige una estancia para medir o calcular. Se gestionan desde el resumen del proyecto.</p>':''))+'</div>';
 }
+function applyLinkedRemoval(d,result){
+ const before={...d},next=result.next;
+ if(!next.budget.some(x=>x.type!=='labor')){next.approval=null;next.professionalSignature=null}
+ if(next.zoneQuotes){next.zoneQuotes=Object.fromEntries(Object.entries(next.zoneQuotes).map(([k,q])=>next.budget.some(x=>x.type!=='labor'&&'zone:'+zoneKey(zoneFor(next,x))===k)?[k,q]:[k,{...q,approval:null,professionalSignature:null}]))}
+ Object.assign(d,next);
+ if(!persistData()){for(const k of Object.keys(d))if(!Object.hasOwn(before,k))delete d[k];Object.assign(d,before);return false}
+ return true;
+}
+function reconcileDeletedLinks(d){
+ const result=globalThis.LQDDDeletion.orphanBudget(d);
+ if(result)applyLinkedRemoval(d,result);
+}
+function deleteLinkedRecords(d,target){
+ const result=globalThis.LQDDDeletion.cascadeRemoval(d,target,materialsUI.genericMaterialName);
+ if(result.error){alert(result.error);return false}
+ const c=result.counts;if(!Object.values(c).some(Boolean))return false;
+ const description=[[c.measurements,'medición(es)'],[c.materials,'referencia(s) de material'],[c.labour,'trabajo(s) de mano de obra'],[c.budget,'concepto(s) de presupuesto']].filter(x=>x[0]).map(x=>x.join(' ')).join(', ');
+ if(!confirm('¿Eliminar definitivamente '+description+'? Se borrarán también sus vínculos y se actualizará la lista de compra. Los demás trabajos se conservarán.'))return false;
+ if(!applyLinkedRemoval(d,result))return false;
+ const mids=result.measurementIds,gids=result.groupIds,jids=result.labourIds;
+ if(mids.includes(editingMeasurementId))editingMeasurementId=null;
+ if(mids.includes(viewingMeasurementId))viewingMeasurementId=null;
+ if(jids.includes(labourEditingId))labourEditingId=null;
+ if(mids.includes(pendingPlanMeasurement?.id))pendingPlanMeasurement=null;
+ for(const draft of [laborDraft,labourNextDefaults])if(draft&&(mids.includes(draft.measurementId)||gids.includes(draft.materialGroupId))){laborDraft=labourNextDefaults=null}
+ if(jids.length)laborDraft=null;
+ advancedMaterialDraft=null;measurementReviewReady=false;routeUI.clear();routeScroll.clear();
+ try{const prefix='lqdd-draft:'+selectedProjectId+':';for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;const v=JSON.parse(localStorage.getItem(k)||'null');if(v&&(mids.includes(v.measurement)||mids.includes(v.measurementId)||gids.includes(v.calculationGroupId)||mids.includes(v.s?.measurement))){localStorage.removeItem(k);window.LQDDDraftChanged(selectedProjectId)}}}catch{}
+ if(activeRoute)updateRoute({measurementId:viewingMeasurementId||null,quoteOpen:false});
+ return true;
+}
 function deleteProjectZone(d,zone){
  const result=zoneRemoval(d,zone);if(!result)return false;
  const c=result.counts,items=[c.measurements+' mediciones',c.materials+' cálculos de materiales',c.labour+' trabajos de mano de obra',c.budget+' partidas de presupuesto',...(c.openings?[c.openings+' huecos']:[]),...(c.journal?[c.journal+' registros de control']:[])];
@@ -961,11 +992,11 @@ function renderWorkArea(){
 }
 // Catálogo genérico: precios de compra estimados sin IVA (23/12/2026), no tarifas de proveedor.
 // Secciones, diámetros y protecciones los elige el profesional; no se dimensiona la instalación.
-const labourController=globalThis.LQDDLabourController.createLabourController({$,INSTALL_LABOUR,activeZone,dailyLabourCost,dailyPlanFields,dataFor,entryZone,esc,fmt,installationProductForRecord,labourCostAmount,materialNeedsReview,needsPlanReview,num,openBudgetReview,openSection,parseLabourCost,persistData,renderModule,setProjectZone,uid,zoneFor,zoneRecords,get laborDraft(){return laborDraft},set laborDraft(value){laborDraft=value},get labourEditingId(){return labourEditingId},set labourEditingId(value){labourEditingId=value},get labourNextDefaults(){return labourNextDefaults},set labourNextDefaults(value){labourNextDefaults=value},get labourNotice(){return labourNotice},set labourNotice(value){labourNotice=value},get selectedProjectId(){return selectedProjectId}});
+const labourController=globalThis.LQDDLabourController.createLabourController({$,INSTALL_LABOUR,activeZone,dailyLabourCost,dailyPlanFields,dataFor,deleteLinkedRecords,entryZone,esc,fmt,installationProductForRecord,labourCostAmount,materialNeedsReview,needsPlanReview,num,openBudgetReview,openSection,parseLabourCost,persistData,renderModule,setProjectZone,uid,zoneFor,zoneRecords,get laborDraft(){return laborDraft},set laborDraft(value){laborDraft=value},get labourEditingId(){return labourEditingId},set labourEditingId(value){labourEditingId=value},get labourNextDefaults(){return labourNextDefaults},set labourNextDefaults(value){labourNextDefaults=value},get labourNotice(){return labourNotice},set labourNotice(value){labourNotice=value},get selectedProjectId(){return selectedProjectId}});
 const {installationTask,installationLabourSuggestions,installationLabourCards,LABOUR_CATEGORIES,LABOUR_RATES,labourOptions,readLabourForm,labourSaleLine,labourMeasurementState,labourOption,labourMeasurementOptions,selectLabourMeasurement,updateLabourMeasurementStatus,sameLabourDescription,labourBudgetLink,storeLabourJob,saveLabourForm,labourResultHtml,renderLabourArea,explicitLabourCategory,labourCategory,labourCategoryLabel,labourLinkIssue,confirmLabourLink,speechMeasurementMatch,clearLabourPreview,updateLabourTotal}=labourController;
-const measurementsController=globalThis.LQDDMeasurementsController.createMeasurementsController({$,PLANOS_ENABLED,activeZone,cents,chooseProject,closeRouteDetail,dataFor,draftKey,entryZone,esc,exportCsv,fmt,getDraft,measurementResult,needsPlanReview,num,openMaterialMeasurement,openSection,persistData,planReviewLabel,project,projectZones,renderModule,renderProjects,reviewNotice,saveDraft,setProjectZone,uid,updateLiveTotal,updateMaterialLinkedTotal,updateRoute,zoneFor,zoneRecords,get activeRoute(){return activeRoute},get activeWorkTab(){return activeWorkTab},get currentView(){return currentView},get editingMeasurementId(){return editingMeasurementId},set editingMeasurementId(value){editingMeasurementId=value},get viewingMeasurementId(){return viewingMeasurementId},set viewingMeasurementId(value){viewingMeasurementId=value},get measurementReviewReady(){return measurementReviewReady},set measurementReviewReady(value){measurementReviewReady=value},get projects(){return projects},get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value},get activeVoiceRecognition(){return activeVoiceRecognition},set activeVoiceRecognition(value){activeVoiceRecognition=value},get activeVoiceFormId(){return activeVoiceFormId},set activeVoiceFormId(value){activeVoiceFormId=value},get voiceFinalText(){return voiceFinalText},set voiceFinalText(value){voiceFinalText=value},get materialsUI(){return materialsUI}});
+const measurementsController=globalThis.LQDDMeasurementsController.createMeasurementsController({$,PLANOS_ENABLED,activeZone,cents,chooseProject,closeRouteDetail,dataFor,deleteLinkedRecords,draftKey,entryZone,esc,exportCsv,fmt,getDraft,measurementResult,needsPlanReview,num,openMaterialMeasurement,openSection,persistData,planReviewLabel,project,projectZones,renderModule,renderProjects,reviewNotice,saveDraft,setProjectZone,uid,updateLiveTotal,updateMaterialLinkedTotal,updateRoute,zoneFor,zoneRecords,get activeRoute(){return activeRoute},get activeWorkTab(){return activeWorkTab},get currentView(){return currentView},get editingMeasurementId(){return editingMeasurementId},set editingMeasurementId(value){editingMeasurementId=value},get viewingMeasurementId(){return viewingMeasurementId},set viewingMeasurementId(value){viewingMeasurementId=value},get measurementReviewReady(){return measurementReviewReady},set measurementReviewReady(value){measurementReviewReady=value},get projects(){return projects},get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value},get activeVoiceRecognition(){return activeVoiceRecognition},set activeVoiceRecognition(value){activeVoiceRecognition=value},get activeVoiceFormId(){return activeVoiceFormId},set activeVoiceFormId(value){activeVoiceFormId=value},get voiceFinalText(){return voiceFinalText},set voiceFinalText(value){voiceFinalText=value},get materialsUI(){return materialsUI}});
 const {storeMeasurement,restoreMeasurement,parseBatch,reviewBatch,renderMeasurements,measurementParser,parseSpanishConstructionNumber,normalizeConstructionSpeech,formatMeasurementTranscript,voiceDimension,estimateMasonryMaterials,parseMeasurementSpeech,renderVoiceMaterialEstimate,measurementDimensions,spokenWorkName,workOrder,applyMeasurementSpeech,updateMeasurementTotal,readMeasurementDraft,measurementCalculation,renderMeasurementReview,updateMeasurementLinks,saveMeasurementToProject,parseQuickEntry,measurementVoiceClosed,startVoiceEntry,resetMeasurementDraft,applyQuickEntry}=measurementsController;
-const materialsUI=globalThis.LQDDMaterialCalculator.createMaterialCalculator(()=>pendingPlanMeasurement,{$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials:labourController.openFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords,get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value}});
+const materialsUI=globalThis.LQDDMaterialCalculator.createMaterialCalculator(()=>pendingPlanMeasurement,{$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,deleteLinkedRecords,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials:labourController.openFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords,get selectedProjectId(){return selectedProjectId},set selectedProjectId(value){selectedProjectId=value}});
 function renderMaterials(){return materialsUI.render()}
 function updateAdvancedSystemFields(){materialsUI.mount()}
 function openMaterialMeasurement(id){$('#mc')?.mc?.load(id)}
@@ -1232,7 +1263,7 @@ async function historyDialog(d){
   const p=recoverVersion(id,rows[Number(b.dataset.index)]);if(p){dialog.close();renderProjects();openSection('control',p.id)}
  };
 }
-const budgetController=globalThis.LQDDBudgetController.createBudgetController({$,quoteScope,activeZone,budgetAmount,budgetMeasurementId,budgetNeedsReview,budgetPartGroups,budgetPayments,budgetZoneGroups,cents,closeRouteDetail,currentProfile,dataFor,entryZone,esc,expenseAmount,fmt,isMeasurementBudgetLine,issueQuote,materialGroupKey,materialsUI,needsPlanReview,nextQuoteNumber,num,openBudgetReview,openSection,persistData,planReviewLabel,project,quoteActions,quoteAmounts,removeRepeatedHeading,renderModule,reviewNotice,sameLabourDescription,signature,uid,validStatus,zoneFor,zoneKey,get cloudUser(){return cloudUser},get selectedProjectId(){return selectedProjectId}});
+const budgetController=globalThis.LQDDBudgetController.createBudgetController({$,quoteScope,activeZone,budgetAmount,budgetMeasurementId,budgetNeedsReview,budgetPartGroups,budgetPayments,budgetZoneGroups,cents,closeRouteDetail,currentProfile,dataFor,deleteLinkedRecords,reconcileDeletedLinks,entryZone,esc,expenseAmount,fmt,isMeasurementBudgetLine,issueQuote,materialGroupKey,materialsUI,needsPlanReview,nextQuoteNumber,num,openBudgetReview,openSection,persistData,planReviewLabel,project,quoteActions,quoteAmounts,removeRepeatedHeading,renderModule,reviewNotice,sameLabourDescription,signature,uid,validStatus,zoneFor,zoneKey,get cloudUser(){return cloudUser},get selectedProjectId(){return selectedProjectId}});
 const {defaultBudgetQuote,budgetWorkTitle,zoneBudgetComponent,quoteZoneComponents,budgetComponentName,quotePartComponents,budgetPaymentsHtml,renderProfessionalBudgetQuote,renderBudget}=budgetController;
 let activeVoiceRecognition=null;
 let activeVoiceFormId=null;
@@ -1387,19 +1418,16 @@ workspace.addEventListener('click',async event=>{
   item.updatedAt=new Date().toISOString();
   if(persistData())renderModule();return;
  }
- if(action==='delete-material-group'){
-  const groupId=button.dataset.id;if(!confirm('¿Borrar todos los materiales de este cálculo? Esta acción no se puede deshacer.'))return;
-  const belongsToGroup=x=>(x.calculationGroupId||('legacy-'+x.measurementId+'-'+(x.system||x.calculationName||'materials')))===groupId;const removed=d.materials.filter(belongsToGroup);if(!removed.length){alert('No se encontraron materiales para borrar en este cálculo. Recarga la obra y vuelve a intentarlo.');return}const ids=new Set(removed.map(x=>x.id));d.materials=d.materials.filter(x=>!belongsToGroup(x));d.budget=d.budget.filter(x=>!ids.has(x.materialId));if(persistData()){renderModule();}else{alert('No se pudo guardar el borrado en este dispositivo. Comprueba el almacenamiento e inténtalo de nuevo.')}return;
- }
+ if(action==='delete-material-group'){if(deleteLinkedRecords(d,{kind:'material-group',id:button.dataset.id}))renderModule();return}
  if(budgetController.handles(action)){budgetController.handleAction(action,button,d,event);return}
- if(action==='delete-material'){if(!confirm('¿Borrar este material guardado de la obra?'))return;const removed=d.materials.find(x=>x.id===button.dataset.id);d.materials=d.materials.filter(x=>x.id!==button.dataset.id);if(removed)d.budget=d.budget.filter(x=>x.materialId!==removed.id);persistData();renderModule();return}
+ if(action==='delete-material'){if(deleteLinkedRecords(d,{kind:'material',id:button.dataset.id}))renderModule();return}
  if(action==='send-material-group-budget'){
   const groupId=button.dataset.id,items=d.materials.filter(m=>m.calculationMode==='advanced-system'&&(m.calculationGroupId||('legacy-'+m.measurementId+'-'+(m.system||m.calculationName||'materials')) )===groupId);
   if(!items.length){alert('No se han encontrado los materiales de este cálculo.');return}
   if(items.some(x=>materialNeedsReview(d,x)))return alert('Actualiza las mediciones y materiales pendientes antes de presupuestar.');
   if(d.budget.some(line=>line.source==='materials-calculation'&&line.sourceId===groupId)){openBudgetReview();return}
   const groupName=items[0].calculationName||'Cálculo de materiales';
-  items.forEach(m=>d.budget.push({id:uid(),zone:zoneFor(d,m),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,measurementId:m.measurementId||null,name:groupName+' · '+m.name,unit:materialPurchaseUnit(m),quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
+  items.forEach(m=>d.budget.push({id:uid(),zone:zoneFor(d,m),source:'materials-calculation',sourceId:groupId,calculationGroupId:groupId,materialId:m.id,measurementId:m.measurementId||null,name:groupName+' · '+m.name,unit:materialPurchaseUnit(m),quantity:num(m.calculated??m.quantity),unitPrice:num(m.unitPrice),createdAt:new Date().toISOString()}));
   if(persistData())openBudgetReview();else d.budget=d.budget.filter(line=>!(line.source==='materials-calculation'&&line.sourceId===groupId));
   return;
  }
@@ -1417,9 +1445,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v243')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v244')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v243');
+   sessionStorage.setItem('lqdd-sw-reloaded','v244');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

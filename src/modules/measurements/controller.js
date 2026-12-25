@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 function createMeasurementsController(context){
-const {$,PLANOS_ENABLED,activeZone,cents,chooseProject,closeRouteDetail,dataFor,draftKey,entryZone,esc,exportCsv,fmt,getDraft,measurementResult,needsPlanReview,num,openMaterialMeasurement,openSection,persistData,planReviewLabel,project,projectZones,renderModule,renderProjects,reviewNotice,saveDraft,setProjectZone,uid,updateLiveTotal,updateMaterialLinkedTotal,updateRoute,zoneFor,zoneRecords}=context;
+const {$,PLANOS_ENABLED,activeZone,cents,chooseProject,closeRouteDetail,dataFor,deleteLinkedRecords,draftKey,entryZone,esc,exportCsv,fmt,getDraft,measurementResult,needsPlanReview,num,openMaterialMeasurement,openSection,persistData,planReviewLabel,project,projectZones,renderModule,renderProjects,reviewNotice,saveDraft,setProjectZone,uid,updateLiveTotal,updateMaterialLinkedTotal,updateRoute,zoneFor,zoneRecords}=context;
 function storeMeasurement(f){
  if(!context.editingMeasurementId)saveDraft(draftKey('measurement'),Object.fromEntries(new FormData(f)));
 }
@@ -363,8 +363,7 @@ function handleAction(action,button,d,event){
  if(action==='edit-measurement'){const m=d.measurements.find(x=>x.id===button.dataset.id);if(m?.elementId&&m.sourcePlan){if(!PLANOS_ENABLED){alert('Planos estará disponible próximamente. Se conserva la medición guardada.');return}if(m.planId&&window.LQDDOpenPlanMeasurement){openSection('planos',context.selectedProjectId);if(!window.LQDDOpenPlanMeasurement(m.planId,m.elementId))alert('No se encuentra el plano de origen en este dispositivo. Abre o recupera el plano guardado.');}else alert('Esta medición está vinculada al plano. Modifica allí sus medidas y vuelve a enviarla a Mediciones para actualizarla sin duplicados.');return}event.preventDefault();event.stopPropagation();context.editingMeasurementId=button.dataset.id;context.viewingMeasurementId=null;updateRoute({measurementId:null});renderModule();requestAnimationFrame(()=>{$('#measurementForm')?.scrollIntoView({behavior:'smooth',block:'start'});$('#measurementForm [name="name"]')?.focus({preventScroll:true})});return}
  if(action==='delete-measurement'){
   event.preventDefault();event.stopPropagation();
-  if(!confirm('¿Eliminar definitivamente esta medición? Los materiales vinculados conservarán sus datos, pero dejarán de estar asociados a ella.'))return;
-  const before=structuredClone(d),id=button.dataset.id;d.measurements=d.measurements.filter(x=>x.id!==id);for(const x of [...d.materials,...d.budget])if(x.measurementId===id){x.zone=zoneFor(d,{...x,measurementId:null,zone:zoneFor(d,before.measurements.find(m=>m.id===id))});x.measurementId=null;if(x.mcConfig?.measurement===id)x.mcConfig={...x.mcConfig,measurement:'',mode:'direct',area:x.workArea};}if(!persistData()){Object.assign(d,before);return}if(context.editingMeasurementId===id)context.editingMeasurementId=null;if(context.viewingMeasurementId===id){context.viewingMeasurementId=null;updateRoute({measurementId:null})}context.measurementReviewReady=false;renderModule();return;
+  if(deleteLinkedRecords(d,{kind:'measurement',id:button.dataset.id})){context.measurementReviewReady=false;renderModule()}return;
  }
  if(action==='export-measurements'){exportCsv('LQDD-mediciones.csv',[['Partida','Unidad','Longitud m','Anchura m','Altura m','Repeticiones','Resultado'],...d.measurements.map(m=>[m.name,m.unit,m.length,m.width,m.height,m.quantity,m.result])]);return}
 

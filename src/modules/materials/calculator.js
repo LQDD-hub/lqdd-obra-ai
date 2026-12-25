@@ -3,7 +3,7 @@
 'use strict';
 
 function createMaterialCalculator(pending,context){
-const {$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords}=context;
+const {$,$$,INSTALL_PRODUCTS,accountKey,activeZone,aggregateShopping,cents,ceramicDimensions,chooseProject,copyWork,dataFor,deleteLinkedRecords,draftKey,entryZone,esc,fmt,getDraft,installationAllowed,installationFamilies,installationJob,installationJobFor,installationMeasurementUnit,installationProductForRecord,installationStateProducts,invalidSavedCeramic,labourCategory,materialGroupKey,materialGroups,materialNeedsReview,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,needsPlanReview,normalizeConstructionSpeech,num,openBudgetReview,openLabourFromMaterials,openSection,parseMeasurementSpeech,persistData,project,renderProjects,reviewNotice,saveDraft,shoppingTotals,supply,uid,validCeramicDimensions,zoneFor,zoneRecords}=context;
 // OBRAMAT España, consulta 20-12-2026. Familia, largo, alto, espesor (cm), €/ud sin IVA, referencia.
 // Las claves de texto conservan las estimaciones del catálogo anterior.
 // Catálogo consultado 23/12/2026. Cobertura por caja y precio neto publicados por Obramat.
@@ -1585,7 +1585,7 @@ function mount(){
  }
  function writeBudget(k,items,replaceKey=null){
   d.budget=d.budget.filter(x=>!budgetMatches(x,k)&&!(replaceKey&&budgetMatches(x,replaceKey)));
-  for(const x of items.filter(x=>qty(x)>0))d.budget.push({id:uid(),zone:zoneFor(d,x),source:'materials-calculation',sourceId:k,calculationGroupId:k,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+installationDisplayName(x),...(x.installProductId?{installProductId:x.installProductId}:{}),unit:materialPurchaseUnit(x),quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
+  for(const x of items.filter(x=>qty(x)>0))d.budget.push({id:uid(),zone:zoneFor(d,x),source:'materials-calculation',sourceId:k,calculationGroupId:k,materialId:x.id,measurementId:x.measurementId||null,name:(x.calculationName?x.calculationName+' · ':'')+installationDisplayName(x),...(x.installProductId?{installProductId:x.installProductId}:{}),unit:materialPurchaseUnit(x),quantity:qty(x),unitPrice:num(x.unitPrice),createdAt:new Date().toISOString()});
   d.budgetQuoteReady=false;
  }
  function save(overrideZone=''){
@@ -1601,13 +1601,14 @@ function mount(){
   remember();
   const config={...structuredClone(s),prices:{},query:'',tileQuery:'',tileFamilyFilter:'',tileFormatFilter:'',tileFinishFilter:'',installEditing:'',installAmount:'',installFromMeasure:false};
   const zone=link?zoneFor(d,link):overrideZone||entryZone(d,{name},groups(d).get(key)?.[0]);
-  const items=bill.items.map((x,i)=>({...x,id:uid(),zone,calculationGroupId:key,calculationName:name,
+  const items=bill.items.filter(x=>qty(x)>0).map((x,i)=>({...x,id:uid(),zone,calculationGroupId:key,calculationName:name,
    system:isMason(s)?'masonry':s.job,calculationMode:'advanced-system',measurementId:link?.id||null,workArea:bill.area,
    workSurface:jobs[s.job],unitPrice:Number.isFinite(number(x.unitPrice))?number(x.unitPrice):0,priceSource:'user-or-catalog',...(i===0?{mcConfig:config}:{} )}));
+  if(!items.length){msg("Indica alguna cantidad mayor que cero o elimina el cálculo guardado.");return false}
   if(!change(()=>{
    if(link&&!d.measurements.some(m=>m.id===link.id))d.measurements.push({...link});
    d.materialPriceDefaults??={};
-   for(const [i,x] of items.entries())if(Number.isFinite(number(bill.items[i].unitPrice)))d.materialPriceDefaults[x.priceKey]=x.unitPrice;
+   for(const x of items)d.materialPriceDefaults[x.priceKey]=x.unitPrice;
    d.materials=d.materials.filter(x=>groupKey(x)!==key).concat(items);
    writeBudget(key,items,replaceKey);
   }))return;
@@ -1813,10 +1814,9 @@ function mount(){
    undo=null;submitted=editing='';s=initial();records();msg('Cambio deshecho.');return;
   }
   if(a==='delete'&&items){
-   if(!confirm('¿Borrar este cálculo de materiales? Las partidas enviadas al presupuesto se conservarán.'))return;
-   if(change(()=>{d.materials=d.materials.filter(x=>groupKey(x)!==k)})){
-    if(editing===k){editing=submitted='';s=initial()}
-    records();msg('Cálculo eliminado.');goto(root);
+   if(deleteLinkedRecords(d,{kind:'material-group',id:k})){
+    undo=null;if(editing===k||submitted===k){editing=submitted='';s=initial()}
+    records();msg('Cálculo y partidas vinculadas eliminados.');goto(root);
    }return;
   }
   if(a==='legacyPrice'){
