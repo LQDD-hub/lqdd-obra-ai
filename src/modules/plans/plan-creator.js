@@ -2776,28 +2776,32 @@ function openSavedPlan(id){
  else if(!root.classList.contains('pc-expanded'))target.scrollIntoView({block:'start'});
  return true;
 }
-function deleteSavedPlan(id,planId){
+async function deleteSavedPlan(id,planId){
  const existing=storedPlanRecords(id);if(!existing)return false;
  const item=existing.find(p=>validPlan(p)&&p.id===planId);if(!item)return false;
  const active=projectId===id&&current?.id===planId;
  const extra=active&&JSON.stringify(item)!==JSON.stringify(current)?' También se perderán los cambios pendientes de este plano.':'';
- if(!confirm('¿Seguro que quieres eliminar el plano editable «'+(item.name||'Plano sin título')+'»?'+extra+' El documento original no se borra. Las mediciones vinculadas se marcarán para revisión.'))return false;
  const next=existing.filter(p=>!validPlan(p)||p.id!==planId);
+ const source=item.background?.source||'',fileKey=s=>String(s||'').split('|Página ')[0],isImported=source.startsWith('lqdd-plan-editor-v4:');
+ const shared=isImported&&[...next,...(!active&&projectId===id&&current?[current]:[])].some(p=>validPlan(p)&&p.id!==planId&&fileKey(p.background?.source)===fileKey(source));
+ if(!confirm('¿Eliminar definitivamente «'+(item.name||'Plano sin título')+'»?'+extra+(isImported?(shared?' El PDF original se conserva porque otra copia lo utiliza.':' Se eliminará también el PDF original del proyecto y su lectura.'):'' )+' Se borrarán sus mediciones y cálculos vinculados; los demás planos y trabajos se conservan.'))return false;
+ if(window.LQDDDeletePlanMeasurements&&!window.LQDDDeletePlanMeasurements(id,planId))return false;
  try{localStorage.setItem(STORE+id,JSON.stringify(next))}catch{if(root)status('No se pudo eliminar el plano.',true);else alert('No se pudo eliminar el plano.');return false}
  window.LQDDPlanSavedInProject?.(id);
- // Remove only the draft belonging to this copy; leave other drawings and source files untouched.
+ // Remove only the draft belonging to this copy; leave other drawings and shared source files untouched.
  try{const rec=JSON.parse(localStorage.getItem(DRAFT_STORE+id)||'null');if(rec?.id===planId)localStorage.removeItem(DRAFT_STORE+id)}catch{}
- const marked=window.LQDDMarkPlanChanges?.(id,planId,[],null);
  if(projectId===id){
   plans=next.filter(validPlan);
   if(active){
    selected=null;pending=null;drag=null;undoStack=[];redoStack=[];pickFilter='all';roomOverlay=false;lastCheckpoint='';
-   if(root?.isConnected&&root.closest('details')?.open){current=plans[0]?structuredCopy(plans[0]):fresh();render();fitPlan();status(marked?.error?'Plano eliminado, pero no se pudieron marcar las mediciones vinculadas.':'Plano editable eliminado. El original se conserva.',!!marked?.error)}
+   if(root?.isConnected&&root.closest('details')?.open){current=plans[0]?structuredCopy(plans[0]):fresh();render();fitPlan();status('Plano eliminado y vínculos actualizados.')}
    else{root=null;current=null;projectId=''}
   }
  }
  if(root&&projectId===id)renderSaved();else renderSavedOverview();
- if(marked?.error&&(!root||!root.closest('details')?.open))alert('Plano eliminado, pero no se pudieron marcar las mediciones vinculadas. Revísalas manualmente.');
+ let removed=true;
+ try{if(isImported)removed=await window.LQDDRemovePlanSource?.(source,!shared)!==false}catch{removed=false}
+ if(!removed)alert('El plano se eliminó, pero el original no se pudo retirar. Elimínalo desde documentos.');
  return true;
 }
 const drawingDefaults={pcThickness:.15,pcDefaultHeight:2.5,pcDoorWidth:.82,pcDefaultDoorHeight:2.1,pcOpeningWidth:1.2,pcDefaultWindowHeight:1.2,pcDefaultSill:.9};
@@ -3132,7 +3136,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate>Calibrar</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v254</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v255</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

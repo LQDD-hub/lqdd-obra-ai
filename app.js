@@ -545,6 +545,15 @@ window.LQDDMarkPlanChanges=(projectId,planId,items,sourceName)=>{
  if(before.length&&!persistData()){for(const [m,status,id] of before){if(status===undefined)delete m.planSyncStatus;else m.planSyncStatus=status;if(id===undefined)delete m.planId;else m.planId=id}return {count,error:true}}
  return {count};
 };
+// A deleted plan removes only measurements that carry its stable plan identity.
+window.LQDDDeletePlanMeasurements=(projectId,planId)=>{
+ const d=dataFor(projectId);if(!d)return false;
+ const ids=d.measurements.filter(m=>m.sourcePlan&&(m.planId===planId||(!m.planId&&m.elementId?.startsWith(planId+'-')))).map(m=>m.id);
+ if(!ids.length)return true;
+ const result=globalThis.LQDDDeletion.cascadeRemoval(d,{kind:'measurement',ids},materialsUI.genericMaterialName);
+ if(result.error){alert(result.error);return false}
+ return applyLinkedRemoval(d,result);
+};
 function reviewNotice(text){return '<p class="lq-review-warning" role="status">⚠ '+esc(text)+'</p>'}
 window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  const d=dataFor();
@@ -1365,13 +1374,13 @@ async function ensureFileBlob(file){
  const data=await window.LQDDCloudFiles.download(cloudClient,owner,file.projectId,file.cloudId,file.size,active);
  const latest=(await localFileRows(file.projectId,owner)).find(r=>r.id===file.id);if(!active()||!latest||latest.cloudState==='deleted')throw Error('Archivo eliminado');const blob=new File([data],file.name,{type:file.type});const next={...latest,blob};await putFileRow(next,active);return next;
 }
-async function deleteFile(id){
- const projectId=selectedProjectId;if(!isProjectActive(projectId))return;const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(projectId);
+async function deleteFile(id,projectId=selectedProjectId){
+ if(!isProjectActive(projectId))return false;const owner=cloudUser.id,epoch=authEpoch,active=()=>sameAccount(owner,epoch)&&isProjectActive(projectId);
  const task=fileSyncTasks.get(owner+'/'+projectId);if(task)try{await task}catch{}
- if(!active())return;const file=(await localFileRows(projectId,owner)).find(f=>f.id===Number(id));if(!file)return;
+ if(!active())return false;const file=(await localFileRows(projectId,owner)).find(f=>f.id===Number(id));if(!file)return false;
  if(file.cloudId)await putFileRow({...file,ownerId:owner,cloudState:'deleted',blob:null},active);else await removeLocalFile(file.id,active);
  const d=dataFor(projectId);if(file.cloudId&&d?.planTextAnalyses?.[file.cloudId]){delete d.planTextAnalyses[file.cloudId];persistData()}
- scheduleCloudSync();
+ scheduleCloudSync();return true;
 }
 let activePlanViewer=null;
 const plansController=globalThis.LQDDPlansController.createPlansController({$,activeZone,dataFor,deleteFile,ensureFileBlob,esc,fmt,getFiles,inferZone,isProjectActive,num,openDb,openMaterialMeasurement,openSection,persistData,sameAccount,saveFile,setProjectZone,uid,get activePlanViewer(){return activePlanViewer},set activePlanViewer(value){activePlanViewer=value},get selectedProjectId(){return selectedProjectId},get pendingPlanMeasurement(){return pendingPlanMeasurement},set pendingPlanMeasurement(value){pendingPlanMeasurement=value},get projectData(){return projectData},get cloudUser(){return cloudUser},get authEpoch(){return authEpoch}});
@@ -1461,9 +1470,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v254')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v255')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v254');
+   sessionStorage.setItem('lqdd-sw-reloaded','v255');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

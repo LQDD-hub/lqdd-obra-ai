@@ -55,7 +55,7 @@ function stackedAreas(tokens,source,positioned=false){
    const label=positioned?roomLabelText(c.text):'';
    if(!areas.length&&!totalPattern.test(normalize(c.text))&&(rooms.length===1||positioned&&label))labels.push({...c,name:label||rooms[0].name,known:rooms.length===1});
    if(positioned&&areas.length===1){const name=roomLabelText(c.text.slice(0,areas[0].index+1).replace(/[:·–—-]\s*$/,''));if(name)inline.push({name,area:areas[0].value,source,x:c.x,y:c.y,width:c.right-c.left,height:c.height})}
-   if(!rooms.length&&areas.length===1&&/^\s*(?:E\s*0*\d+\s*[·:–—-]\s*)?(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value,explicit:/^\s*E\s*0*\d+\s*[·:–—-]/i.test(c.text)});
+   if(!rooms.length&&areas.length===1&&/^\s*(?:E\s*0*\d+\s*[·:–—-]\s*)?(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)(?:\s+(?:[uú]tiles?|util(?:es)?|interiores?|construid[oa]s?))?\s*$/i.test(c.text))values.push({...c,area:areas[0].value,explicit:/^\s*E\s*0*\d+\s*[·:–—-]/i.test(c.text)});
   }
  }
  const pairs=[],used=new Set();
@@ -63,10 +63,13 @@ function stackedAreas(tokens,source,positioned=false){
  for(const a of values){
   const candidates=labels.filter(l=>{
    const h=Math.max(a.height,l.height),dy=a.y-l.y;
-   return Math.min(a.height,l.height)>=.58*h&&dy>.55*h&&dy<1.95*h&&
+   return Math.min(a.height,l.height)>=.58*h&&dy>.55*h&&dy<2.8*h&&
     (Math.abs(l.x-a.x)<1.25*h||Math.abs(l.left-a.left)<.55*h);
   });
-  if(candidates.length!==1)continue;
+  if(!candidates.length)continue;
+  const rank=l=>Math.abs(a.y-l.y)/Math.max(l.height,a.height)+Math.min(Math.abs(a.x-l.x),Math.abs(a.left-l.left))/Math.max(l.height,a.height);
+  candidates.sort((x,y)=>rank(x)-rank(y));
+  if(candidates.length>1&&rank(candidates[1])-rank(candidates[0])<.65)continue;
   const l=candidates[0];
   if(used.has(l)){l.ambiguous=true;continue}
   used.add(l);pairs.push({label:l,area:a.area});

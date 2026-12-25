@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const S=require('../src/modules/plans/plan-surfaces.js');
+const tokens=require('./fixtures/exported-plan-text.json');
+const read=S.stackedAreas(tokens,'PDF',true);
+assert.equal(read.length,3);assert.equal(read.find(x=>x.name==='Despacho').area,10.05);assert.equal(read.find(x=>x.name==='Salón').area,39.6);assert.equal(read.find(x=>x.name==='Trastero').area,9.38);
+const file={projectId:'p',id:19,name:'prueba.pdf',size:1200},other={...file,id:20};
+const key='lqdd-plan-editor-v4:'+JSON.stringify(['p',19,'prueba.pdf',1200])+'|Página 1 de 4';
+const storage={[key]:'draft',unrelated:'keep',removeItem(k){delete this[k]}};
+const stage={dataset:{fileKey:'x'},replaceChildren(){this.cleared=true}},panel={hidden:false},editor={hidden:false},out={innerHTML:'analysis'};
+const nodes={'#planViewerStage':stage,'#planViewer':panel,'#lqddPlanEditor':editor,'#planAnalysis':out};
+const ctx={console,document:{addEventListener(){}},addEventListener(){},localStorage:storage,URL:{revokeObjectURL(){}},LQDDPlanEditor:{resetViewer(){}}};ctx.window=ctx;vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/controller.js'),'utf8'),ctx);
+const files=[file,other],deleted=[];
+const c={$:s=>nodes[s],selectedProjectId:'p',activePlanViewer:{file,url:'blob:x'},getFiles:async()=>files,deleteFile:async id=>{deleted.push(id);return true},isProjectActive:()=>true};
+ctx.LQDDPlansController.createPlansController(c);
+(async()=>{
+ assert.equal(await ctx.LQDDRemovePlanSource(key,false),true);assert.equal(deleted.length,0);assert(panel.hidden&&stage.cleared&&editor.hidden);assert.equal(storage[key],'draft');
+ c.activePlanViewer={file:other,url:'blob:y'};assert.equal(await ctx.LQDDRemovePlanSource(key,true),true);assert.deepEqual(deleted,[19]);assert.equal(c.activePlanViewer.file.id,20);assert(!storage[key]);assert.equal(storage.unrelated,'keep');
+ console.log('PASS actual exported PDF labels with useful area suffix; deleting source clears embedded viewer, preserves other files and shared source.');
+})().catch(err=>{console.error(err);process.exitCode=1});
