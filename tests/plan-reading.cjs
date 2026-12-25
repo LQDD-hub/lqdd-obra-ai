@@ -1,0 +1,27 @@
+// Regression against actual PDF text extracted from the test villa (page points).
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const S=require('../src/modules/plans/plan-surfaces.js'),tokens=require('./fixtures/chale-plan-text.json');
+const context={window:null,addEventListener(){},LQDDPlanSurfaces:S};context.window=context;vm.createContext(context);
+vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/controller.js'),'utf8'),context);
+const dom=new Map();const $=s=>{if(!dom.has(s))dom.set(s,{innerHTML:'',addEventListener(){},querySelector(){return null},querySelectorAll(){return []}});return dom.get(s)};
+const api=context.LQDDPlansController.createPlansController({$,esc:s=>String(s),fmt:n=>Number(n).toFixed(2),num:Number});
+const rows=t=>S.groupRows(t).map(r=>r.text);
+const full=rows(tokens),local=tokens.filter(t=>t.x<785&&t.y<750),localRows=rows(local);
+const areas=S.mergeSurfaces(S.stackedAreas(tokens,'PDF'),S.stackedAreas(local,'PDF'),S.readRows(localRows,'PDF'));
+const rooms=S.combineRooms(areas,api.classifyPlanText(localRows.join('\n')).rooms);
+assert.equal(rooms.length,9);assert.equal(rooms.filter(r=>r.area>0).length,9);
+assert.equal(rooms.find(r=>S.key(r.name)==='porcheterraza').area,11.9);
+assert.equal(rooms.find(r=>r.name==='Dormitorio principal').area,12.32);
+assert.equal(rooms.filter(r=>S.key(r.name)!=='porcheterraza').reduce((n,r)=>n+r.area,0).toFixed(2),'104.99');
+assert.equal(S.openingReferences(full.join('\n')).doors.length,9);assert.equal(S.openingReferences(full.join('\n')).windows.length,9);
+assert.equal(S.openingReferences('P01, P02; P01 P02 V01 V03 V03').doors.length,2);
+assert.equal(S.openingReferences('P01 P03 V01 V03').doors.length,0);
+assert.equal(S.openingReferences('P01.2 P02.1 V20').doors.length,0);
+assert.equal(S.readRows(['Cocina 12,00 m²','Baño 5,00 m²'],'PDF').length,2);
+api.renderPlanAnalysis('Chalé',{pagesRead:1,extracted:full.join('\n'),roomText:localRows.join('\n'),roomAreas:areas,visual:{doors:6,windows:11,walls:[]}});
+assert.match($('#planAnalysis').innerHTML,/<b>9<\/b> referencias de puertas/);
+assert.match($('#planAnalysis').innerHTML,/<b>9<\/b> referencias de ventanas/);
+assert.match($('#planAnalysis').innerHTML,/9 de 9 estancias con superficie leída/);
+api.renderPlanAnalysis('Varias plantas',{pagesRead:2,extracted:full.join('\n'),roomAreas:areas,visual:{doors:6,windows:11,walls:[]}});
+assert.match($('#planAnalysis').innerHTML,/<b>6<\/b> posibles puertas/);
+console.log('PASS chalé: 8 estancias interiores + porche/terraza; 9 referencias P y 9 V; 104,99 m² sumados de valores redondeados; referencias no confirmadas; múltiples páginas mantienen recuento visual.');

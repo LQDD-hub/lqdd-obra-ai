@@ -2,10 +2,10 @@
 (function(host){
 'use strict';
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-const roomPattern=/\b(sal[oó]n(?:\s*[-–—/]?\s*(?:comedor|cocina))?|comedor|cocina|dormitorio(?:\s*\d+(?![\d.,]))?|habitaci[oó]n(?:\s*\d+(?![\d.,]))?|ba[nñ]o(?:\s*\d+(?![\d.,]))?|aseo(?:\s*\d+(?![\d.,]))?|distribuidor|pasillo|recibidor|entrada|lavadero|terraza(?:\s*\d+(?![\d.,]))?|balc[oó]n|patio|porche|garaje|trastero|despacho|vestidor|despensa)\b/gi;
+const roomPattern=/\b(sal[oó]n(?:\s*[-–—/]?\s*(?:comedor|cocina))?|comedor|cocina|dormitorio(?:\s+(?:principal|doble|individual)|\s*\d+(?![\d.,]))?|habitaci[oó]n(?:\s*\d+(?![\d.,]))?|ba[nñ]o(?:\s*\d+(?![\d.,]))?|aseo(?:\s*\d+(?![\d.,]))?|distribuidor|pasillo|recibidor|entrada|lavadero|terraza(?:\s*[/–—-]\s*porche|\s*\d+(?![\d.,]))?|balc[oó]n|patio|porche(?:\s*[/–—-]\s*terraza)?|garaje|trastero|despacho|vestidor|despensa)\b/gi;
 const areaPattern=/(?:^|[^\d.,])(\d{1,4}(?:\s*[.,]\s*\d{1,3})?)\s*m\s*(?:²|2|\^\s*2)(?!\d)/gi;
 const totalPattern=/\b(?:superficie\s+(?:util|constr|construida|total)|total\s+(?:vivienda|superficie)|suma\s+de\s+superficies)\b/i;
-const key=name=>normalize(name).replace(/[\s\-–—/]+/g,'');
+const key=name=>{const k=normalize(name).replace(/[\s\-–—/]+/g,'');return k==='terrazaporche'?'porcheterraza':k};
 function names(text){return [...String(text||'').matchAll(roomPattern)].map(m=>({name:m[0].replace(/\s*[-–—/]\s*/g,'-').replace(/\s+/g,' ').trim(),index:m.index,end:m.index+m[0].length}));}
 function areaValues(text){return [...String(text||'').matchAll(areaPattern)].map(m=>({value:Number(m[1].replace(/\s/g,'').replace(',','.')),index:m.index,end:m.index+m[0].length})).filter(m=>m.value>0&&m.value<10000);}
 function groupRows(tokens){
@@ -48,7 +48,7 @@ function stackedAreas(tokens,source){
    c.x=(c.left+c.right)/2;
    const rooms=names(c.text),areas=areaValues(c.text);
    if(rooms.length===1&&!areas.length&&!totalPattern.test(normalize(c.text)))labels.push({...c,name:rooms[0].name});
-   if(!rooms.length&&areas.length===1&&/^\s*(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value});
+   if(!rooms.length&&areas.length===1&&/^\s*(?:E\s*0*\d+\s*[·:–—-]\s*)?(?:S(?:up)?\.?\s*[:=]?\s*)?\d[\d.,\s]*m\s*(?:²|\^?\s*2)\s*$/i.test(c.text))values.push({...c,area:areas[0].value});
   }
  }
  const pairs=[],used=new Set();
@@ -110,8 +110,19 @@ function combineRooms(surfaces,fallback){
  // drawing are not extra dwellings. Keep other named rooms pending.
  for(const [k,r] of result)if(!r.source&&!/\d$/.test(k)&&[...result.keys()].some(x=>/^\d+$/.test(x.slice(k.length))&&x.startsWith(k)))result.delete(k);
  for(const [k,r] of result)if(!r.source&&['salon','comedor'].includes(k)&&result.has('saloncomedor'))result.delete(k);
+ for(const [k,r] of result)if(!r.source&&!r.area&&['porche','terraza'].includes(k)&&result.get('porcheterraza')?.area)result.delete(k);
  return [...result.values()].slice(0,80);
 }
-const api={stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
+// Explicit P/V identifiers are evidence of labelled openings, not verified geometry.
+// Do not use the highest ID as the count: require an unbroken sequence and de-duplicate repeated labels.
+function openingReferences(text){
+ const refs={door:new Set(),window:new Set()};
+ for(const hit of String(text||'').matchAll(/(?:^|[^\p{L}\p{N}])([PV])\s*[-.]?\s*(0*\d{1,3})(?![\p{L}\p{N}]|[.,]\d)/giu)){
+  const n=Number(hit[2]);if(n>0&&n<=250)refs[hit[1].toUpperCase()==='P'?'door':'window'].add(n)
+ }
+ const sequence=values=>{const ids=[...values].sort((a,b)=>a-b);return ids.length>=2&&ids.every((n,i)=>n===i+1)?ids:[]};
+ return {doors:sequence(refs.door),windows:sequence(refs.window)};
+}
+const api={openingReferences,stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanSurfaces=api;
 })(typeof window!=='undefined'?window:{});
