@@ -133,26 +133,8 @@ async function importDrawing(data){
    await backgroundFile(ref.id,blob);next.background=ref;
    try{
     let detected=data.dxf&&data.dxfWalls?.length?{walls:[],gaps:dxfAxisGaps(next.walls)}:null;
-    if(data.pdfVectors&&window.LQDDPlanPdfVector)try{
-     const result=window.LQDDPlanPdfVector.detect(data.pdfVectors,data,()=>{
-      detected??=analyzeRasterCanvas(canvas,ref);
-      return detected.walls;
-     });
-     if(result.hatched||result.masked){
-      // A dense CAD hatch already represents a complete band. Adding the
-      // raster edges here would duplicate walls and close real openings.
-      detected={walls:result.walls,gaps:result.gaps};ref.pdfVectorWalls=result.walls.length;
-     }else if(result.walls.length){
-      const combined=[...result.walls,...detected.walls.filter(w=>!result.walls.some(v=>scanWallOverlap(v,w)))];
-      const gaps=scanGaps(combined);
-      for(const gap of detected.gaps){const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.25);if(match){if(gap.type)match.type=gap.type}else gaps.push(gap)}
-      for(const g of gaps){const type=window.LQDDPlanPdfVector.classify(g,result);if(type){g.type=type;g.confidence='pdf-vector-symbol'}}
-      detected.walls=combined;detected.gaps=gaps;ref.pdfVectorWalls=result.walls.length;
-     }else{
-      // Even if walls require raster recognition, vector door/window symbols may resolve a gap.
-      for(const g of detected.gaps){const type=window.LQDDPlanPdfVector.classify(g,result);if(type){g.type=type;g.confidence='pdf-vector-symbol'}}
-     }
-    }catch(error){console.warn('Se conserva el reconocimiento visual del PDF.',error)}
+    if(!detected)detected=recognizePdfCanvas(canvas,ref,data.pdfVectors,data);
+    if(detected.vectorWalls)ref.pdfVectorWalls=detected.vectorWalls;
     mergeScan(next,detected||analyzeRasterCanvas(canvas,ref));
     if(data.dxf&&data.dxfWalls?.length){next.scanReview.pending=true;next.scanReview.walls=next.walls.length;}
     if(next.scanReview?.walls)ref.opacity=.78;
@@ -446,6 +428,28 @@ function analyzeRasterCanvas(source,ref){
  let colors=[];try{colors=window.LQDDPlanEditor?.detectOpeningColorCandidates(ctx,c.width,c.height)||[]}catch{}
  return recognizeRaster(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,ref,colors);
 }
+// Shared recognition path for preliminary analysis and the editable drawing.
+function recognizePdfCanvas(canvas,ref,vectors,geometry){
+ let raster=null;const readRaster=()=>raster??=analyzeRasterCanvas(canvas,ref);
+ if(!vectors||!window.LQDDPlanPdfVector)return readRaster();
+ const V=window.LQDDPlanPdfVector;
+ try{
+  const result=V.detect(vectors,geometry,()=>readRaster().walls);
+  if(result.hatched||result.masked)return {walls:result.walls,gaps:result.gaps,vectorWalls:result.walls.length};
+  const base=readRaster(),schematic=result.walls.some(w=>w.vectorSource==='pdf-schematic-axis');
+  const walls=result.walls.length?(schematic?result.walls:[...result.walls,...base.walls.filter(w=>!result.walls.some(v=>scanWallOverlap(v,w)))]):base.walls;
+  const gaps=scanGaps(walls);
+  for(const gap of base.gaps){
+   if(schematic&&!walls.some(w=>distPointSegment({x:gap.x1,y:gap.y1},w).d<.22)&&!walls.some(w=>distPointSegment({x:gap.x2,y:gap.y2},w).d<.22))continue;
+   const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.25);
+   if(match){if(gap.type)match.type=gap.type}else gaps.push(gap)
+  }
+  for(const gap of V.symbolGaps?.(walls,result)||[]){const match=gaps.find(g=>Math.hypot((g.x1+g.x2-gap.x1-gap.x2)/2,(g.y1+g.y2-gap.y1-gap.y2)/2)<.22);if(match){match.type='door';match.confidence='pdf-vector-symbol'}else gaps.push(gap)}
+  for(const g of gaps){const type=V.classify(g,result,g);if(type){g.type=type;g.confidence='pdf-vector-symbol'}}
+  return {walls,gaps,vectorWalls:result.walls.length,dimensions:result.dimensions};
+ }catch(error){console.warn('Se conserva el reconocimiento visual del PDF.',error);return readRaster()}
+}
+window.LQDDPlanRecognizePdf=recognizePdfCanvas;
 window.LQDDPlanScanCanvas=analyzeRasterCanvas;
 function mergeScan(plan,detected){
  const newer=[];
@@ -3214,7 +3218,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v259</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v261</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

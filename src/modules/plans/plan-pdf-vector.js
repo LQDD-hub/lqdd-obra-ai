@@ -132,6 +132,51 @@ function filledMaskPlan(vector,geometry,metric,inside,curves,lines){
  if(!gaps.length||used.size!==labels.length)return null;
  return {walls,gaps,masked:true};
 }
+// Printed dimensions can provide a provisional scale even with no scale legend.
+// Require a centred dimension label and graphical end marks at both ends.
+function dimensionScale(vector,labels){
+ const segments=(vector?.lines||[]).filter(l=>dist(l.a,l.b)>1),hits=[];
+ if(segments.length>6000)return null;
+ for(const t of (labels||[]).slice(0,2500)){
+  const m=String(t.text).trim().match(/^(\d{1,3}(?:[.,]\d{1,3})?)\s*(m)?$/i);
+  if(!m||(!m[2]&&!/[.,]/.test(m[1])))continue;
+  const meters=Number(m[1].replace(',','.')),h=Math.max(2,t.height||6);if(meters<.35||meters>100)continue;
+  const candidates=[];
+  for(const l of segments){
+   const len=dist(l.a,l.b);if(len<3*h||l.width>h*.25)continue;
+   const horizontal=Math.abs(l.a.y-l.b.y)<h*.18,vertical=Math.abs(l.a.x-l.b.x)<h*.18;
+   if(!horizontal&&!vertical)continue;
+   const center=mid(l.a,l.b),along=Math.abs(horizontal?t.x-center.x:t.y-center.y),offset=Math.abs(horizontal?t.y-center.y:t.x-center.x);
+   if(along>Math.max(h*.7,len*.045)||offset>h*1.9)continue;
+   const u={x:(l.b.x-l.a.x)/len,y:(l.b.y-l.a.y)/len};
+   const endMark=p=>segments.some(q=>q!==l&&dist(q.a,q.b)>h*.24&&dist(q.a,q.b)<len*2.5&&Math.abs(dot(sub(q.b,q.a),u))/dist(q.a,q.b)<.85&&distanceTo(p,{x1:q.a.x,y1:q.a.y,x2:q.b.x,y2:q.b.y})<h*.38);
+   if(!endMark(l.a)||!endMark(l.b))continue;
+   const ratio=meters/len;if(ratio<.00005||ratio>.2)continue;
+   candidates.push({ratio,score:along+offset*.3,len,explicit:!!m[2],point:center});
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  if(candidates.length&&(!candidates[1]||Math.abs(candidates[1].ratio/candidates[0].ratio-1)<.035||candidates[1].score>candidates[0].score+h*.3))hits.push(candidates[0]);
+ }
+ const clusters=hits.map(a=>hits.filter(b=>Math.abs(a.ratio/b.ratio-1)<.035));
+ clusters.sort((a,b)=>b.length-a.length);
+ const best=clusters[0];if(!best||best.length<2||new Set(best.map(b=>Math.round(b.point.x)+':'+Math.round(b.point.y))).size<2)return null;
+ if(hits.some(a=>!best.includes(a)&&hits.filter(b=>Math.abs(a.ratio/b.ratio-1)<.035).length>=best.length))return null;
+ const ratio=best.map(b=>b.ratio).sort((a,b)=>a-b)[Math.floor(best.length/2)];
+ return {ratio,source:'Escala propuesta por cotas coincidentes ('+best.length+')',dimensionCount:best.length};
+}
+// Single-stroke schematic walls: require a distinct pen weight and a connected
+// network of perpendicular axes, not a document-specific count or room name.
+function singleStrokeWalls(all,geometry){
+ const candidates=all.filter(l=>l.width>=.009&&l.width<.075&&dist(l.a,l.b)>.65&&(Math.abs(l.a.x-l.b.x)<.035||Math.abs(l.a.y-l.b.y)<.035));
+ if(candidates.length<4||candidates.length>1200)return [];
+ const widths=all.filter(l=>l.width>0&&l.width<.075&&dist(l.a,l.b)>.18).map(l=>l.width).sort((a,b)=>a-b),thin=widths[Math.floor(widths.length*.2)];
+ const heavy=candidates.filter(l=>l.width>=Math.max(.018,thin*1.85));
+ if(heavy.length<4)return [];
+ const walls=heavy.map(l=>wall(l.a,l.b,.12,'pdf-schematic-axis'));
+ const linked=(a,b)=>a!==b&&Math.abs((a.x2-a.x1)*(b.y2-b.y1)-(a.y2-a.y1)*(b.x2-b.x1))>.04&&[{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}].some(p=>distanceTo(p,b)<.16);
+ const kept=walls.filter(a=>walls.some(b=>linked(a,b)||linked(b,a))||walls.some(b=>b!==a&&[{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}].some(p=>[{x:b.x1,y:b.y1},{x:b.x2,y:b.y2}].some(q=>dist(p,q)<1.9&&Math.abs((a.x2-a.x1)*(b.y2-b.y1)-(a.y2-a.y1)*(b.x2-b.x1))<.035))));
+ return kept.length>=4&&kept.some(a=>kept.some(b=>linked(a,b)))?kept:[];
+}
 function detect(vector,geometry,raster=[],maskedOnly=false){
  const {width,height,ratio,sourceRegion}=geometry;if(maskedOnly&&(!vector?.rectangles?.length||!geometry.labels?.length))return null;if(!vector||!(ratio>0))return {walls:[],curves:[],lines:[]};
  const x=sourceRegion?.x||0,y=sourceRegion?.y||0,inside=p=>p.x>=x-.05&&p.y>=y-.05&&p.x<=x+width+.05&&p.y<=y+height+.05,
@@ -170,6 +215,7 @@ function detect(vector,geometry,raster=[],maskedOnly=false){
  // Isolated outlines could be furniture or dimension symbols. Require a raster match or a junction.
  const joined=(a,b)=>a!==b&&Math.abs((a.x2-a.x1)*(b.y2-b.y1)-(a.y2-a.y1)*(b.x2-b.x1))>.04&&[{x:a.x1,y:a.y1},{x:a.x2,y:a.y2}].some(p=>distanceTo(p,b)<.25);
  for(const p of pairs)if(raster.some(r=>overlap(p,r))||[...pairs,...walls].some(w=>joined(p,w)||joined(w,p)))add(p);
+ if(walls.length<4)for(const w of singleStrokeWalls(all,geometry))add(w);
  return {walls:walls.slice(0,160),curves,lines:all,dimensions};
 }
 // Some plotters export a solid wall as a pack of closely spaced parallel
@@ -301,6 +347,27 @@ function hatchedPlan(geometry){
  const walls=axes.filter(a=>a.hi-a.lo>.2).map(a=>wall(at(a,a.lo),at(a,a.hi),a.thickness,'pdf-hatch'));
  return {walls,gaps};
 }
+function symbolGaps(walls,geometry){
+ const out=[],lines=geometry.lines||[];
+ const atWall=p=>walls.some(w=>distanceTo(p,w)<.17);
+ const nearEnd=p=>walls.some(w=>dist(p,{x:w.x1,y:w.y1})<.19||dist(p,{x:w.x2,y:w.y2})<.19);
+ for(const c of geometry.curves||[]){
+  if(c.length<5)continue;const a=c[0],b=c.at(-1),v=sub(b,a);
+  if(Math.abs(v.x)<.35||Math.abs(v.y)<.35||Math.abs(Math.abs(v.x)-Math.abs(v.y))>.10)continue;
+  for(const hinge of [{x:a.x,y:b.y},{x:b.x,y:a.y}]){
+   const width=dist(a,hinge);if(width<.52||width>1.8||!nearEnd(hinge)&&!atWall(hinge))continue;
+   if(c.filter(p=>Math.abs(dist(p,hinge)-width)<.075).length<c.length*.8)continue;
+   for(const [leaf,other] of [[a,b],[b,a]]){
+    if(!atWall(other)||!lines.some(l=>(dist(l.a,hinge)<.14&&dist(l.b,leaf)<.14)||(dist(l.b,hinge)<.14&&dist(l.a,leaf)<.14)))continue;
+    const midpoint=mid(hinge,other);
+    if(walls.some(w=>distanceTo(midpoint,w)<.07))continue;
+    if(out.some(g=>dist(midpoint,{x:(g.x1+g.x2)/2,y:(g.y1+g.y2)/2})<.15))continue;
+    out.push({x1:hinge.x,y1:hinge.y,x2:other.x,y2:other.y,width,type:'door',confidence:'pdf-vector-symbol',state:'pending'});
+   }
+  }
+ }
+ return out.slice(0,35);
+}
 function classify(g,geometry,orientation){
  const a={x:g.x1,y:g.y1},b={x:g.x2,y:g.y2},w=g.width;if(!(w>.4))return null;
  const u={x:(b.x-a.x)/w,y:(b.y-a.y)/w},n={x:-u.y,y:u.x};
@@ -328,5 +395,5 @@ function classify(g,geometry,orientation){
  if(offsets.some((v,i)=>offsets.slice(i+1).some(q=>Math.abs(q-v)>.03&&Math.abs(q-v)<.24)))return 'window';
  return null;
 }
-return {extract,detect,classify,overlap,openingLabels};
+return {extract,detect,classify,overlap,openingLabels,dimensionScale,symbolGaps};
 });
