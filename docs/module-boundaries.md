@@ -1,4 +1,4 @@
-# Separación de departamentos — fases 1 y 2 (v230–v231)
+# Separación de departamentos — fases 1–3 (v230–v232)
 
 La aplicación conserva el mismo HTML, los formatos de almacenamiento, la autenticación y las conexiones existentes. No se requiere migración de datos.
 
@@ -22,6 +22,13 @@ Las funciones de cada dominio se exportan mediante un objeto LQDD con nombre exp
 - `src/modules/control/controller.js`: pantalla, costes, diario, cobros y acciones de control.
 
 Cada controlador recibe sus dependencias y acceso al estado de forma explícita. Los modelos y formatos de persistencia no cambian. Las pruebas comparan cálculos, HTML generado y vínculo de mano de obra con la versión anterior.
+
+## Fase 3: Planos y Mediciones (v232)
+
+- `src/modules/measurements/controller.js`: pantalla, dictado, revisión, edición, borrado y actualización de vínculos a otros departamentos.
+- `src/modules/plans/controller.js`: pantalla, visor, análisis de documentos, OCR, subida y revisión de estancias y huecos.
+
+El editor de geometría, los importadores DXF/PDF, la vista 3D y las funciones de almacenamiento privado conservan sus propios módulos o servicios existentes. Se mantienen los puentes públicos y las comprobaciones de cuenta/proyecto. Las pruebas incluyen medición neta con huecos, actualización de vínculos y clasificación de texto de plano, sin ejecutar OCR real.
 
 ## Normas para siguientes fases
 
