@@ -25,7 +25,7 @@ const MODULES = {
   inicio: ['Inicio','Tu obra, bajo control.'],
   proyectos: ['Proyectos','Todos tus proyectos en un solo lugar'],
   obra: ['Área de trabajo','Planos, mediciones, materiales y presupuesto'],
-  'mano-obra': ['Mano de obra por metro','Rendimientos y precios de colocación'],
+  'mano-obra': ['Mano de obra','Rendimientos y precios de colocación'],
   asistente: ['Asistente','Asistente técnico de obra']
 };
 const STORAGE_PROJECTS='lqdd-projects';
@@ -911,7 +911,6 @@ projectForm?.addEventListener('submit',event=>{
 function renderProjects(){
   const planShortcut=$('#plansHomeShortcut'),planNotice=$('#plansComingSoon');if(planShortcut)planShortcut.hidden=!PLANOS_ENABLED;if(planNotice)planNotice.hidden=PLANOS_ENABLED;
   if(currentView==='inicio'){const tools=$('.home-workflow');if(tools)tools.hidden=!projects.length;}
-  const labour=$('.nav-item[data-view="mano-obra"]');if(labour)labour.hidden=!projects.length;
   $('#projectCount').textContent=projects.length;
   const projectStat=$('#projectCount')?.closest('.stat-card');
   if(projectStat){
@@ -1446,9 +1445,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v245')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v246')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v245');
+   sessionStorage.setItem('lqdd-sw-reloaded','v246');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
