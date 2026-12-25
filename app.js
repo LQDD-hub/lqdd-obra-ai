@@ -664,7 +664,7 @@ const PROJECT_SECTIONS=[['resumen','Resumen de obra'],['mediciones','Mediciones'
 function contextBar(){
  const section=currentView==='mano-obra'?'mano-obra':activeWorkTab;
  const sections=PROJECT_SECTIONS;
- return '<div class="work-context no-print"><label class="work-context-project">Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+zonePicker(dataFor())+'<label class="work-context-section">Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
+ return '<div class="work-context no-print"><label class="work-context-project">Obra<select id="workContext">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+(section==='planos'?'<div class="project-zone-field no-print"><div class="project-zone-bar" style="display:block"><label for="workPlanSheet">Hoja del plano<select id="workPlanSheet" disabled><option value="">Cargando hojas…</option></select></label></div></div>':zonePicker(dataFor()))+'<label class="work-context-section">Ir a<select id="workSection" aria-label="Cambiar apartado de la misma obra">'+sections.map(([id,label])=>'<option value="'+id+'" '+(section===id?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
 }
 workspace.addEventListener('change',e=>{
  if(e.target.id==='workZone'){const d=dataFor();if(currentView==='mano-obra'&&(laborDraft||labourEditingId||$('#labourForm')?.elements?.namedItem('name')?.value)&&!confirm('¿Cambiar de zona? Guarda primero el trabajo si quieres conservarlo.')){e.target.value=activeZone(d);return}if(setProjectZone(d,e.target.value)){editingMeasurementId=viewingMeasurementId=labourEditingId=null;laborDraft=labourNextDefaults=null;measurementReviewReady=false;if(currentView==='obra'&&activeWorkTab==='presupuestos'){d.budgetQuoteReady=false;updateRoute({quoteOpen:false})}updateRoute({measurementId:null});renderModule()}return}
@@ -1470,9 +1470,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v257')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v258')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v257');
+   sessionStorage.setItem('lqdd-sw-reloaded','v258');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

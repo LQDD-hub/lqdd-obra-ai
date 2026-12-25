@@ -133,6 +133,32 @@ function openingReferences(text){
  const sequence=values=>{const ids=[...values].sort((a,b)=>a-b);return ids.length>=2&&ids.every((n,i)=>n===i+1)?ids:[]};
  return {doors:sequence(refs.door),windows:sequence(refs.window)};
 }
-const api={roomLabelText,openingReferences,stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
+// Read sheet titles from the title block / header, never from arbitrary room names.
+function sheetTitle(tokens,width,height,bookmark='',pageLabel=''){
+ const clean=t=>String(t||'').replace(/\s+/g,' ').replace(/^[\s·:–—-]+|[\s·:–—-]+$/g,'').trim().slice(0,100);
+ const known=t=>/^(?:planta(?:s)?\b|alzado(?:s)?\b|secci[oó]n(?:es)?\b|corte(?:s)?\b|cubierta\b|fachada(?:s)?\b|cimentaci[oó]n\b|estructura\b|instalaci[oó]n(?:es)?\b|electricidad\b|fontaner[ií]a\b|saneamiento\b|distribuci[oó]n\b|demolici[oó]n\b|estado (?:actual|reformado|previo)\b|emplazamiento\b|situaci[oó]n\b|detalles? (?:constructivos?|de )|cuadro de (?:estancias|superficies|carpinter[ií]a|elementos|mobiliario)|memoria\b)/i.test(t);
+ const good=t=>t.length>=4&&t.length<=100&&!/^\d+$/.test(t)&&!/(?:^|\s)(?:m²|mm²|1:\d+)(?:$|\s)/i.test(t);
+ const candidates=[];
+ for(const row of groupRows(tokens)){
+  if(row.y>height*.26&&row.y<height*.72)continue;
+  const chunks=[];
+  for(const t of row.tokens){const half=(t.width||t.text.length*t.height*.5)/2,last=chunks.at(-1),left=t.x-half,right=t.x+half;
+   if(last&&left-last.right<Math.max(t.height,row.height)*1.5){last.text+=' '+t.text.trim();last.right=right;last.height=Math.max(last.height,t.height)}
+   else chunks.push({text:t.text.trim(),left,right,height:t.height});
+  }
+  for(const c of chunks){let title=clean(c.text),explicit=/^(?:plano|t[ií]tulo|denominaci[oó]n|hoja)\s*[:·–—-]\s*/i.test(title);
+   if(explicit)title=clean(title.replace(/^(?:plano|t[ií]tulo|denominaci[oó]n|hoja)\s*[:·–—-]\s*/i,''));
+   if(!good(title)||(!explicit&&!known(title)))continue;
+   if(/^(?:planta|plano|hoja|t[ií]tulo|secci[oó]n|alzado)$/i.test(title))continue;
+   candidates.push({title,score:(explicit?100:0)+(row.y<=height*.26?35:12)+Math.min(30,c.height/Math.max(1,height)*1000)});
+  }
+ }
+ const mark=clean(bookmark);if(good(mark)&&known(mark))candidates.push({title:mark,score:105});
+ candidates.sort((a,b)=>b.score-a.score);
+ if(candidates.length)return candidates[0].title;
+ if(good(mark)&&!/^p[aá]gina\s*\d+$/i.test(mark))return mark;
+ const label=clean(pageLabel);return good(label)&&!/^p[aá]gina\s*\d+$/i.test(label)?label:'';
+}
+const api={sheetTitle,roomLabelText,openingReferences,stackedAreas,groupRows,pdfTokens,ocrTokens,readRows,mergeSurfaces,combineRooms,areaValues,names,key};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanSurfaces=api;
 })(typeof window!=='undefined'?window:{});
