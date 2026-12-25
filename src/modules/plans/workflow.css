@@ -48,3 +48,9 @@
 #planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-main-tools,#planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-view-tools,#planCreatorMount .pc-tool-dock.pc-controls-zoomed .pc-quick-menu{width:var(--pc-control-width);zoom:var(--pc-control-zoom);justify-self:start}
 @media(min-width:721px){#planCreatorMount:not(.pc-expanded) .pc-tool-dock.pc-controls-zoomed{max-height:55dvh}}
 @media(max-height:500px) and (orientation:landscape){#planCreatorMount.pc-expanded .pc-tool-dock.pc-controls-zoomed{max-height:100%;min-height:0}}
+
+/* Resolve each missing finish in the review itself. */
+#planCreatorMount .pc-check-list .pc-check-floor{display:block}
+#planCreatorMount .pc-check-floor label{display:grid;gap:7px;margin:0}
+#planCreatorMount .pc-check-floor select{width:100%;min-width:0;min-height:44px}
+#planCreatorMount .pc-check-list li>button{flex-shrink:0;max-width:44%;white-space:normal}

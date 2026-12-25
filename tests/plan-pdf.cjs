@@ -4,7 +4,7 @@ const src=path.join(__dirname,'../src/modules/plans/plan-creator.js');
 function load(file){
  const data=new Map();let owner='account-test';const ctx={console,TextEncoder,localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},LQDDCustomElementsKey:()=>owner,document:{addEventListener(){}},MutationObserver:class{},addEventListener(){}};
  ctx.window=ctx;vm.createContext(ctx);
- const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,'globalThis.testPdf={buildTechnicalPlanPdf,enclosures,physicalPlan,pdfUsefulArea,pdfWallPoly,pdfWallJoins,pdfInnerContour, '+(file===src?'pdfRoomRows,pdfRoomWarnings,pdfInteriorSides,pdfElementGroups,modelGeometry,modelRoomGeometry,planDiagnostics,visualElementFaces,elementParts,doorGeometry,validElement,validCustomImage,customLibrary,saveCustomLibrary,newElement,setCustomTemplate:v=>{customTemplate=v}':'')+'};})();');
+ const source=fs.readFileSync(file,'utf8').replace(/\}\)\(\);\s*$/,'globalThis.testPdf={buildTechnicalPlanPdf,enclosures,physicalPlan,pdfUsefulArea,pdfWallPoly,pdfWallJoins,pdfInnerContour, '+(file===src?'pdfRoomRows,pdfRoomWarnings,pdfInteriorSides,pdfElementGroups,modelGeometry,modelRoomGeometry,planDiagnostics,diagnosticRows,setRoomFinish,visualElementFaces,elementParts,doorGeometry,validElement,validCustomImage,customLibrary,saveCustomLibrary,newElement,setCustomTemplate:v=>{customTemplate=v}':'')+'};})();');
  vm.runInContext(source,ctx,{filename:file});return Object.assign(ctx.testPdf,{switchAccount:k=>{owner=k}});
 }
 const api=load(src),walls=[];
@@ -56,6 +56,24 @@ const check=JSON.parse(before);check.openings=check.openings.filter(o=>o.type!==
 const found=api.planDiagnostics(check);
 assert(found.some(f=>f.code==='wall-object'&&f.id==='collision'));
 assert(found.some(f=>f.code==='access'));assert(found.some(f=>f.code==='floor'));assert(found.some(f=>f.code==='open-wall'&&f.id==='loose'));
+// Review assigns the same finish used by the room table, PDF and 3D.
+const floorWarning=found.find(f=>f.code==='floor'&&f.roomKey===store.r.key);
+assert(floorWarning);const rowsHtml=api.diagnosticRows(found);
+assert(rowsHtml.includes('data-pc-room-finish="'+floorWarning.roomKey+'"'));
+assert(rowsHtml.includes('data-pc-check-room='));
+const geometryBefore=JSON.stringify(check.walls),oldCount=found.length;
+assert(!api.setRoomFinish(check,'nonexistent','wood'));assert(!api.setRoomFinish(check,floorWarning.roomKey,'invalid'));
+assert(api.setRoomFinish(check,floorWarning.roomKey,'wood'));
+assert(!api.setRoomFinish(check,floorWarning.roomKey,'wood'));
+assert.equal(check.roomFinishes[floorWarning.roomKey],'wood');
+const revised=api.planDiagnostics(check);
+assert.equal(revised.length,oldCount-1);
+assert(!revised.some(f=>f.code==='floor'&&f.roomKey===floorWarning.roomKey));
+assert(revised.some(f=>f.code==='access'&&f.roomKey===floorWarning.roomKey));
+assert(!api.pdfRoomWarnings(check).some(w=>w.includes('Trastero')&&w.includes('pavimento sin definir')));
+assert.equal(JSON.stringify(check.walls),geometryBefore);
+console.log('PASS review: per-room finish selector resolves only that warning without geometry changes');
+
 const slide=api.doorGeometry(3,4,1,0,.4,{doorMode:'sliding'});
 assert.equal(slide.sweep,0);assert(Math.abs(Math.hypot(slide.leaf.x-slide.hinge.x,slide.leaf.y-slide.hinge.y)-.8)<1e-8);
 const saved={libraryId:'testdesk',name:'Estudio',width:1.8,depth:.8,height:1.25,customShape:'desk',customImage:'data:image/jpeg;base64,AAAA'};

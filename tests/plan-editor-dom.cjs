@@ -43,3 +43,13 @@ assert(source.includes('aria-label="Opacidad del plano original"'));
 assert(source.includes('Solo original'));
 assert(source.includes('c.globalAlpha=backgroundOpacity(ref)'));
 console.log('PASS editor organization: moved canvas correctly queried in detached drawer; compact toolbar and background controls preserved.');
+
+// Files are managed on the main plans screen, not duplicated in the editor.
+// Legacy photos remain accessible only when they exist.
+assert(!source.includes('<h4>Planos editables guardados</h4>'));
+assert(!source.includes('Dibujar por voz</summary>'));
+assert(!source.includes('data-pc-save>Guardar plano'));
+assert(source.includes('Fotografías adjuntas'));
+assert(source.includes('data-pc-check-room='));
+assert(source.includes('Mediciones, ajustes y exportación'));
+console.log('PASS simplified editor menu and actionable room diagnostics.');
