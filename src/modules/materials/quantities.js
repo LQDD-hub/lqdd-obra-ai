@@ -48,5 +48,15 @@ function supply(x,d){
 }
 function shoppingTotals(lines){return {required:cents(lines.reduce((n,x)=>n+x.requiredValue,0)),covered:cents(lines.reduce((n,x)=>n+x.stockValue,0)),purchase:cents(lines.reduce((n,x)=>n+x.purchaseValue,0))}}
 
-globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals});
+// La lista de compras registra lo marcado sin modificar stock, coste interno ni presupuesto.
+function shoppingChecklistLine(x,d){
+ const total=Math.max(0,num(x.calculated)),marked=Math.max(0,num(d.inventory?.[x.key]?.purchasedQuantity)),purchasedQuantity=Math.min(total,marked);
+ const pendingQuantity=Math.max(0,cents6(total-purchasedQuantity)),purchased=total>0&&pendingQuantity===0;
+ return {...x,purchasedQuantity,pendingQuantity,purchased,pendingValue:cents(pendingQuantity*num(x.unitPrice))};
+}
+function shoppingChecklistTotals(lines){
+ return {...shoppingTotals(lines),purchase:cents(lines.reduce((n,x)=>n+x.pendingValue,0))};
+}
+
+globalThis.LQDDMaterialQuantities=Object.freeze({ceramicDimensions,validCeramicDimensions,invalidSavedCeramic,materialPurchaseUnit,wholePurchaseUnit,materialQuantityUnit,materialNeedsReview,materialGroupKey,materialGroups,aggregateShopping,supply,shoppingTotals,shoppingChecklistLine,shoppingChecklistTotals});
 })();
