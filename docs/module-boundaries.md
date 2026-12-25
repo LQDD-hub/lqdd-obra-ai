@@ -37,3 +37,11 @@ El editor de geometría, los importadores DXF/PDF, la vista 3D y las funciones d
 - Compartir las funciones de cantidades, redondeo, estancias y vínculos; no duplicar fórmulas.
 - Versionar juntos los scripts de `index.html` y las entradas de caché de `sw.js`.
 - Verificar la regresión antes de integrar: `node tests/module-boundaries.cjs`. Es una prueba con datos ficticios y DOM simulado; no sustituye a la prueba real en móvil. Para comparar con la versión anterior: `node tests/module-boundaries.cjs /ruta/app-anterior.js /ruta/index-anterior.html`.
+
+### Tarifas orientativas de mano de obra (v238)
+Tarifas de venta editables, sin materiales ni IVA; no constituyen una media estadística oficial ni una oferta vinculante. Se distinguen del coste interno del personal por jornada. Referencias de contraste (25/12/2026):
+- https://subcontrata.online/guias/precio-m2-alicatado — rangos de colocación cerámica y porcelánica, picado, enfoscado y remates; revisar formato y preparación.
+- https://www.preoc.es/base_de_precios/U01FS/SOLADOS — referencia de partidas de mano de obra de solado.
+- https://vistobra.com/es/precios/pladur/andalucia — referencia orientativa regional de trabajos de yeso laminado.
+- https://www.cronoshare.com/cuanto-cuesta/reformar-bano/malaga — contrastes locales previos de tarifas de reforma.
+Las especialidades de instalaciones mantienen el catálogo de ejecución existente, basado en estimaciones de tiempo. El resto de partidas son valores iniciales de trabajo, no promedios comprobados individualmente. Se deja el precio sin rellenar si la unidad elegida no coincide con la unidad de tarifa.
