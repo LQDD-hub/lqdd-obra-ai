@@ -82,6 +82,22 @@ function cascadeRemoval(d,target,genericName=x=>String(x||'')){
  const counts={measurements:measurements.length-next.measurements.length,materials:materials.length-next.materials.length,labour:budget.filter(x=>x.type==='labor'&&lines.has(x.id)).length,budget:budget.filter(x=>x.type!=='labor'&&lines.has(x.id)).length};
  return {next,counts,measurementIds:[...mids],groupIds:[...groups],labourIds:[...jobs]};
 }
+// Never infer ownership from room names or dimensions: only editor IDs are evidence.
+function measurementPlanId(m){
+ if(typeof m?.planId==='string'&&m.planId)return m.planId;
+ if(!m?.sourcePlan||typeof m.elementId!=='string')return '';
+ return /^(pc-[a-z0-9]+-[a-z0-9]{1,5})-(?:floor-|piece-|pc-)/i.exec(m.elementId)?.[1]||'';
+}
+function planMeasurementIds(d,planId){
+ return (d.measurements||[]).filter(m=>measurementPlanId(m)===planId||(!m.planId&&m.sourcePlan&&typeof m.elementId==='string'&&m.elementId.startsWith(planId+'-'))).map(m=>m.id).filter(Boolean);
+}
+function orphanPlanMeasurementIds(d,plans,draft){
+ // A missing/unreadable collection is not proof of deletion; don't destroy data.
+ if(!Array.isArray(plans)||plans.some(p=>!p||typeof p.id!=='string'||!Array.isArray(p.walls)||!Array.isArray(p.openings)))return [];
+ const living=new Set(plans.map(p=>p.id));
+ if(draft?.plan&&draft.id===draft.plan.id&&!draft.base)living.add(draft.id);
+ return (d.measurements||[]).filter(m=>{const id=measurementPlanId(m);return id&&!living.has(id)}).map(m=>m.id).filter(Boolean);
+}
 function orphanBudget(d){
  const budget=d.budget||[],materials=d.materials||[],measurements=d.measurements||[];
  const stale=b=>b.type!=='labor'&&(
@@ -91,5 +107,5 @@ function orphanBudget(d){
   !b.source&&!b.materialId&&b.measurementId&&!measurements.some(x=>x.id===b.measurementId));
  const remaining=budget.filter(b=>!stale(b));return remaining.length===budget.length?null:{next:{...d,budget:remaining,budgetQuoteReady:false}};
 }
-globalThis.LQDDDeletion=Object.freeze({cascadeRemoval,orphanBudget});
+globalThis.LQDDDeletion=Object.freeze({cascadeRemoval,orphanBudget,planMeasurementIds,orphanPlanMeasurementIds});
 })();

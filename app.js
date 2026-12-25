@@ -545,15 +545,25 @@ window.LQDDMarkPlanChanges=(projectId,planId,items,sourceName)=>{
  if(before.length&&!persistData()){for(const [m,status,id] of before){if(status===undefined)delete m.planSyncStatus;else m.planSyncStatus=status;if(id===undefined)delete m.planId;else m.planId=id}return {count,error:true}}
  return {count};
 };
-// A deleted plan removes only measurements that carry its stable plan identity.
+// Delete by stable plan identity, not by its editable name.
 window.LQDDDeletePlanMeasurements=(projectId,planId)=>{
  const d=dataFor(projectId);if(!d)return false;
- const ids=d.measurements.filter(m=>m.sourcePlan&&(m.planId===planId||(!m.planId&&m.elementId?.startsWith(planId+'-')))).map(m=>m.id);
+ return removePlanMeasurementIds(d,projectId,globalThis.LQDDDeletion.planMeasurementIds(d,planId));
+};
+function removePlanMeasurementIds(d,id,ids){
  if(!ids.length)return true;
  const result=globalThis.LQDDDeletion.cascadeRemoval(d,{kind:'measurement',ids},materialsUI.genericMaterialName);
  if(result.error){alert(result.error);return false}
- return applyLinkedRemoval(d,result);
-};
+ if(!applyLinkedRemoval(d,result))return false;
+ clearRemovedRecordState(id,result);return true;
+}
+function reconcileMissingPlanMeasurements(id){
+ const d=dataFor(id);if(!d||!d.measurements.some(m=>m.planId||m.elementId&&m.sourcePlan))return;
+ let plans,draft;
+ try{const raw=localStorage.getItem(planStorageKey(id));if(raw===null)return;plans=JSON.parse(raw);draft=JSON.parse(localStorage.getItem('lqdd-plan-creator-draft-v1:'+id)||'null')}catch{return}
+ const ids=globalThis.LQDDDeletion.orphanPlanMeasurementIds(d,plans,draft);
+ if(ids.length)removePlanMeasurementIds(d,id,ids);
+}
 function reviewNotice(text){return '<p class="lq-review-warning" role="status">⚠ '+esc(text)+'</p>'}
 window.LQDDImportPlanMeasurements=(items,sourceName)=>{
  const d=dataFor();
@@ -714,7 +724,12 @@ function deleteLinkedRecords(d,target){
  const description=[[c.measurements,'medición(es)'],[c.materials,'referencia(s) de material'],[c.labour,'trabajo(s) de mano de obra'],[c.budget,'concepto(s) de presupuesto']].filter(x=>x[0]).map(x=>x.join(' ')).join(', ');
  if(!confirm('¿Eliminar definitivamente '+description+'? Se borrarán también sus vínculos y se actualizará la lista de compra. Los demás trabajos se conservarán.'))return false;
  if(!applyLinkedRemoval(d,result))return false;
+ clearRemovedRecordState(selectedProjectId,result);
+ return true;
+}
+function clearRemovedRecordState(id,result){
  const mids=result.measurementIds,gids=result.groupIds,jids=result.labourIds;
+ if(id===selectedProjectId){
  if(mids.includes(editingMeasurementId))editingMeasurementId=null;
  if(mids.includes(viewingMeasurementId))viewingMeasurementId=null;
  if(jids.includes(labourEditingId))labourEditingId=null;
@@ -722,9 +737,9 @@ function deleteLinkedRecords(d,target){
  for(const draft of [laborDraft,labourNextDefaults])if(draft&&(mids.includes(draft.measurementId)||gids.includes(draft.materialGroupId))){laborDraft=labourNextDefaults=null}
  if(jids.length)laborDraft=null;
  advancedMaterialDraft=null;measurementReviewReady=false;routeUI.clear();routeScroll.clear();
- try{const prefix='lqdd-draft:'+selectedProjectId+':';for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;const v=JSON.parse(localStorage.getItem(k)||'null');if(v&&(mids.includes(v.measurement)||mids.includes(v.measurementId)||gids.includes(v.calculationGroupId)||mids.includes(v.s?.measurement))){localStorage.removeItem(k);window.LQDDDraftChanged(selectedProjectId)}}}catch{}
  if(activeRoute)updateRoute({measurementId:viewingMeasurementId||null,quoteOpen:false});
- return true;
+ }
+ try{const prefix='lqdd-draft:'+id+':';for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;const v=JSON.parse(localStorage.getItem(k)||'null');if(v&&(mids.includes(v.measurement)||mids.includes(v.measurementId)||gids.includes(v.calculationGroupId)||mids.includes(v.s?.measurement))){localStorage.removeItem(k);window.LQDDDraftChanged(id)}}}catch{}
 }
 function deleteProjectZone(d,zone){
  const result=zoneRemoval(d,zone);if(!result)return false;
@@ -984,6 +999,7 @@ function renderModule(){
   if(!hasAccount()){showAuthGate();return}
   if(project())window.LQDDPlanCheckpoint?.();
   if(!project()){if(currentView!=='proyectos')showView('proyectos',{replace:true,force:true});else renderAllProjects();return}
+  reconcileMissingPlanMeasurements(selectedProjectId);
   const focusedWorkSection=currentView==='obra'&&activeWorkTab!=='resumen';
   if(focusedWorkSection||currentView==='mano-obra'){
    workspace.innerHTML=contextBar()+(currentView==='mano-obra'?renderLabourArea():renderWorkArea());
@@ -1470,9 +1486,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v258')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v259')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v258');
+   sessionStorage.setItem('lqdd-sw-reloaded','v259');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
