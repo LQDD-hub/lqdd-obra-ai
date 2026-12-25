@@ -832,6 +832,29 @@ function visualElementFaces(o,detail=true){
    if(o.type==='sofa'){for(const [x,color] of [[-.27,'#607e76'],[.27,'#bc896d']])rounded(w*x,-d*.14,w*.15,d*.18,h*.61,h*.92,color,'fabric',.55)}
    break;
   }
+  case 'bed':case 'singleBed':{
+   const n=o.type==='bed'?2:1,base=Math.min(.25,h*.43),m=Math.min(.22,h*.37);
+   for(const x of [-.42,.42])for(const y of [-.41,.41])rounded(w*x,d*y,w*.06,d*.045,0,base*.45,'#59493b','wood');
+   rounded(0,0,w,d,base*.4,base,'#a78d72','fabric',.17);
+   rounded(0,-d*.455,w,d*.09,base*.35,h,'#8e7965','fabric',.27);
+   rounded(0,d*.015,w*.96,d*.92,base,base+m,'#f0ebe3','fabric',.30);
+   rounded(0,d*.14,w*.96,d*.69,base+m*.91,Math.min(h,base+m+.055),'#aab9bd','fabric',.45);
+   rounded(0,d*.31,w*.95,d*.20,base+m+.035,Math.min(h,base+m+.075),'#637e86','fabric',.28);
+   for(let i=0;i<n;i++)rounded(w*.78*((i+.5)/n-.5),-d*.29,w*.72/n,d*.20,base+m*.90,Math.min(h,base+m+.09),'#fffaf1','fabric',.60);
+   break;
+  }
+  case 'fridge':{
+   rounded(0,-d*.015,w,d*.94,0,h,'#aab2b8','metal',.12);
+   for(const [a,b] of [[.035,.33],[.345,.98]]){rounded(0,d*.46,w*.96,d*.08,h*a,h*b,'#c7cdd0','metal',.16);rounded(w*.32,d*.497,w*.065,d*.035,h*(a+.06),h*(Math.min(b-.03,a+.24)),'#657780','metal',.35)}
+   box(-w*.18,d*.503,w*.21,d*.004,h*.85,h*.89,'#283f4a','screen');
+   break;
+  }
+  case 'wardrobe':{
+   rounded(0,-d*.035,w,d*.91,0,h,'#9b7959','wood',.08);
+   const n=Math.max(2,Math.min(5,Math.round(w/.48)));
+   for(let i=0;i<n;i++){const x=w*((i+.5)/n-.5);rounded(x,d*.455,w*.95/n,d*.09,h*.035,h*.985,'#c6a987','wood',.08);rounded(x+w*.28/n,d*.499,w*.035/n,d*.028,h*.42,h*.58,'#6d7476','metal',.40)}
+   break;
+  }
   case 'coffeeTable':
    for(const x of [-.40,.40])for(const y of [-.35,.35])rounded(w*x,d*y,w*.052,d*.075,0,h*.89,'#514b43','metal');
    rounded(0,0,w,d,h*.88,h*.96,'#bc9771','wood',.18);
@@ -1016,7 +1039,7 @@ function findOpening(p,tolerance=20,type=null,id=null){
 }
 function grabOpening(e,o){
  selectElement('opening',o.id);
- drag={kind:'opening',id:o.id,pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},originalT:o.t};
+ drag={kind:'opening',id:o.id,pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},originalT:o.t,originalWidth:o.width,refs:snapEnabled&&current.background&&underlay?referenceWalls():[]};
  e.currentTarget.setPointerCapture?.(e.pointerId);
 }
 function openingDragT(o,w,origin,dx,dy){
@@ -1484,6 +1507,59 @@ function suggestOpeningOnWall(gap,w,o,openings){
  if(next.t*len-next.width/2<-.001||(1-next.t)*len-next.width/2<-.001)return null;
  if(openings.some(g=>g.id!==next.id&&g.wallId===w.id&&Math.abs(g.t-next.t)*len<(g.width+next.width)/2-.001))return null;
  return next;
+}
+// Magnetic fit to measured jambs, never to an arbitrary grid point. A source
+// proposal must lie on the hosting axis and be free of other openings.
+function openingGapFit(plan,o,p,refs=[],radius=.45){
+ const w=plan.walls.find(z=>z.id===o.wallId);if(!w)return null;
+ const len=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(!len)return null;
+ const candidates=(plan.scanReview?.gaps||[]).filter(g=>g.state!=='ignored'&&!plan.openings.some(z=>z.id!==o.id&&z.scanGapId===g.id));
+ const raster=gapAtPoint(p,refs,radius);if(raster)candidates.push(raster);
+ let best=null,score=Infinity;
+ for(const g of candidates){
+  if(!(g.width>0))continue;
+  const center={x:(g.x1+g.x2)/2,y:(g.y1+g.y2)/2};
+  const distance=Math.hypot(p.x-center.x,p.y-center.y);
+  if(distance>radius||distance>=score)continue;
+  // Both jambs must actually be on this axis (not just intersect its centre).
+  if([1,2].some(k=>distPointSegment({x:g['x'+k],y:g['y'+k]},w).d>.13))continue;
+  const next=suggestOpeningOnWall(g,w,o,plan.openings);
+  if(!next||next.height+(next.sill||0)>(w.height||2.5)+1e-7||openingCollision(next,plan.walls,plan.openings))continue;
+  // A corner or crossing wall must not run through the opening.
+  const dx=(w.x2-w.x1)/len,dy=(w.y2-w.y1)/len,c={x:w.x1+(w.x2-w.x1)*next.t,y:w.y1+(w.y2-w.y1)*next.t};
+  if(plan.walls.some(z=>z.id!==w.id&&!collinearOverlap(w,z)&&[-.32,0,.32].some(t=>distPointSegment({x:c.x+dx*next.width*t,y:c.y+dy*next.width*t},z).d<.075)))continue;
+  score=distance;best={next,gap:g,guide:c};
+ }
+ return best;
+}
+function openingCenter(o,w){return {x:w.x1+(w.x2-w.x1)*o.t,y:w.y1+(w.y2-w.y1)*o.t}}
+function commitOpeningGap(plan,o,fit){
+ if(fit.wall)plan.walls.push(fit.wall);
+ Object.assign(o,fit.next);
+ if(fit.wall&&!fit.gap.id&&o.scanGapId){const old=plan.scanReview?.gaps?.find(g=>g.id===o.scanGapId);if(old&&old.state==='accepted'){old.state='pending';plan.scanReview.pending=true}delete o.scanGapId;delete o.scanGapNumber}
+ if(fit.gap.id){
+  if(o.scanGapId&&o.scanGapId!==fit.gap.id){const old=plan.scanReview?.gaps?.find(g=>g.id===o.scanGapId);if(old&&old.state==='accepted'){old.state='pending';plan.scanReview.pending=true}}
+  o.scanGapId=fit.gap.id;o.scanGapNumber=plan.scanReview.gaps.indexOf(fit.gap)+1;fit.gap.state='accepted';fit.gap.type=o.type;
+ }
+}
+// A genuine interruption can require a support segment spanning the jambs.
+// The segment is completely occupied by the opening, not a new solid wall.
+function openingPhysicalFit(plan,o,p,radius=.45){
+ const host=plan.walls.find(w=>w.id===o.wallId),g=gapAtPoint(p,plan.walls,radius);if(!host||!g)return null;
+ const dx=host.x2-host.x1,dy=host.y2-host.y1,len=Math.hypot(dx,dy);if(!len||Math.abs(dx*(g.y2-g.y1)-dy*(g.x2-g.x1))>len*g.width*.04)return null;
+ if(Math.abs(dx*(g.y1-host.y1)-dy*(g.x1-host.x1))/len>.10||o.height+(o.sill||0)>g.height+1e-7)return null;
+ const {width,...segment}=g;
+ const w={...segment,id:uid()},next={...o,wallId:w.id,t:.5,width};
+ if(openingCollision(next,[...plan.walls,w],plan.openings))return null;
+ const guide=openingCenter(next,w);
+ const source=(plan.scanReview?.gaps||[]).find(q=>q.state!=='ignored'&&Math.abs(q.width-width)<.10&&Math.hypot((q.x1+q.x2)/2-guide.x,(q.y1+q.y2)/2-guide.y)<.12&&!plan.openings.some(z=>z.id!==o.id&&z.scanGapId===q.id));
+ return {next,gap:source||g,guide,wall:w};
+}
+function snapSelectedOpening(){
+ const o=selectedDimension()?.opening,w=o&&current.walls.find(z=>z.id===o.wallId);if(!w)return;
+ const center=openingCenter(o,w),fit=openingGapFit(current,o,center,referenceWalls(),.65)||openingPhysicalFit(current,o,center,.65);
+ if(!fit)return status('No hay un hueco libre próximo en este muro. Acerca la pieza al hueco o toca el espacio entre los muros con Puerta o Ventana.',true);
+ snapshot();commitOpeningGap(current,o,fit);renderScanReview();renderSelection();draw();status('Encajado en el hueco · '+fmt(o.width)+' m. Pulsa Guardar.');
 }
 // Interior entre caras de muros para recintos convexos. No se inventan áreas cuando el contorno
 // tiene entrantes, aristas degeneradas, pilares o espesores incompatibles en cruces.
@@ -2468,7 +2544,8 @@ function updateDimensionStrip(){
  const groupQuick=$('#pcGroupQuick',root),oldGroupButton=$('[data-pc-group-old]',root),wholeButton=$('[data-pc-select-group]',root);
  if(groupQuick)groupQuick.hidden=selected?.kind!=='group';
  const wall=selected?.kind==='wall'?current.walls.find(w=>w.id===selected.id):null;
- if(oldGroupButton)oldGroupButton.hidden=!current.walls.length;
+ if(oldGroupButton)oldGroupButton.hidden=!current.walls.length||!!dim?.opening;
+ const snapQuick=$('[data-pc-opening-snap]',root);if(snapQuick)snapQuick.hidden=!dim?.opening;
  if(wholeButton)wholeButton.hidden=!wall?.groupId;
  const linkButton=$('[data-pc-wall-links]',root);if(linkButton){linkButton.hidden=!wall?.groupId;const active=linkedWallEdit(wall);linkButton.setAttribute('aria-pressed',String(active));linkButton.textContent=active?'Uniones: sí':'Uniones: no';linkButton.title=active?'Desactivar movimiento de tramos conectados':'Activar movimiento de tramos conectados'}
  const scanQuick=$('#pcScanQuick',root);if(scanQuick)scanQuick.hidden=['element','wall','group','opening'].includes(selected?.kind)||!current.background;
@@ -2610,9 +2687,9 @@ function replaceOpeningType(plan,id,type){
 function editOpeningAt(p,type){
  const hit=findOpening(p,12);if(!hit)return false;
  const label=type==='door'?'puerta':'ventana';
- if(hit.o.type===type){selectElement('opening',hit.o.id);status('Este hueco ya es '+(type==='door'?'una puerta':'una ventana')+'. Toca otro hueco o muro.');return true}
+ if(hit.o.type===type){const fit=snapEnabled&&openingGapFit(current,hit.o,openingCenter(hit.o,hit.w),(current.background&&underlay)?referenceWalls():[],joinRadius());if(fit&&(Math.abs(fit.next.width-hit.o.width)>1e-6||Math.abs(fit.next.t-hit.o.t)>1e-6)){snapshot();commitOpeningGap(current,hit.o,fit);renderScanReview();selectElement('opening',hit.o.id);status('Hueco encajado · '+fmt(hit.o.width)+' m.');return true}selectElement('opening',hit.o.id);status('Este hueco ya es '+(type==='door'?'una puerta':'una ventana')+'. Toca otro hueco o muro.');return true}
  if(!convertedOpening(hit.o,type)){status('Comprueba primero las medidas del hueco.',true);return true}
- snapshot();const next=replaceOpeningType(current,hit.o.id,type);renderScanReview();updatePiecePreview();selectElement('opening',next.id);
+ snapshot();const next=replaceOpeningType(current,hit.o.id,type);const fit=snapEnabled&&openingGapFit(current,next,openingCenter(next,hit.w),(current.background&&underlay)?referenceWalls():[],joinRadius());if(fit)commitOpeningGap(current,next,fit);renderScanReview();updatePiecePreview();selectElement('opening',next.id);
  status('Cambiado a '+label+' · '+fmt(next.width)+' × '+fmt(next.height)+' m. Toca otro hueco o pulsa Guardar.');return true;
 }
 function onDown(e,committedTap=false){
@@ -2664,8 +2741,10 @@ function onDown(e,committedTap=false){
  if(detected){
   const door=tool==='door',height=Number($(door?'#pcDefaultDoorHeight':'#pcDefaultWindowHeight',root).value),sill=door?0:Number($('#pcDefaultSill',root).value);
   if(!(height>0&&sill>=0&&height+sill<=detected.height+1e-7))return status('Revisa la altura del hueco en Ajustes de dibujo.',true);
-  if(!confirm('Posible hueco de '+fmt(detected.width)+' m entre dos tramos. ¿Colocar '+(door?'una puerta':'una ventana')+' con esa anchura?'))return;
-  snapshot();const {width,...segment}=detected,w={...segment,id:uid()},o={id:uid(),type:tool,wallId:w.id,t:.5,width,height,sill,...(door?{swingAngle:90}:{})};current.walls.push(w);current.openings.push(o);
+  const {width,...segment}=detected,w={...segment,id:uid()},o={id:uid(),type:tool,wallId:w.id,t:.5,width,height,sill,...(door?{swingAngle:90}:{})};
+  if(openingCollision(o,[...current.walls,w],current.openings))return status('Este hueco ya está ocupado.',true);
+  snapshot();current.walls.push(w);current.openings.push(o);
+  const related=openingGapFit(current,o,openingCenter(o,w),[],.16);if(related){commitOpeningGap(current,o,related);renderScanReview()}
   pending=null;selectElement('opening',o.id);return status('Hueco encajado. Toca otro muro para colocar otro o pulsa Mover para ajustarlo.');
  }
  const hit=nearestWall(p);
@@ -2674,15 +2753,13 @@ function onDown(e,committedTap=false){
   if(hit.len<.25){status('El muro es demasiado corto.',true);return}
   const door=tool==='door',width=Number($(door?'#pcDoorWidth':'#pcOpeningWidth',root).value),height=Number($(door?'#pcDefaultDoorHeight':'#pcDefaultWindowHeight',root).value),sill=door?0:Number($('#pcDefaultSill',root).value),edge=width/(2*hit.len);
   let o={id:uid(),type:tool,wallId:hit.w.id,t:Math.max(edge,Math.min(1-edge,hit.t)),width,height,sill,...(door?{swingAngle:90}:{})};
-  if(snapEnabled&&current.background?.opacity>0&&underlay){
-   const gap=gapAtPoint(p,referenceWalls(),Math.min(.3,18/scale)),suggested=suggestOpeningOnWall(gap,hit.w,o,current.openings);
-   if(suggested&&confirm('El fondo sugiere un posible hueco de '+fmt(suggested.width)+' m. ¿Usar esta anchura y posición aproximadas?'))o=suggested;
-  }
-  if(snapEnabled){const t=nearestOpeningT(o,hit.w,current.openings,.35);if(t!==null)o.t=t}
+  const fit=snapEnabled&&openingGapFit(current,o,p,current.background&&underlay?referenceWalls():[],joinRadius());
+  if(fit)o=fit.next;
+  else if(snapEnabled){const t=nearestOpeningT(o,hit.w,current.openings,.35);if(t!==null)o.t=t}
   if(!(o.width>0&&height>0&&sill>=0)||!fits(o,hit.len)||height+sill>(hit.w.height||2.5)+1e-7){status('El hueco no cabe o se solapa. Revisa las medidas iniciales en Ajustes de dibujo.',true);return}
   snapshot();
-  current.openings.push(o);pending=null;selectElement('opening',o.id);
-  status('Hueco colocado. Toca otro muro para colocar otro o pulsa Mover para ajustarlo.');return
+  current.openings.push(o);if(fit){commitOpeningGap(current,o,fit);renderScanReview()}pending=null;selectElement('opening',o.id);
+  status(fit?'Hueco encajado · '+fmt(o.width)+' m.':'Hueco colocado. Toca otro muro para colocar otro o pulsa Mover para ajustarlo.');return
  }
 
 }
@@ -2715,10 +2792,16 @@ function onMove(e){
   const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);
   if(!w)return;
   if(!drag.moved&&Math.hypot(sx,sy)<2)return;
-  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1),t=openingDragT(o,w,drag.originalT,sx,sy);
-  if(t===o.t||!fits({...o,t},len))return;
+  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1),base={...o,width:drag.originalWidth},t=openingDragT(base,w,drag.originalT,sx,sy);
+  const raw={x:w.x1+(w.x2-w.x1)*drag.originalT+sx/scale,y:w.y1+(w.y2-w.y1)*drag.originalT+sy/scale};
+  const physical=snapEnabled&&openingPhysicalFit(current,base,raw,joinRadius());
+  if(physical){if(!drag.moved){snapshot();drag.moved=true}drag.gapFit=physical;joinGuide=physical.guide;draw();return}
+  drag.gapFit=null;
+  const fit=snapEnabled&&openingGapFit(current,{...base,t},openingCenter({...base,t},w),drag.refs,joinRadius()),next=fit?fit.next:{...base,t};
+  if(!fits(next,len))return;
+  if(next.t===o.t&&next.width===o.width){drag.gapFit=fit||null;joinGuide=fit?.guide||null;draw();return;}
   if(!drag.moved){snapshot();drag.moved=true}
-  o.t=t;draw();return;
+  drag.gapFit=fit||null;joinGuide=fit?.guide||null;Object.assign(o,{t:next.t,width:next.width});draw();return;
  }
  const w=current.walls.find(x=>x.id===drag.id);if(!w)return;
  const dx=sx/scale,dy=sy/scale,a=drag.original;
@@ -2764,7 +2847,7 @@ function onMove(e){
 function onUp(e){
  if(toolTap?.id===e.pointerId){const tap=toolTap;toolTap=null;if(e.type!=='pointercancel'&&!pinch&&tap.tool===tool&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=10)onDown(e,true);return}
  if(!drag||drag.pointer!==e.pointerId)return;
- const {kind,moved,blocked}=drag;drag=null;joinGuide=null;renderSelection();draw();
+ const {kind,moved,blocked,gapFit,id}=drag;drag=null;joinGuide=null;if(kind==='opening'&&moved&&gapFit){const o=current.openings.find(z=>z.id===id);if(o){commitOpeningGap(current,o,gapFit);renderScanReview()}}renderSelection();draw();if(kind==='opening'&&moved&&gapFit)return status('Hueco encajado · '+fmt(gapFit.next.width)+' m. Pulsa Guardar.');
  if(kind==='pan')return status('Vista desplazada. Las piezas no han cambiado.');
  if((kind==='group-move'||kind==='group-resize')&&blocked)return status('Se conserva la última posición válida para proteger muros y huecos.',true);
  if(kind==='group-move'||kind==='group-resize')return status(moved?(groupedWalls(selected?.id).some(w=>sharedWallAt(w))?'Muro compartido · se mide una sola vez. Toca fuera para fijar.':'Conjunto actualizado. Toca fuera para dejarlo colocado.'):'Arrastra el conjunto o una esquina para cambiar su tamaño.');
@@ -3360,13 +3443,13 @@ function organizeWorkspace(){
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas>');
  for(const el of initial){if(el.id==='pcModelPanel')continue;if(el.matches('.pc-underlay,details.pc-settings,.plan-creator-actions')||el.querySelector('#pcSaved'))panel('more').append(el)}
  const contextTools=document.createElement('div');contextTools.className='pc-context-tools';
- const first=$('#pcObjectQuick',root);first.before(contextTools);contextTools.append(first,$('#pcWallQuick',root),$('#pcGroupQuick',root),$('[data-pc-group-old]',root));contextTools.insertAdjacentHTML('beforeend','<div id="pcDoorPresetQuick" class="pc-door-presets" hidden>'+doorPresetButtons()+'</div><div id="pcScanQuick" class="pc-smart-tools" hidden><button type="button" class="small-button" data-pc-drawer="review" aria-expanded="false">Revisar</button></div><span id="pcContextHint">Toca una pieza para ajustarla</span>');
+ const first=$('#pcObjectQuick',root);first.before(contextTools);contextTools.append(first,$('#pcWallQuick',root),$('#pcGroupQuick',root),$('[data-pc-group-old]',root));contextTools.insertAdjacentHTML('beforeend','<button type="button" class="small-button" data-pc-opening-snap hidden title="Ajustar posición y anchura a las jambas">Encajar hueco</button><div id="pcDoorPresetQuick" class="pc-door-presets" hidden>'+doorPresetButtons()+'</div><div id="pcScanQuick" class="pc-smart-tools" hidden><button type="button" class="small-button" data-pc-drawer="review" aria-expanded="false">Revisar</button></div><span id="pcContextHint">Toca una pieza para ajustarla</span>');
  if(!calibrated()){
   const badge=document.createElement('div');badge.className='pc-draft-state pc-calibration-banner';
   badge.innerHTML='<span>Escala provisional'+(current.background.scaleDenominator?' 1:'+Number(current.background.scaleDenominator):'')+'</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v267</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v268</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -3465,6 +3548,7 @@ function onClick(e){
  if(b.dataset.pcModelTurn!==undefined){modelYaw=(modelYaw+Number(b.dataset.pcModelTurn)+360)%360;drawModel();return}
  if(b.hasAttribute('data-pc-model-image')){if(!current.walls.length&&!elements(current).some(o=>!elementInfo(o)[6]))return status('Añade piezas antes de guardar una imagen.',true);if(modelMode==='realistic'){const url=realisticModule?.capture($('#pcRealisticCanvas',root));if(!url)return status('Espera a que termine de cargar la vista realista.',true);const link=document.createElement('a');link.href=url;link.download=current.name+'_realista.png';link.click();return}const exportCanvas=document.createElement('canvas');drawModel(exportCanvas);const a=document.createElement('a');a.href=exportCanvas.toDataURL('image/png');a.download=current.name+'_3D.png';a.click();return}
  if(b.dataset.pcTraceKind){if(pending)finishPiece();const kind=b.dataset.pcTraceKind;if(tool==='trace'&&traceKind!==kind){traceKind=kind;setTool('trace');draw();return}traceKind=kind;return toggleDrawingTool('trace')}
+ if(b.hasAttribute('data-pc-opening-snap'))return snapSelectedOpening();
  if(b.dataset.pcDoorPreset)return applyDoorPreset(b.dataset.pcDoorPreset);
  
  if(b.matches('[data-pc-trace],[data-pc-detect]')){

@@ -82,3 +82,13 @@ for(const [w,h] of [[4.8,6],[6,4.8]]){
  assert.equal(JSON.stringify(mixed),before);
 }
 console.log('PASS mixed living/kitchen: four styles, orthogonal layouts, legacy classification, door clearance, sofa-TV orientation and kitchen wall placement.');
+// Compact combined room: reserve a functional sofa/TV composition before
+// optional furniture, including with a door and a window on opposite walls.
+const compactRoom=makeRoom('compact','Salón-cocina','livingKitchen',0,0,5.2,3.8);
+const compactPlan={walls:compactRoom.points.map((a,i)=>{const b=compactRoom.points[(i+1)%4];return {id:'c'+i,x1:a.x,y1:a.y,x2:b.x,y2:b.y,thickness:.15}}),openings:[{wallId:'c0',t:.23,width:.8,type:'door'},{wallId:'c2',t:.65,width:1,type:'window'}],elements:[]};
+const compactLayout=D.furnish(compactPlan,[compactRoom],catalog,'comfort');
+const compactSofa=compactLayout.items.find(o=>o.type==='sofa'),compactTV=compactLayout.items.find(o=>o.type==='tv');
+assert(compactSofa&&compactTV);assert(facing(compactSofa,compactTV)>=.68&&facing(compactTV,compactSofa)>=.68);
+for(const t of ['fridge','sink','hob','counter'])assert(compactLayout.items.some(o=>o.type===t),t);
+assert(compactLayout.items.every(o=>D.openingBoxes(compactPlan).every(z=>!D.overlaps(o,z,.02))));
+console.log('PASS compact living/kitchen with paired sofa/TV and basic appliances.');

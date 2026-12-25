@@ -89,10 +89,10 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
  for(let j=0;j<recipe.length;j++){let type=recipe[j];if(type==='bed'&&(/individual|infantil|single/.test(norm(room.name))||room.area<8))type='singleBed';if(seenExisting[type]>0){seenExisting[type]--;continue}
   const equivalent={vanity:['basin'],basin:['vanity'],shower:['rectangularShower','bath'],rectangularShower:['shower','bath'],bed:['singleBed'],singleBed:['bed'],table:['roundTable'],roundTable:['table']};
   const already=(equivalent[type]||[]).find(t=>seenExisting[t]>0);if(already){seenExisting[already]--;continue}
-  const alternatives={vanity:['basin'],rectangularShower:['shower']};
+  const alternatives={vanity:['basin'],rectangularShower:['shower'],bed:['singleBed']};
   const d=catalog[type];if(!d)continue;const base={type,width:d[2],depth:d[3],height:d[4],name:'',designerGenerated:true,designerRoom:room.key};
   const fixed=['sink','hob','fridge','washer','toilet','basin','vanity','shower','rectangularShower','bath','bidet'].includes(type),compact=profile.id==='space'&&!fixed&&(type==='table'||type==='sofa'||type==='wardrobe');if(compact||compactMixed&&!fixed&&['sofa','table','coffeeTable','wardrobe','tv'].includes(type)){base.width=Math.round(base.width*.82*100)/100;base.depth=Math.round(base.depth*.92*100)/100}
-  let best=null,bestFront=null,score=Infinity;const p=((profile.id==='comfort'?0:profile.id==='space'?1:profile.id==='storage'?2:3)+bias)%4,needWall=wallTypes.has(type);
+  let best=null,bestFront=null,score=Infinity;const pairChoices=[],findPair=type==='sofa'&&recipe.slice(j+1).includes('tv')&&catalog.tv&&![...inRoom,...placed].some(o=>o.type==='tv');const p=((profile.id==='comfort'?0:profile.id==='space'?1:profile.id==='storage'?2:3)+bias)%4,needWall=wallTypes.has(type);
   for(const cand of candidatePositions(room,base,profile,j)){
     if(!polygonFits(cand,room.points)||obstacles.some(z=>overlaps(cand,z,z.isOpening?.02:.025))||placed.some(z=>overlaps(cand,z,.09))||reserved.some(z=>overlaps(cand,z,.02)))continue;
     const kitchenPiece=kitchenTypes.includes(type);
@@ -121,7 +121,29 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
     let cost=needWall?(cand.wall?0:1.6)+edge*.6:Math.hypot(dx-.5,dy-.5)*1.3;
     const relation=relationshipCost(cand,[...inRoom,...placed]);if(!Number.isFinite(relation))continue;cost+=relation+zoningCost+(kitchenPiece?backGap*4:0);
     cost+=(p===0?dx+dy:p===1?(1-dx)+dy:p===2?dx+(1-dy):(1-dx)+(1-dy))*.65+(Math.sin((cand.x*73.1+cand.y*94.3+j*3+p)*12.7)+1)*.025;
+    if(findPair)pairChoices.push({cand,front,cost});
     if(cost<score){score=cost;best=cand;bestFront=front}
+  }
+  if(findPair&&best){
+   // Solve the sofa and TV as one composition. A compact console is tried
+   // before dropping the TV, and it must face the sofa, not the wall.
+   const tv=catalog.tv, tvBase={type:'tv',width:tv[2],depth:tv[3],height:tv[4],name:'',designerGenerated:true,designerRoom:room.key};
+   let pair=null;
+   const sofaCandidates=pairChoices.sort((a,b)=>a.cost-b.cost);
+   // Diverse positions rather than many near-identical options from one wall.
+   const diverse=[],keys=new Set();for(const q of sofaCandidates){const k=[Math.round(q.cand.x/.55),Math.round(q.cand.y/.55),Math.round(q.cand.angle/15)].join(':');if(keys.has(k))continue;keys.add(k);diverse.push(q);if(diverse.length>=60)break}
+   for(const factor of [1,.75]){
+    const target={...tvBase,width:Math.max(.85,tvBase.width*factor),depth:Math.max(.28,tvBase.depth*factor)};
+    const tvs=candidatePositions(room,target,profile,j+1).filter(t=>t.wall&&polygonFits(t,room.points)&&!obstacles.some(z=>overlaps(t,z,z.isOpening?.02:.025))&&!placed.some(z=>overlaps(t,z,.09))&&!reserved.some(z=>overlaps(t,z,.02)));
+    for(const q of diverse)for(const t of tvs){
+     const sofa=q.cand,relation=relationshipCost(t,[sofa]);if(!Number.isFinite(relation)||overlaps(t,sofa,.09)||q.front&&overlaps(t,q.front,.02))continue;
+     const span=Math.hypot(t.x-sofa.x,t.y-sofa.y);if(span<1.12)continue;
+     if([...inRoom,...placed].some(o=>kitchenTypes.includes(o.type)&&dist(o,sofa,t)<Math.min(.70,Math.min(o.width,o.depth)/2+.34)))continue;
+     const c=q.cost+relation+Math.abs(span-2.6)*.6;if(!pair||c<pair.cost)pair={...q,t,cost:c};
+    }
+    if(pair)break;
+   }
+   if(pair){best=pair.cand;bestFront=pair.front;delete pair.t.wall;placed.push(pair.t);recipe.splice(recipe.indexOf('tv',j+1),1)}
   }
   if(best){delete best.wall;placed.push(best);if(bestFront)reserved.push(bestFront);}else if(alternatives[type]?.length&&catalog[alternatives[type][0]])recipe.splice(j+1,0,alternatives[type][0]);else missing.push({room:room.name,type});
  }
@@ -140,7 +162,10 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
   // Try both ends, then the perpendicular direction and a compact alternative.
   const options=[[axis,false,kitchenFirst,false],[axis,true,kitchenFirst,false],[other,false,kitchenFirst,false],[other,true,kitchenFirst,false],[axis,false,recipe,true],[axis,true,recipe,true]];
   for(let i=0;i<options.length;i++){const [axis,reverse,order,compact]=options[i],candidate=placeRoom([...order],i%4,compact,{axis,reverse});if(!chosen||score(candidate)>score(chosen))chosen=candidate;if(i>=1&&score(chosen)>=650&&chosen.missing.length<=1)break}
- }else chosen=placeRoom([...recipe]);
+ }else {
+  chosen=placeRoom([...recipe]);
+  if(type==='living'&&['sofa','tv'].some(t=>chosen.missing.some(o=>o.type===t))){const alt=placeRoom([...recipe],1,true);const score=r=>r.placed.length+10*r.placed.filter(o=>['sofa','tv'].includes(o.type)).length;if(score(alt)>score(chosen))chosen=alt}
+ }
  if(chosen.placed.length)count[room.key]=(count[room.key]||0)+chosen.placed.length;
  furniture.push(...chosen.placed);unplaced.push(...chosen.missing);
  }

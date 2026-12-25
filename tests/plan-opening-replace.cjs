@@ -4,7 +4,7 @@ const ctx={console,document:{addEventListener(){}},addEventListener(){},Mutation
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(source.replace(/\}\)\(\);\s*$/,`window.test={
 init:plan=>{current=plan;scale=65;undoStack=[];selected=null;root=null;renderScanReview=()=>{};updatePiecePreview=()=>{};selectElement=(kind,id)=>{selected={kind,id}};status=()=>{}},
-editOpeningAt,planPieceMeasurements,convertedOpening,bindControlZoom,
+editOpeningAt,planPieceMeasurements,convertedOpening,bindControlZoom,openingGapFit,openingPhysicalFit,commitOpeningGap,
 state:()=>({undo:undoStack.slice(),selected,scale,controlZoom,panX,panY})};})();`),ctx);
 const api=ctx.test;
 const plan={id:'fixture',walls:[{id:'h',x1:0,y1:0,x2:5,y2:0,height:2.5},{id:'v',x1:5,y1:0,x2:5,y2:4,height:2.5}],elements:[],
@@ -32,3 +32,21 @@ handlers.touchend({touches:[]});handlers.touchstart(event(0,200));handlers.touch
 assert.equal(api.state().controlZoom,1);assert(!classes.has('pc-controls-zoomed'));assert(!css.has('--pc-control-zoom'));assert.equal(plan.openings.length,2);
 assert(source.includes("if((tool==='window'||tool==='door')&&editOpeningAt(p,tool))return;"));
 console.log('PASS direct door/window conversion, same opening id/dimensions, review sync, no duplicate, independent keyboard pinch.');
+
+// Magnetic width and centre on horizontal and vertical source jambs.
+const gapPlan={walls:[{id:'h',x1:0,y1:0,x2:5,y2:0,height:2.5},{id:'v',x1:5,y1:0,x2:5,y2:4,height:2.5}],elements:[],openings:[{id:'a',wallId:'h',type:'door',t:.42,width:.72,height:2.1,sill:0},{id:'b',wallId:'v',type:'window',t:.56,width:.8,height:1.2,sill:.9}],scanReview:{gaps:[{id:'gh',x1:1.5,y1:0,x2:2.5,y2:0,width:1,state:'pending'},{id:'gv',x1:5,y1:1.6,x2:5,y2:2.6,width:1,state:'pending'}]}};
+const untouched=JSON.stringify(gapPlan.walls);
+for(const [id,p] of [['a',{x:2.1,y:0}],['b',{x:5,y:2.24}]]){
+ const o=gapPlan.openings.find(z=>z.id===id),fit=api.openingGapFit(gapPlan,o,p,[],.45);assert(fit);api.commitOpeningGap(gapPlan,o,fit);assert.equal(o.width,1);assert.equal(o.scanGapId,id==='a'?'gh':'gv');assert(Math.abs(o.t-(id==='a'?.4:.525))<1e-10);
+}
+assert.equal(JSON.stringify(gapPlan.walls),untouched);assert.equal(gapPlan.openings.length,2);
+assert.equal(api.openingGapFit(gapPlan,gapPlan.openings[0],{x:3.5,y:0},[],.45),null);
+const extra={id:'extra',wallId:'h',type:'door',t:.43,width:.7,height:2.1,sill:0};
+assert.equal(api.openingGapFit(gapPlan,extra,{x:2,y:0},[],.45),null);
+gapPlan.scanReview.gaps[0].state='ignored';assert.equal(api.openingGapFit(gapPlan,gapPlan.openings[0],{x:2,y:0},[],.45),null);
+console.log('PASS magnetic opening fit, horizontal and vertical jambs, no wall edits or duplicate openings.');
+
+const split={walls:[{id:'one',x1:0,y1:0,x2:2,y2:0,height:2.5},{id:'two',x1:2.9,y1:0,x2:5,y2:0,height:2.5}],openings:[{id:'door',wallId:'one',type:'door',t:.75,width:.78,height:2.1,sill:0}]};
+const physical=api.openingPhysicalFit(split,split.openings[0],{x:2.45,y:0},.3);assert(physical&&physical.wall);assert(Math.abs(physical.next.width-.9)<1e-8);
+const originalWalls=JSON.stringify(split.walls);api.commitOpeningGap(split,split.openings[0],physical);assert.equal(split.walls.length,3);assert.equal(JSON.stringify(split.walls.slice(0,2)),originalWalls);assert.equal(split.openings[0].wallId,physical.wall.id);assert.equal(split.openings.length,1);
+console.log('PASS existing opening moves into a true gap between unchanged wall segments.');
