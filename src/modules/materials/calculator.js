@@ -1395,6 +1395,10 @@ function detail(x,i,edit=false){
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
 const messages={installCustom:'Revisa el nombre, las dimensiones y el precio de compra. Indica un precio válido (puede ser 0).',installEmpty:'Añade al menos un material a la lista para calcular su coste.',installQuantity:'Revisa cantidad, tramos, formato y merma. Para piezas, introduce unidades enteras.',aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+function measurementJob(m){
+ const name=String(m?.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ return installationJobFor(name)||(/techo|falso techo/.test(name)&&/pladur|carton yeso|yeso laminado/.test(name)?'ceiling':/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':(/(?:en|in)?solad[oa]|en solado|soleria|pavimento/.test(name)&&!/alicat/.test(name))?'tileFloor':/alicat|azulejo/.test(name)?'tileWall':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null);
+}
 function mount(){
  const root=$('#mc');if(!root||root.mc)return;
  let d=dataFor();const active=d,q=selector=>$(selector,root),form=q('#mcForm');
@@ -1875,8 +1879,7 @@ function mount(){
   if(!editing)s=initial();
   const m=measure(id);
   if(m){
-   const name=String(m.name||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-   const job=installationJobFor(name)||(/techo|falso techo/.test(name)&&/pladur|carton yeso|yeso laminado/.test(name)?'ceiling':/bloques?/.test(name)?'block':/ladrillos?/.test(name)?'brick':/pladur|carton yeso|yeso laminado/.test(name)?'drywall':/alicat|azulejo/.test(name)?'tileWall':/solado|soleria|pavimento/.test(name)?'tileFloor':/enfosc/.test(name)?'render':/enlucido|yeso/.test(name)?'gypsum':/hormigon|solera/.test(name)?'concrete':null);
+   const job=measurementJob(m);
    if(job){
     s.job=job;
     const config=d.materials.slice().reverse().find(x=>x.mcConfig?.job===job)?.mcConfig;
@@ -1892,7 +1895,7 @@ function mount(){
  }};
  refresh();
 }
-return {render,mount,purchaseQuantity,genericMaterialName};
+return {render,mount,purchaseQuantity,genericMaterialName,measurementJob};
 };
 
 globalThis.LQDDMaterialCalculator=Object.freeze({createMaterialCalculator});

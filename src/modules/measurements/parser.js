@@ -138,7 +138,7 @@ function parseMeasurementArithmetic(text,workType){
   if(!name)return hasClose||/^[\s.,;:!?]+$/.test(raw);
   // No ocultar operaciones incompletas, unidades desconocidas ni un resultado dictado aparte.
   if(/[+*×/()\-]/.test(name)||/\b(?:mas|menos|por|todo|x|dividid[a-z]*|multiplic[a-z]*|sumar|restar|parentesis|veces|metros?|milimetros?|centimetros?|ml|mm|cm|m2|m3|m²|m³|unidades?)\b/.test(name))return false;
-  const known=/\b(?:electricidad|electrica|electrico|fontaneria|cableado|cables?|tuberias?|roz[a-z]*|rodapie|canaletas?|tabique|pared|muro|techo|suelo|soleria|alicatado|zanja|pilar|bano|cocina|salon|habitacion|dormitorio|cuarto|comedor|pasillo|casa|vivienda|patio|terraza|garaje|trastero|entrada|fachada)\b/;
+  const known=/\b(?:electricidad|electrica|electrico|fontaneria|cableado|cables?|tuberias?|roz[a-z]*|rodapie|canaletas?|tabique|pared|muro|techo|suelo|ensolado|insolado|solado|soleria|pavimento|alicatado|zanja|pilar|bano|cocina|salon|habitacion|dormitorio|cuarto|comedor|pasillo|casa|vivienda|patio|terraza|garaje|trastero|entrada|fachada)\b/;
   if(!hasClose&&!known.test(name))return false;
   name=name.replace(/\b(bano|cocina|salon|habitacion|dormitorio|cuarto|tramo)\s+(?:numero\s+)?\d+\b/g,'$1');
   return /^[a-z\s]+$/.test(name)&&/[a-z]/.test(name);
@@ -218,7 +218,9 @@ function parseMeasurementArithmetic(text,workType){
 function parseMeasurementSpeech(value){
  const original=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
  const text=normalizeConstructionSpeech(value);
- const workType=/\b(?:rozas?|rosas|canaletas?)\b/.test(original)?'rozas':/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const workType=/\b(?:rozas?|rosas|canaletas?)\b/.test(original)?'rozas':/tabique|pared|muro|fabrica|pladur/.test(original)?'tabique':/suelo|solera|pavimento|(?:en|in)?solad[oa]|en solado|soleria/.test(original)?'suelo':/alicatado|alicatar|enfoscado|yeso|revestimiento/.test(original)?'alicatado':/zanja|excavacion/.test(original)?'zanja':/pilar|columna/.test(original)?'pilar':/rodapie|lineal/.test(original)?'rodapie':'generica';
+ const floorArea=/(?:en|in)?solad[oa]|en solado|soleria|pavimento/.test(original)&&text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:m²|m2|metros? cuadrados?)(?=\s|$)/i);
+ if(floorArea&&(text.match(/\d+(?:\.\d+)?/g)||[]).length===1&&!/\b(?:por|mas|menos|x|largo|ancho|espesor)\b|[+×*]/.test(text)&&Number(floorArea[1])>0)return {name:'Suelo',workType,length:0,width:0,height:0,quantity:1,unit:'m²',directTotal:Number(floorArea[1]),brick:null,estimate:null};
  const arithmetic=parseMeasurementArithmetic(text,workType);
  if(arithmetic)return {name:({rozas:'Rozas',rodapie:'Rodapié',tabique:'Muro / tabique',suelo:'Suelo',alicatado:'Alicatado',zanja:'Zanja',pilar:'Pilar'}[workType]||'Medición dictada'),workType,brick:null,estimate:null,...arithmetic};
  const brickStart=text.indexOf('ladrillo'),brickText=brickStart>=0?text.slice(brickStart):'';
