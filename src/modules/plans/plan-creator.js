@@ -1934,10 +1934,49 @@ function pdfCorridorSize(name,pts){
  if(lengths.some(l=>l<.001)||edges.some((a,i)=>{const j=(i+1)%4,b=edges[j];return Math.abs(a.x*b.x+a.y*b.y)>1e-6*lengths[i]*lengths[j]})||Math.abs(lengths[0]-lengths[2])>.001||Math.abs(lengths[1]-lengths[3])>.001)return null;
  return [Math.max(lengths[0],lengths[1]),Math.min(lengths[0],lengths[1])].map(fmt).join(' x ');
 }
+// PDF-only helpers. Preserve each room's actual contour, area and source geometry.
+function pdfRoomRows(plan,physical=physicalPlan(plan),footprints=[...physical.walls.map(w=>pdfWallPoly(w)),...pdfWallJoins(physical.walls)]){
+ return enclosures(plan.walls).map((r,i)=>({r,ref:'E'+String(i+1).padStart(2,'0'),name:plan.roomNames?.[r.key]||'Estancia '+(i+1),inner:{area:pdfUsefulArea(r,footprints),points:pdfInnerContour(r,plan.walls)}}));
+}
+function pdfRoomWarnings(plan,rows=pdfRoomRows(plan)){
+ const total=rows.reduce((s,q)=>s+q.inner.area,0),warnings=[];
+ for(const q of rows){
+  const finish=plan.roomFinishes?.[q.r.key],reasons=[];
+  if(!finish||finish==='none'||!floorFinishes[finish])reasons.push('pavimento sin definir');
+  if(total>0&&q.inner.area>total/2)reasons.push('ocupa el '+fmt(100*q.inner.area/total)+' % de la superficie útil (revisa si falta dividirla)');
+  if(!q.inner.points)reasons.push('contorno interior no disponible para listar sus lados');
+  if(reasons.length)warnings.push(q.ref+' · '+q.name+': '+reasons.join('; '));
+ }
+ return warnings;
+}
+function pdfInteriorSides(q){
+ const pts=q.inner.points;if(!pts)return 'Ver dibujo';
+ return pts.map((a,i)=>{const b=pts[(i+1)%pts.length];return fmt(Math.hypot(b.x-a.x,b.y-a.y))}).join(' / ');
+}
+function pdfElementGroups(items){
+ const groups=new Map();
+ items.forEach((o,i)=>{
+  const info=elementInfo(o),height=info[6]?null:o.height,key=JSON.stringify([o.type,elementName(o),info[1],o.width,o.depth,height]);
+  if(!groups.has(key))groups.set(key,{refs:[],name:elementName(o),category:info[1],width:o.width,depth:o.depth,height});
+  groups.get(key).refs.push(i+1);
+ });
+ return [...groups.values()].map(g=>[g.refs.join(', '),g.name,g.category,String(g.refs.length),fmt(g.width),fmt(g.depth),g.height===null?'-':fmt(g.height)]);
+}
+function pdfWrap(p,value,width,size){
+ const lines=[];let line='';
+ for(const word of String(value??'').trim().split(/\s+/)){
+  if(!word)continue;
+  const fits=v=>p.tw(v,size)*1.10<=width;
+  if(line&&fits(line+' '+word)){line+=' '+word;continue}
+  if(line){lines.push(line);line=''}
+  for(const char of word){if(line&&!fits(line+char)){lines.push(line);line=''}line+=char}
+ }
+ if(line||!lines.length)lines.push(line);return lines;
+}
 function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author='',northAngle=null,sheetNumber='01',date=new Date().toLocaleDateString('es-ES')}={}){
- const physical=physicalPlan(plan),items=elements(plan).filter(o=>elementVisible(o,plan)),rooms=enclosures(plan.walls),ink='#202b33',dimInk='#52616b',thin='#74828b',pages=[];
+ const physical=physicalPlan(plan),items=elements(plan).filter(o=>elementVisible(o,plan)),ink='#202b33',dimInk='#52616b',thin='#74828b',pages=[];
  const wallPoly=pdfWallPoly,footprints=[...physical.walls.map(w=>wallPoly(w)),...pdfWallJoins(physical.walls)];
- const roomRows=rooms.map((r,i)=>({r,ref:'E'+String(i+1).padStart(2,'0'),name:plan.roomNames?.[r.key]||'Estancia '+(i+1),inner:{area:pdfUsefulArea(r,footprints),points:pdfInnerContour(r,plan.walls)}}));
+ const roomRows=pdfRoomRows(plan,physical,footprints);
  const counts={P:0,V:0};const openingRows=physical.openings.map(o=>{const prefix=o.type==='door'?'P':'V';return {o,ref:prefix+String(++counts[prefix]).padStart(2,'0')}});
  for(const q of roomRows){q.dimensionPoints=q.inner.points?pdfDimensionContour(q.inner.points):null;q.corridorSize=q.dimensionPoints?pdfCorridorSize(q.name,q.dimensionPoints):null}
  const all=physical.walls.flatMap(w=>wallPoly(w)),points=[...all,...items.flatMap(o=>elementCorners(o))];if(!points.length)throw Error('El plano está vacío.');
@@ -1975,7 +2014,7 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
   else if(o.type==='counter'){rect(-w*.44,-h*.40,w*.88,h*.8,'#ffffff');for(let x=-w*.25;x<w*.4;x+=w*.25)p.path([tr(x,-h*.4),tr(x,h*.4)],thin,.18);p.path([tr(-w*.44,h*.30),tr(w*.44,h*.30)],thin,.2)}
  };
  const draw=(p,detailed)=>{
-  const tags=[],corridorLabels=new Set(),openingBoxes=[],wallsDraw=[],wallRefs=[],labels=[],dimLines=[],dimLabels=[],placedNumbers=[];
+  const tags=[],corridorLabels=new Set(),openingBoxes=[],wallsDraw=[],wallRefs=[],labels=[],dimLines=[],dimLabels=[],placedNumbers=[],leaderLines=[];
   const rectBox=(x,y,w,h)=>({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2}),intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
   const lineBox=(a,b,c=.4)=>({left:Math.min(a.x,b.x)-c,right:Math.max(a.x,b.x)+c,top:Math.min(a.y,b.y)-c,bottom:Math.max(a.y,b.y)+c});
   const hits=(a,b,r)=>{if(!intersects(lineBox(a,b,0.01),r))return false;let lo=0,hi=1;for(const [v,d,l,h] of [[a.x,b.x-a.x,r.left,r.right],[a.y,b.y-a.y,r.top,r.bottom]]){if(Math.abs(d)<1e-8){if(v<l||v>h)return false;continue}const x=(l-v)/d,y=(h-v)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false}return true};
@@ -2007,13 +2046,54 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
     if(pos){const a=angle*Math.PI/180;p.text(pos.v.x-Math.sin(a),pos.v.y+Math.cos(a),label,3.2,{align:'center',angle,bold:true,white:angle===0});labels.push(pos.b);break}
    }
   }
-  // Place room labels before dimensions and register their actual text rectangles.
-  for(const q of roomRows){const r=q.r,area=fmt(q.inner.area)+' m² útiles',name=q.name+(detailed&&q.corridorSize?' · '+q.corridorSize+' m':''),labelW=Math.max(p.tw(name,3.6),p.tw(area,3.2))+2,labelH=9,b=pdfPolygonBounds(r.points),c=roomCenter(r.points),proposals=[c];for(let i=1;i<10;i++)for(let j=1;j<10;j++)proposals.push({x:b.left+(b.right-b.left)*i/10,y:b.top+(b.bottom-b.top)*j/10});
-   const itemBoxes=detailed?[]:items.map(o=>pdfPolygonBounds(elementCorners(o).map(map)));const valid=(v,w,h)=>{const box=rectBox(v.x,v.y,w,h);return insidePage(box)&&!openingBoxes.concat(wallBoxes,labels,itemBoxes).some(z=>intersects(box,z))&&elementCorners({x:(v.x-210)/k+(B.left+B.right)/2,y:(v.y-139)/k+(B.top+B.bottom)/2,width:w/k,depth:h/k,angle:0}).every(a=>containsPoint(a,r.points))};
-   const pp=proposals.map(map).sort((a,b)=>Math.hypot(a.x-map(c).x,a.y-map(c).y)-Math.hypot(b.x-map(c).x,b.y-map(c).y));let pos=pp.find(v=>valid(v,labelW,labelH));if(pos){p.text(pos.x,pos.y-1,name,3.6,{align:'center',bold:true,white:true});p.text(pos.x,pos.y+3.2,area,3.2,{align:'center',white:true});labels.push(rectBox(pos.x,pos.y,labelW,labelH));if(detailed&&q.corridorSize)corridorLabels.add(q)}else{pos=pp.find(v=>valid(v,9,4));if(pos){p.text(pos.x,pos.y+1,q.ref,3.2,{align:'center',bold:true,white:true});labels.push(rectBox(pos.x,pos.y,9,4))}}
+  // Room names and useful areas must never degrade to a bare reference.
+  // Search clear interior space at graduated text sizes; use a referenced callout when needed.
+  const itemBoxes=detailed?[]:items.map(o=>pdfPolygonBounds(elementCorners(o).map(map))),outer=pdfPolygonBounds(points.map(map));
+  const pendingLabels=[];
+  const fromPage=v=>({x:(v.x-210)/k+(B.left+B.right)/2,y:(v.y-139)/k+(B.top+B.bottom)/2});
+  const labelLayout=(q,size,width)=>{const title=q.ref+' · '+q.name+(detailed&&q.corridorSize?' · '+q.corridorSize+' m':''),area=fmt(q.inner.area)+' m² útiles',small=Math.max(2.5,size-.35),lines=pdfWrap(p,title,width,size),w=Math.max(...lines.map(t=>p.tw(t,size)*1.10),p.tw(area,small)*1.10)+3,h=lines.length*(size+1)+small+3;return {lines,area,size,small,w,h}};
+  const labelClear=box=>insidePage(box)&&!openingBoxes.concat(wallBoxes,labels).some(z=>intersects(box,z))&&!leaderLines.some(([a,b])=>hits(a,b,box));
+  const paintLabel=(pos,layout,anchor=null)=>{
+   const {w,h,lines,size,small,area}=layout,box=rectBox(pos.x,pos.y,w,h);
+   if(anchor){const dx=pos.x-anchor.x,dy=pos.y-anchor.y,t=1/Math.max(Math.abs(dx)/(w/2),Math.abs(dy)/(h/2),1),tip={x:pos.x-dx*t,y:pos.y-dy*t};p.path([anchor,tip],dimInk,.19);p.ellipse(anchor.x,anchor.y,.65,.65,dimInk,'#ffffff');leaderLines.push([anchor,tip]);p.box(box.left,box.top,w,h,thin,.15,'#ffffff')}
+   else p.box(box.left,box.top,w,h,'#ffffff',0,'#ffffff');
+   let y=box.top+size+1;for(const line of lines){p.text(pos.x,y,line,size,{align:'center',bold:true});y+=size+1}
+   p.text(pos.x,y+small*.1,area,small,{align:'center'});labels.push(box);
+  };
+  for(const q of roomRows){
+   const r=q.r,b=pdfPolygonBounds(r.points),c=roomCenter(r.points),proposals=[c];
+   for(let i=1;i<16;i++)for(let j=1;j<16;j++)proposals.push({x:b.left+(b.right-b.left)*i/16,y:b.top+(b.bottom-b.top)*j/16});
+   const center=map(c),pp=proposals.map(map).filter(v=>containsPoint(fromPage(v),r.points)).sort((a,b)=>Math.hypot(a.x-center.x,a.y-center.y)-Math.hypot(b.x-center.x,b.y-center.y));
+   const candidates=[...new Set([52,40,30,23,17])];
+   let chosen;
+   const valid=(v,l,avoidFurniture=true)=>{const box=rectBox(v.x,v.y,l.w,l.h);return labelClear(box)&&(!avoidFurniture||!itemBoxes.some(z=>intersects(box,z)))&&[{x:box.left,y:box.top},{x:box.right,y:box.top},{x:box.right,y:box.bottom},{x:box.left,y:box.bottom}].every(t=>containsPoint(fromPage(t),r.points))};
+   for(const size of [3.6,3.2,2.9,2.65]){for(const width of candidates){const l=labelLayout(q,size,width),v=pp.find(v=>valid(v,l));if(v){chosen={v,l};break}}if(chosen)break}
+   if(chosen){paintLabel(chosen.v,chosen.l);if(detailed&&q.corridorSize)corridorLabels.add(q)}
+   else pendingLabels.push({q,pp,center,valid});
+  }
+  for(const {q,pp,center,valid} of pendingLabels){
+   const anchor=pp[0]||center,space=detailed?22:5;let chosen;
+   // Right and bottom of the plotted footprint stay free of the general top/left dimensions.
+   for(const size of [3.3,3,2.65]){for(const width of [46,32,23]){
+    const l=labelLayout(q,size,width),spots=[];
+    for(let x=15+l.w/2;x<390-l.w/2;x+=4)for(let y=31+l.h/2;y<240-l.h/2;y+=4){const box=rectBox(x,y,l.w,l.h);if(box.left>=outer.right+space||box.top>=outer.bottom+space)spots.push({x,y})}
+    spots.sort((a,b)=>Math.hypot(a.x-anchor.x,a.y-anchor.y)-Math.hypot(b.x-anchor.x,b.y-anchor.y));
+    const v=spots.find(v=>{const box=rectBox(v.x,v.y,l.w,l.h);return labelClear(box)&&!itemBoxes.some(z=>intersects(box,z))&&!labels.some(z=>hits(anchor,v,z))});
+    if(v){chosen={v,l,leader:true};break}
+   }if(chosen)break}
+   // If the sheet has no margin, a white-backed label over furniture is safer than omitting the name.
+   if(!chosen)for(const size of [3.2,2.9,2.65]){for(const width of [40,30,23,17]){const l=labelLayout(q,size,width),v=pp.find(v=>valid(v,l,false));if(v){chosen={v,l};break}}if(chosen)break}
+   if(!chosen){
+    const l=labelLayout(q,2.65,33),spots=[];for(let x=15+l.w/2;x<390-l.w/2;x+=4)for(let y=31+l.h/2;y<240-l.h/2;y+=4)spots.push({x,y});
+    spots.sort((a,b)=>Math.hypot(a.x-anchor.x,a.y-anchor.y)-Math.hypot(b.x-anchor.x,b.y-anchor.y));
+    const v=spots.find(v=>{const box=rectBox(v.x,v.y,l.w,l.h);return labelClear(box)&&box.left>outer.left-2&&box.top>outer.top-2&&!labels.some(z=>hits(anchor,v,z))});
+    if(v)chosen={v,l,leader:true};
+   }
+   if(!chosen)throw Error('No hay espacio legible para '+q.ref+' · '+q.name+'. Revisa la distribución de la hoja.');
+   paintLabel(chosen.v,chosen.l,chosen.leader?anchor:null);if(detailed&&q.corridorSize)corridorLabels.add(q);
   }
   // Furniture is keyed with the SAME order as the schedule; use a clear numbered circle.
-  if(!detailed)items.forEach((o,i)=>{const v=P(o.x,o.y),label=String(i+1),radius=Math.max(2.6,p.tw(label,2.8)/2+.7),r=radius*2+.6;let pos;for(const offset of [0,5,9,13,17,22]){const candidates=offset===0?[v]:Array.from({length:8},(_,j)=>({x:v.x+offset*Math.cos(j*Math.PI/4),y:v.y+offset*Math.sin(j*Math.PI/4)}));pos=candidates.find(a=>{const b=rectBox(a.x,a.y,r,r);return insidePage(b)&&!labels.concat(placedNumbers,openingBoxes,wallBoxes).some(z=>intersects(b,z))});if(pos)break}if(pos){if(Math.hypot(pos.x-v.x,pos.y-v.y)>3)p.path([v,pos],thin,.15);p.ellipse(pos.x,pos.y,radius,radius,ink,'#ffffff');p.text(pos.x,pos.y+.95,label,2.8,{align:'center',bold:true});placedNumbers.push(rectBox(pos.x,pos.y,r,r))}});
+  if(!detailed)items.forEach((o,i)=>{const v=P(o.x,o.y),label=String(i+1),radius=Math.max(2.6,p.tw(label,2.8)/2+.7),r=radius*2+.6;let pos;for(const offset of [0,5,9,13,17,22]){const candidates=offset===0?[v]:Array.from({length:8},(_,j)=>({x:v.x+offset*Math.cos(j*Math.PI/4),y:v.y+offset*Math.sin(j*Math.PI/4)}));pos=candidates.find(a=>{const b=rectBox(a.x,a.y,r,r);return insidePage(b)&&!labels.concat(placedNumbers,openingBoxes,wallBoxes).some(z=>intersects(b,z))&&!leaderLines.some(([a,c])=>hits(a,c,b))});if(pos)break}if(pos){if(Math.hypot(pos.x-v.x,pos.y-v.y)>3)p.path([v,pos],thin,.15);p.ellipse(pos.x,pos.y,radius,radius,ink,'#ffffff');p.text(pos.x,pos.y+.95,label,2.8,{align:'center',bold:true});placedNumbers.push(rectBox(pos.x,pos.y,r,r))}});
   // Interior dimensions use actual inner contour. Reject any placement crossing a swing,
   // another label or wall; try alternate offsets and the opposite room edge instead.
   if(detailed)for(const q of roomRows){if(!q.dimensionPoints||corridorLabels.has(q))continue;const pts=q.dimensionPoints.map(map),done=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b.x-a.x,b.y-a.y);if(l<12)continue;const ux=(b.x-a.x)/l,uy=(b.y-a.y)/l,nx=-uy,ny=ux;if(done.some(z=>Math.abs(z.l-l)<.2&&Math.abs(z.ux*ux+z.uy*uy)>.999))continue;const label=fmt(l/k),lw=p.tw(label,3.2)+1.2;
@@ -2021,7 +2101,7 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
     if(!insidePage(box)||obstacles.some(z=>intersects(box,z)||segs.some(([u,v])=>hits(u,v,z))))continue;
     // Avoid placing a long dimension on the other side of a concave room.
     if(![.12,.3,.5,.7,.88].every(t=>containsPoint({x:(A.x+(Z.x-A.x)*t-210)/k+(B.left+B.right)/2,y:(A.y+(Z.y-A.y)*t-139)/k+(B.top+B.bottom)/2},q.r.points)))continue;
-    const u={x:A.x+ux*.8,y:A.y+uy*.8},v={x:Z.x-ux*.8,y:Z.y-uy*.8};if(wallBoxes.some(z=>hits(u,v,z))||dimLines.some(([x,y])=>hits(x,y,box)))continue;dimension(p,a,b,off,label);done.push({l,ux,uy});dimLabels.push(box);dimLines.push(...segs);break;
+    const u={x:A.x+ux*.8,y:A.y+uy*.8},v={x:Z.x-ux*.8,y:Z.y-uy*.8};if(wallBoxes.some(z=>hits(u,v,z))||dimLines.concat(leaderLines).some(([x,y])=>hits(x,y,box)))continue;dimension(p,a,b,off,label);done.push({l,ux,uy});dimLabels.push(box);dimLines.push(...segs);break;
    }
   }}
   // Exterior chains anchor every outside opening jamb and partition end to the overall axis.
@@ -2059,18 +2139,34 @@ function buildTechnicalPlanPdf(plan,{projectName='',address='',client='',author=
  };
  draw(page('PLANTA DE DISTRIBUCIÓN','1:'+den,'Muros, huecos, superficie útil interior y mobiliario numerado. Cotas generales entre ejes.'),false);
  draw(page('PLANTA ACOTADA','1:'+den,'Cotas interiores y cadenas exteriores en metros. P = puerta; V = ventana.'),true);
- const totalUseful=roomRows.reduce((sum,q)=>sum+q.inner.area,0),insideSides=q=>{if(q.corridorSize)return q.corridorSize;const pts=q.dimensionPoints;if(!pts)return 'Ver dibujo';const nums=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],v=fmt(Math.hypot(b.x-a.x,b.y-a.y));if(!nums.includes(v))nums.push(v)}return nums.join(' / ')};
- const schedules=[['ESTANCIAS',['Ref.','Nombre','Útil interior (m²)','Perímetro ejes (m)','Pavimento','Lados interiores (m)'],[...roomRows.map(q=>[q.ref,q.name,fmt(q.inner.area),fmt(q.r.perimeter),floorFinishes[plan.roomFinishes?.[q.r.key]]?.[0]||'Sin definir',insideSides(q)]),['','TOTAL ÚTIL',fmt(totalUseful),'','','']],[20,90,54,55,60,109]],['MUROS Y TABIQUES',['Ref.','Elemento','Longitud (m)','Altura (m)','Grosor (m)','Neto (m²)'],physical.walls.map((w,i)=>{const l=Math.hypot(w.x2-w.x1,w.y2-w.y1),h=w.height||2.5,net=l*h-physical.openings.filter(o=>o.wallId===w.id).reduce((a,o)=>a+o.width*(o.height||(o.type==='door'?2.1:1.2)),0);return ['M'+(i+1),w.name||(w.kind==='partition'?'Tabique':'Muro'),fmt(l),fmt(h),fmt(w.thickness||.15),fmt(Math.max(0,net))]})],['CARPINTERÍAS',['Ref.','Elemento','Muro','Ancho (m)','Alto (m)','Alféizar (m)','Inicio desde eje (m)'],openingRows.map(({o,ref})=>{const w=physical.walls.find(w=>w.id===o.wallId),len=w?Math.hypot(w.x2-w.x1,w.y2-w.y1):0;return [ref,o.name||(o.type==='door'?'Puerta':'Ventana'),'M'+(physical.walls.findIndex(w=>w.id===o.wallId)+1),fmt(o.width),fmt(o.height||(o.type==='door'?2.1:1.2)),fmt(o.sill||0),fmt(Math.max(0,o.t*len-o.width/2))]}),[20,91,36,55,53,54,79]],['ELEMENTOS',['Ref.','Elemento','Categoría','Ancho (m)','Fondo (m)','Alto (m)'],items.map((o,i)=>[String(i+1),elementName(o),elementInfo(o)[1],fmt(o.width),fmt(o.depth),elementInfo(o)[6]?'-':fmt(o.height)])]];
+ const totalUseful=roomRows.reduce((sum,q)=>sum+q.inner.area,0),insideSides=pdfInteriorSides;
+ const schedules=[['ESTANCIAS',['Ref.','Nombre','Útil interior (m²)','Perímetro ejes (m)','Pavimento','Lados interiores (m)'],[...roomRows.map(q=>[q.ref,q.name,fmt(q.inner.area),fmt(q.r.perimeter),floorFinishes[plan.roomFinishes?.[q.r.key]]?.[0]||'Sin definir',insideSides(q)]),['','TOTAL ÚTIL',fmt(totalUseful),'','','']],[20,90,54,55,60,109]],['MUROS Y TABIQUES',['Ref.','Elemento','Longitud (m)','Altura (m)','Grosor (m)','Neto (m²)'],physical.walls.map((w,i)=>{const l=Math.hypot(w.x2-w.x1,w.y2-w.y1),h=w.height||2.5,net=l*h-physical.openings.filter(o=>o.wallId===w.id).reduce((a,o)=>a+o.width*(o.height||(o.type==='door'?2.1:1.2)),0);return ['M'+(i+1),w.name||(w.kind==='partition'?'Tabique':'Muro'),fmt(l),fmt(h),fmt(w.thickness||.15),fmt(Math.max(0,net))]})],['CARPINTERÍAS',['Ref.','Elemento','Muro','Ancho (m)','Alto (m)','Alféizar (m)','Inicio desde eje (m)'],openingRows.map(({o,ref})=>{const w=physical.walls.find(w=>w.id===o.wallId),len=w?Math.hypot(w.x2-w.x1,w.y2-w.y1):0;return [ref,o.name||(o.type==='door'?'Puerta':'Ventana'),'M'+(physical.walls.findIndex(w=>w.id===o.wallId)+1),fmt(o.width),fmt(o.height||(o.type==='door'?2.1:1.2)),fmt(o.sill||0),fmt(Math.max(0,o.t*len-o.width/2))]}),[20,91,36,55,53,54,79]],['ELEMENTOS',['Referencias','Elemento','Categoría','Cantidad','Ancho (m)','Fondo (m)','Alto (m)'],pdfElementGroups(items),[83,88,60,37,40,40,40]]];
  let p=null,y=34;const defaults=[24,120,67,61,61,55];const tablePage=()=>{p=page('CUADROS DE MEDICIONES','S/E','Útil interior: superficie del recinto descontando huellas de muros. Huecos: inicio medido desde el origen del muro.');y=34};
  const head=(title,headers,widths)=>{p.text(15,y+4,title,4.3,{bold:true});y+=9;let x=15;for(let i=0;i<widths.length;i++){p.box(x,y,widths[i],7,thin,.15,'#e9edf0');p.text(x+2,y+4.8,headers[i],3.2,{bold:true});x+=widths[i]}y+=7};
- for(const [title,headers,rows,widths=defaults] of schedules){if(!rows.length)continue;if(!p||y>231||(rows.length<=8&&y+16+rows.length*6.2>252))tablePage();head(title,headers,widths);for(let i=0;i<rows.length;i++){if(y+6.2>252){tablePage();head(title+' (continuación)',headers,widths)}let x=15;const total=rows[i][1]==='TOTAL ÚTIL';rows[i].forEach((v,j)=>{p.box(x,y,widths[j],6.2,'#c5ced4',.12,total?'#e2edf0':i%2?'#f7f9fa':'#ffffff');p.text(x+2,y+4.3,clipText(p,v,widths[j]-4,3.2),3.2,{bold:total});x+=widths[j]});y+=6.2}y+=7}
+ // Wrap all cell content, especially repeated sides and grouped furniture references.
+ for(const [title,headers,rows,widths=defaults] of schedules){
+  if(!rows.length)continue;
+  const measurePage=p||planPdfPage(),wrapped=rows.map(row=>row.map((v,j)=>pdfWrap(measurePage,v,widths[j]-4,3.2)));
+  const rowHeight=lines=>Math.max(6.2,Math.max(...lines.map(cell=>cell.length))*4.2+2);
+  if(!p||y+16+Math.min(190,rowHeight(wrapped[0]))>252||(rows.length<=8&&y+16+wrapped.reduce((sum,row)=>sum+rowHeight(row),0)>252))tablePage();
+  head(title,headers,widths);
+  for(let i=0;i<rows.length;i++){
+   const total=rows[i][1]==='TOTAL ÚTIL',lines=wrapped[i],length=Math.max(...lines.map(cell=>cell.length));let offset=0;
+   while(offset<length){
+    const remaining=length-offset,whole=Math.max(6.2,remaining*4.2+2);if(y+whole>252&&y>65){tablePage();head(title+' (continuación)',headers,widths)}
+    const count=Math.max(1,Math.min(remaining,Math.floor((252-y-2)/4.2))),height=Math.max(6.2,count*4.2+2);let x=15;
+    lines.forEach((cell,j)=>{p.box(x,y,widths[j],height,'#c5ced4',.12,total?'#e2edf0':i%2?'#f7f9fa':'#ffffff');cell.slice(offset,offset+count).forEach((v,n)=>p.text(x+2,y+4.3+n*4.2,v,3.2,{bold:total}));x+=widths[j]});
+    y+=height;offset+=count;if(offset<length){tablePage();head(title+' (continuación)',headers,widths)}
+   }
+  }y+=7;
+ }
  const count=String(pages.length).padStart(2,'0');pages.forEach((p,i)=>p.text(326,284,'Hoja '+String(i+1).padStart(2,'0')+'/'+count,3.5,{bold:true}));
  return planPdfBytes(pages);
 }
 function printPlan(){
  if(!ensureCalibrated())return;if(!current.walls.length&&!elements(current).length)return status('Añade elementos antes de descargar el PDF.',true);
  const key='lqdd-plan-pdf-meta:'+projectId,project=window.LQDDPlanCreatorProjectData?.()||{};let prior={};try{prior=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
- const download=meta=>{try{const bytes=buildTechnicalPlanPdf(current,{projectName:project.name||window.LQDDPlanCreatorProjectName?.()||'',...meta});const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=(current.name||'Plano').replace(/[\\/:*?"<>|]/g,'-')+'_tecnico.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status('Plano PDF vectorial descargado. Imprime al 100 % para conservar la escala.')}catch(err){console.error('Exportación PDF',err);status('No se pudo generar el PDF técnico. '+err.message,true)}};
+ const download=meta=>{try{const warnings=pdfRoomWarnings(current);if(warnings.length&&!confirm('Revisa estas estancias antes de exportar:\n\n'+warnings.join('\n')+'\n\n¿Descargar igualmente el PDF?')){status('Exportación cancelada. Revisa las estancias indicadas.');return}const bytes=buildTechnicalPlanPdf(current,{projectName:project.name||window.LQDDPlanCreatorProjectName?.()||'',...meta});const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=(current.name||'Plano').replace(/[\\/:*?"<>|]/g,'-')+'_tecnico.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status('Plano PDF vectorial descargado. Imprime al 100 % para conservar la escala.')}catch(err){console.error('Exportación PDF',err);status('No se pudo generar el PDF técnico. '+err.message,true)}};
  const meta={address:prior.address??project.address??'',client:prior.client||'',author:prior.author||'',northAngle:prior.northAngle??null};
  const d=document.createElement('dialog');d.className='dialog';d.style.maxWidth='min(440px,95vw)';d.innerHTML='<form method="dialog"><h3>Datos del PDF técnico</h3><label>Dirección<input name="address" maxlength="120" value="'+safe(meta.address)+'"></label><label>Cliente<input name="client" maxlength="80" value="'+safe(meta.client)+'"></label><label>Autor<input name="author" maxlength="80" value="'+safe(meta.author)+'"></label><label>Norte (grados desde arriba, sentido horario)<input name="northAngle" type="number" min="0" max="360" step="1" placeholder="Sin orientar" value="'+safe(meta.northAngle??'')+'"></label><p class="field-help">Datos opcionales. Si no conoces el norte real, déjalo sin orientar.</p><div class="dialog-actions"><button type="button" class="secondary-button" data-cancel>Cancelar</button><button type="submit" class="primary-button">Descargar PDF</button></div></form>';
  document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.querySelector('[data-cancel]').onclick=()=>d.close();d.querySelector('form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.currentTarget),a=String(f.get('northAngle')||'');const data={address:String(f.get('address')||''),client:String(f.get('client')||''),author:String(f.get('author')||''),northAngle:a===''?null:Number(a)%360};try{localStorage.setItem(key,JSON.stringify(data))}catch{}d.close();download(data)};
