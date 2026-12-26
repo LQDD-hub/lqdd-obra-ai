@@ -101,7 +101,7 @@
 #planCreatorMount [data-pc-panel="model"] #pcModelPanel.pc-human-tour{gap:4px}
 #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{order:0;flex:none;height:clamp(210px,calc(100dvh - 265px),850px);min-height:210px;max-height:none}
 #planCreatorMount #pcModelPanel.pc-human-tour #pcEyeWalk{order:1;margin:0}
-#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticEdit{order:2;margin:0;padding:5px;gap:4px;border-radius:9px}
+#planCreatorMount #pcModelPanel.pc-overview-edit #pcRealisticEdit{order:2;margin:0;padding:5px;gap:4px;border-radius:9px}
 #planCreatorMount #pcModelPanel.pc-human-tour .pc-model-modes,
 #planCreatorMount #pcModelPanel.pc-human-tour .pc-model-room,
 #planCreatorMount #pcModelPanel.pc-human-tour .pc-realistic-eye,
@@ -111,17 +111,17 @@
 #planCreatorMount #pcModelPanel.pc-human-tour .pc-model-controls,
 #planCreatorMount #pcModelPanel.pc-human-tour .pc-model-help{order:3;flex:none}
 #planCreatorMount #pcModelPanel.pc-human-tour :is(.pc-model-modes,.pc-model-room,.pc-realistic-eye,#pcRealisticNotice,#pcModelSummary,.pc-model-zoom,.pc-model-controls,.pc-model-help){display:none!important}
-#planCreatorMount #pcModelPanel.pc-human-tour :is(.pc-real-edit-top,.pc-real-edit-actions){gap:4px}
-#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
-#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr)) 34px}
-#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-#planCreatorMount #pcModelPanel.pc-human-tour :is(.pc-real-edit-top,.pc-real-edit-actions) button{font-size:clamp(10px,2.9vw,13px);line-height:1.15;min-height:42px;padding:3px 2px;white-space:nowrap;letter-spacing:0}
-#planCreatorMount #pcModelPanel.pc-human-tour [data-pc-real-edit="cancel"]{font-size:20px}
-#planCreatorMount #pcModelPanel.pc-human-tour [data-pc-real-edit="move"][aria-pressed="true"]{background:#176857;border-color:#76edc7;color:#e4fff6;box-shadow:inset 0 0 0 1px #76edc7}
-#planCreatorMount #pcModelPanel.pc-human-tour [data-pc-real-edit="add"][aria-pressed="false"]{background:#1d3448;border-color:#4a6478;color:#f2f6fa;box-shadow:none}
-#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticActions{gap:4px}
-#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticSelected{font-size:13px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticEditStatus{font-size:11px;line-height:1.25}
+#planCreatorMount #pcModelPanel.pc-overview-edit :is(.pc-real-edit-top,.pc-real-edit-actions){gap:4px}
+#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr)) 34px}
+#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#planCreatorMount #pcModelPanel.pc-overview-edit :is(.pc-real-edit-top,.pc-real-edit-actions) button{font-size:clamp(10px,2.9vw,13px);line-height:1.15;min-height:42px;padding:3px 2px;white-space:nowrap;letter-spacing:0}
+#planCreatorMount #pcModelPanel.pc-overview-edit [data-pc-real-edit="cancel"]{font-size:20px}
+#planCreatorMount #pcModelPanel.pc-overview-edit [data-pc-real-edit="move"][aria-pressed="true"]{background:#176857;border-color:#76edc7;color:#e4fff6;box-shadow:inset 0 0 0 1px #76edc7}
+#planCreatorMount #pcModelPanel.pc-overview-edit [data-pc-real-edit="add"][aria-pressed="false"]{background:#1d3448;border-color:#4a6478;color:#f2f6fa;box-shadow:none}
+#planCreatorMount #pcModelPanel.pc-overview-edit #pcRealisticActions{gap:4px}
+#planCreatorMount #pcModelPanel.pc-overview-edit #pcRealisticSelected{font-size:13px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#planCreatorMount #pcModelPanel.pc-overview-edit #pcRealisticEditStatus{font-size:11px;line-height:1.25}
 @media(max-height:500px) and (orientation:landscape){
  #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(185px,53dvh,270px);min-height:185px}
 }
@@ -134,7 +134,7 @@
 #planCreatorMount #pcRealisticEdit .pc-real-edit-wall{grid-template-columns:minmax(0,.68fr) minmax(0,.9fr) minmax(0,1.15fr) auto;gap:4px;font-size:11px}
 #planCreatorMount #pcRealisticEdit .pc-real-edit-wall :is(input,select,button){min-height:38px;padding:3px 4px;font-size:12px}
 #planCreatorMount #pcRealisticEdit #pcWallPaint{padding:2px}
-#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticWallActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 350px),780px)}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticWallActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 350px),780px)}
 @media(max-width:350px){#planCreatorMount #pcRealisticEdit .pc-wall-palette{grid-template-columns:repeat(10,minmax(0,1fr))}}
 #planCreatorMount .pc-lintel{margin-top:12px;padding:10px;border:1px solid #536a7b;border-radius:10px}
 #planCreatorMount .pc-lintel summary{font-weight:700;cursor:pointer;padding:7px 0}
@@ -144,10 +144,10 @@
 #planCreatorMount .pc-lintel :is(button,a){display:block;margin-top:8px;white-space:normal}
 
 /* Más acabados, controles de interiorismo compactos en móvil. */
-#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top{grid-template-columns:repeat(5,minmax(0,1fr))}
-#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 30px}
+#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top{grid-template-columns:repeat(5,minmax(0,1fr))}
+#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 30px}
 #planCreatorMount #pcRealisticFloorActions label{display:grid;gap:4px}
-#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 340px),780px)}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 340px),780px)}
 #planCreatorMount #pcRealisticEdit [hidden]{display:none!important}
 
 /* Keep a permanent, compact 360° camera bar inside the human editor. */
@@ -158,19 +158,19 @@
 #planCreatorMount #pcRealisticCameraPanel[hidden]{display:none!important}
 #planCreatorMount #pcRealisticCameraPanel button{min-width:0;min-height:40px;font-size:12px;padding:4px}
 #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 310px),850px)}
-#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 425px),780px);min-height:170px}
-#planCreatorMount #pcModelPanel.pc-human-tour.pc-human-camera-open #pcRealisticCanvas{height:clamp(185px,calc(100dvh - 360px),730px);min-height:185px}
-#planCreatorMount #pcModelPanel.pc-human-tour.pc-human-camera-open:has(#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(160px,calc(100dvh - 475px),650px);min-height:160px}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 425px),780px);min-height:170px}
+#planCreatorMount #pcModelPanel.pc-overview-edit.pc-human-camera-open #pcRealisticCanvas{height:clamp(185px,calc(100dvh - 360px),730px);min-height:185px}
+#planCreatorMount #pcModelPanel.pc-overview-edit.pc-human-camera-open:has(#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(160px,calc(100dvh - 475px),650px);min-height:160px}
 @media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(170px,48dvh,250px);min-height:170px}}
 
 /* The joystick floats in the lower-left corner of the room without shrinking the view.
    Only the round control intercepts touches; the rest of the canvas stays usable. */
 #planCreatorMount #pcRealisticStage{position:relative;width:100%;min-width:0;order:0}
 #planCreatorMount #pcRealisticStage:has(#pcRealisticCanvas[hidden]){display:none!important}
-#planCreatorMount #pcEyeWalk{position:absolute;inset:auto 10px 10px 10px;display:flex;align-items:flex-end;justify-content:flex-start;gap:8px;margin:0;pointer-events:none;z-index:2}
+#planCreatorMount #pcEyeWalk{position:absolute;inset:auto 10px 10px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:0;pointer-events:none;z-index:2}
 #planCreatorMount .pc-joystick-wrap{display:grid;justify-items:center;gap:2px;flex:none}
-#planCreatorMount #pcEyeJoystick{position:relative;display:block;width:68px;height:68px;min-width:68px;min-height:68px;padding:0;border:2px solid rgba(255,255,255,.72);border-radius:50%;background:rgba(10,25,40,.64);box-shadow:0 2px 8px #0005,inset 0 0 0 1px #ffffff18;touch-action:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;color:#fff;overflow:visible}
-#planCreatorMount #pcEyeJoystick:focus-visible{outline:3px solid #ffc96c;outline-offset:3px}
+#planCreatorMount :is(#pcEyeJoystick,#pcEyeLookJoystick){position:relative;display:block;width:68px;height:68px;min-width:68px;min-height:68px;padding:0;border:2px solid rgba(255,255,255,.72);border-radius:50%;background:rgba(10,25,40,.64);box-shadow:0 2px 8px #0005,inset 0 0 0 1px #ffffff18;touch-action:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;color:#fff;overflow:visible}
+#planCreatorMount :is(#pcEyeJoystick,#pcEyeLookJoystick):focus-visible{outline:3px solid #ffc96c;outline-offset:3px}
 #planCreatorMount .pc-joystick-knob{position:absolute;display:block;width:44%;height:44%;left:calc(50% + var(--joy-x,0%));top:calc(50% + var(--joy-y,0%));transform:translate(-50%,-50%);border:2px solid #ffe3a2;border-radius:50%;background:#dbab55;box-shadow:0 2px 6px #0007;pointer-events:none}
 #planCreatorMount .pc-joystick-active .pc-joystick-knob{background:#ffcb78}
 #planCreatorMount .pc-joy-arrow{position:absolute;font-size:12px;line-height:1;pointer-events:none}
@@ -178,14 +178,25 @@
 #planCreatorMount .pc-joy-down{bottom:6px;left:50%;transform:translateX(-50%)}
 #planCreatorMount .pc-joy-left{left:6px;top:50%;transform:translateY(-50%)}
 #planCreatorMount .pc-joy-right{right:6px;top:50%;transform:translateY(-50%)}
-#planCreatorMount #pcEyeJoystickLabel,#planCreatorMount #pcEyeWalkStatus:not(:empty){font-size:11px;line-height:1.2;color:#fff;background:#142b40c9;border-radius:5px;padding:3px 6px}
-#planCreatorMount #pcEyeWalkStatus{position:absolute;right:0;bottom:0;max-width:calc(100% - 86px);text-align:right}
+#planCreatorMount #pcEyeJoystickLabel,#planCreatorMount #pcEyeLookLabel,#planCreatorMount #pcEyeWalkStatus:not(:empty){font-size:11px;line-height:1.2;color:#fff;background:#142b40c9;border-radius:5px;padding:3px 6px}
+#planCreatorMount #pcEyeWalkStatus{position:absolute;left:50%;transform:translateX(-50%);bottom:0;max-width:calc(100% - 148px);text-align:center}
 #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticStage{flex:none}
-@media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcEyeJoystick{width:60px;height:60px;min-width:60px;min-height:60px}}
+@media(max-height:500px) and (orientation:landscape){#planCreatorMount :is(#pcEyeJoystick,#pcEyeLookJoystick){width:60px;height:60px;min-width:60px;min-height:60px}}
 
 #planCreatorMount #pcRealisticActions .pc-real-edit-size{display:grid;grid-template-columns:1fr minmax(0,1.3fr) 1fr;gap:4px;align-items:center}
 #planCreatorMount #pcRealisticActions .pc-real-edit-size button{min-width:0;min-height:42px;padding:3px 2px;font-size:clamp(10px,2.9vw,13px);white-space:nowrap}
 #planCreatorMount #pcRealisticSize{text-align:center;font-size:11px;line-height:1.2;color:#c5d5e2}
-#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticActions:not([hidden])) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 420px),780px);min-height:170px}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticActions:not([hidden])) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 420px),780px);min-height:170px}
 
-#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticCatalogWrap:not([hidden]) #pcRealisticCatalogMenu[open]) #pcRealisticCanvas{height:clamp(165px,calc(100dvh - 475px),760px);min-height:165px}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticCatalogWrap:not([hidden]) #pcRealisticCatalogMenu[open]) #pcRealisticCanvas{height:clamp(165px,calc(100dvh - 475px),760px);min-height:165px}
+
+/* Dedicated interior design and full-screen walkthrough. */
+#planCreatorMount .pc-overview-edit-toggle{display:block;width:100%;margin:2px auto;min-height:44px;border-color:#76b9ad;background:#1a3b47;color:#d4f4ed}
+#planCreatorMount .pc-overview-edit-toggle[aria-pressed=true]{border-color:#f6ac54;color:#ffcf80;background:#49351e}
+#planCreatorMount .pc-overview-edit-toggle[hidden],#planCreatorMount .pc-human-tour .pc-overview-edit-toggle,#planCreatorMount .pc-human-tour #pcRealisticEdit{display:none!important}
+#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 115px),1000px);min-height:210px;max-height:none}
+#planCreatorMount #pcModelPanel.pc-overview-edit :is(.pc-model-modes,.pc-model-furnishing,.pc-model-zoom,.pc-model-controls,.pc-model-help,.pc-camera-exit){display:none!important}
+#planCreatorMount #pcModelPanel.pc-overview-edit #pcRealisticCanvas{height:clamp(200px,calc(100dvh - 340px),800px);min-height:185px;max-height:none}
+#planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticActions:not([hidden]),#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden]),#pcRealisticCatalogWrap:not([hidden]) #pcRealisticCatalogMenu[open]) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 485px),700px);min-height:170px}
+#planCreatorMount .pc-overview-edit #pcRealisticCameraPanel{grid-template-columns:1fr}
+@media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(160px,calc(100dvh - 90px),450px);min-height:160px}}

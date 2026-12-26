@@ -8,10 +8,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,wallFaceKey,realisticWallPieces,humanPlacementMode,joystickVector,realisticCatalogGroups,realisticCatalogOptions,chooseRealisticCatalog,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node,querySelectorAll:()=>[],isConnected:true};document.querySelector=node;projectId=\"fixture\";window.LQDDPlanCreatorProjectId=()=>projectId;node(\"#planCreatorPanel\").open=true;node(\"#pcEditorDrawer\").dataset={panel:\"model\"};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={dispose(){},floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWallFace:(canvas,x)=>({key:x===1?\"w1\":x===2?\"w2\":\"w1-back\",wallId:x===2?\"wall2\":\"wall1\",side:x===3?\"negative\":\"positive\"})};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {back:window.LQDDPlanBack,drawer:()=>node(\"#pcEditorDrawer\").hidden,action:realisticAction,catalog:chooseRealisticCatalog,catalogState:()=>({type:node(\"#pcRealisticCatalog\").value,label:node(\"#pcRealisticCatalogLabel\").textContent,open:node(\"#pcRealisticCatalogMenu\").open}),brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecorFaces,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,eye:realisticEye,camera:realisticCameraOpen,yaw:modelYaw,zoom:modelView.zoom,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,wallFaceKey,realisticWallPieces,humanPlacementMode,joystickLookAt,joystickVector,realisticCatalogGroups,realisticCatalogOptions,chooseRealisticCatalog,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node,querySelectorAll:()=>[],isConnected:true};document.querySelector=node;projectId=\"fixture\";window.LQDDPlanCreatorProjectId=()=>projectId;node(\"#planCreatorPanel\").open=true;node(\"#pcEditorDrawer\").dataset={panel:\"model\"};current=fresh();current.elements=[item];current.layers={};realisticEye=false;realisticOverviewEdit=true;modelViewPlanId=current.id;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={dispose(){},floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWallFace:(canvas,x)=>({roomKey:\"room\",key:x===1?\"w1\":x===2?\"w2\":\"w1-back\",wallId:x===2?\"wall2\":\"wall1\",side:x===3?\"negative\":\"positive\"})};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {human:()=>{realisticEye=true;realisticEdit=\"\";realisticWall=\"\"},back:window.LQDDPlanBack,drawer:()=>node(\"#pcEditorDrawer\").hidden,action:realisticAction,catalog:chooseRealisticCatalog,catalogState:()=>({type:node(\"#pcRealisticCatalog\").value,label:node(\"#pcRealisticCatalogLabel\").textContent,open:node(\"#pcRealisticCatalogMenu\").open}),brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecorFaces,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,eye:realisticEye,camera:realisticCameraOpen,yaw:modelYaw,zoom:modelView.zoom,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
  const nav=ctx.test3d.moveFixture({id:'c',type:'chair',x:2,y:2,width:.5,depth:.5,height:.8,angle:0});
  nav.action('paint');nav.tap(1,1);nav.brush('#22aabb');const decorBefore=JSON.stringify(nav.decor());
- assert.equal(nav.state().eye,true);assert.equal(nav.drawer(),false);
+ nav.human();assert.equal(nav.state().eye,true);nav.action('paint');nav.tap(2,1);assert.equal(JSON.stringify(nav.decor()),decorBefore);assert.equal(nav.drawer(),false);
  assert.equal(nav.back(),true);assert.equal(nav.state().eye,false);assert.equal(nav.drawer(),false);assert.equal(JSON.stringify(nav.decor()),decorBefore);assert.equal(nav.state().mode,'');
  assert.equal(nav.back(),true);assert.equal(nav.drawer(),true);
  console.log('PASS phone back: human view to 3D overview, second back closes 3D drawer, decor retained.');
@@ -139,9 +139,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert(ctx.test3d.humanPlacementMode('move'));assert(ctx.test3d.humanPlacementMode('add'));assert(!ctx.test3d.humanPlacementMode('paint'));assert(!ctx.test3d.humanPlacementMode('floor'));
  paint.action('floor');assert.equal(paint.state().mode,'floor');
  paint.action('camera-left');assert.equal(paint.state().yaw,yawBefore);assert.equal(paint.state().mode,'floor');
- paint.action('camera');assert.equal(paint.state().eye,true);assert.equal(paint.state().mode,'floor');
+ paint.action('camera');assert.equal(paint.state().eye,false);assert.equal(paint.state().mode,'floor');
  // The joystick is analogue and diagonal movement has unit direction length.
- const stick=ctx.test3d.joystickVector;
+ const stick=ctx.test3d.joystickVector,lookStick=ctx.test3d.joystickLookAt;
+ assert(lookStick(359,52,stick(100,0,32),75).yaw<10);
+ assert(lookStick(1,52,stick(-100,0,32),75).yaw>350);
+ assert.equal(lookStick(0,77,stick(0,-100,32),75).pitch,78);
+ assert.equal(lookStick(0,23,stick(0,100,32),75).pitch,22);
  assert.equal(stick(0,0,32).speed,0);assert.equal(stick(2,2,32).speed,0);
  assert(stick(0,-16,32).speed>0&&stick(0,-16,32).speed<1);
  assert.equal(stick(0,-100,32).forward,1);assert.equal(stick(100,0,32).strafe,1);
@@ -208,6 +212,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal(look(2,3,Math.PI/2).key,key('positive','bathroom'));
  assert.equal(look(6,1,-Math.PI/2).key,key('negative','hall'));
  assert.equal(look(6,3,-Math.PI/2).key,key('negative','hall'));
+ // Edit a room from the actual overhead camera, not only from eye height.
+ const overhead=renderer.createSceneGraph({rooms:[faceRooms[0]],boxes:[faceBoxes[0]],panels:[],objects:[]});
+ renderer.updateView(overhead,{eye:false,yaw:270,pitch:52,zoom:1},390,480);
+ overhead.camera.updateMatrixWorld(true);
+ const project=(x,y,z)=>{const v=overhead.camera.position.clone().set(x-overhead.b.x,y,z-overhead.b.y).project(overhead.camera);return [(v.x+1)*195,(1-v.y)*240]};
+ assert.equal(renderer.wallFaceAt(overhead,viewRect,...project(4-.075,1.1,1))?.key,key('positive','bedroom'));
+ assert.equal(renderer.floorRoomAt(overhead,viewRect,...project(2,0,1)),'bedroom');
+
  // Actual material group on positive/negative surfaces, not just stored metadata.
  const mesh=faceScene.walls[0].full.children.find(o=>o.userData.wallFaces?.positive.roomKey==='bedroom');
  assert(Array.isArray(mesh.material));assert.equal(mesh.material[1],faceScene.materials.get('wood|#228844|1'));assert.equal(mesh.material[2],faceScene.materials.get('tile|#bb5533|1'));
