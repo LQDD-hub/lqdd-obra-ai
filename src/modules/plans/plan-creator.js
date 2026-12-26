@@ -1954,8 +1954,8 @@ function paintDepthFaces(ctx,faces,ox,oy,zoom,dpr,pixelWidth,pixelHeight,ambient
  ctx.putImageData(image,0,0);
 }
 // Optional WebGL view, backed by the same metric plan. Loaded only on demand.
-let realisticModule=null,realisticLoad=null,realisticRequest=0,realisticEye=false,realisticSelected='',realisticWall='',realisticEdit='',realisticEditMessage='';
-function releaseRealistic(){realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();realisticRequest++;const canvas=root&&$('#pcRealisticCanvas',root);if(canvas&&realisticModule)realisticModule.dispose(canvas)}
+let realisticModule=null,realisticLoad=null,realisticRequest=0,realisticEye=false,realisticSelected='',realisticWall='',realisticEdit='',realisticEditMessage='',realisticCameraOpen=false;
+function releaseRealistic(){realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();realisticRequest++;const canvas=root&&$('#pcRealisticCanvas',root);if(canvas&&realisticModule)realisticModule.dispose(canvas)}
 function realisticData(plan,room){
  const {boxes,panels,rooms}=modelRoomGeometry(modelGeometry(plan),room),allRooms=enclosures(plan.walls);
  const objects=elements(plan).filter(o=>elementVisible(o,plan)&&!elementInfo(o)[6]&&(!room||containsPoint(o,room.points)));
@@ -1977,13 +1977,15 @@ function realisticCatalogOptions(){
 function realisticEditControls(active=true){
  const panel=root&&$('#pcRealisticEdit',root);if(!panel)return;
  const o=elements(current).find(x=>x.id===realisticSelected);
- if(!realisticEditable(o))realisticSelected='';
+ if(!realisticEditable(o)){realisticSelected='';if(realisticEdit==='move')realisticEdit=''}
  panel.hidden=!active||!realisticEye;
  $('#pcRealisticCatalogWrap',panel).hidden=realisticEdit!=='add';
  $('#pcRealisticActions',panel).hidden=!realisticSelected;
  $('#pcRealisticWallActions',panel).hidden=!realisticWall;
- $('#pcRealisticSelected',panel).textContent=realisticSelected?elementName(o)+' · '+fmt(o.angle||0)+'°':'';
+ $('#pcRealisticSelected',panel).textContent=realisticSelected?elementName(o)+' · '+Math.round(o.angle||0)+'°':'';
+ const camera=$('[data-pc-real-edit="camera"]',panel);if(camera){camera.setAttribute('aria-expanded',String(realisticCameraOpen));camera.textContent=realisticCameraOpen?'Vista −':'Vista +'}
  for(const key of ['add','move','paint'])$('[data-pc-real-edit="'+key+'"]',panel).setAttribute('aria-pressed',String(realisticEdit===key));
+ $('[data-pc-real-edit="move"]',panel).textContent=realisticEdit==='move'?'Mover ✓':'Mover';
  $('[data-pc-real-edit="cancel"]',panel).hidden=!realisticEdit&&!realisticSelected&&!realisticWall;
  $('[data-pc-real-edit="undo"]',panel).disabled=!undoStack.length;
  $('[data-pc-real-edit="left"]',panel).disabled=['picture','mirror'].includes(o?.type);
@@ -1991,7 +1993,9 @@ function realisticEditControls(active=true){
  $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca un punto libre del suelo.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Toca la pared que quieres decorar.':'Toca un mueble para editarlo.');
 }
 function realisticCommit(message){
- realisticEdit='';realisticEditMessage=message;selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
+ // Moving is a latched tool: successful moves, rotations and undo keep it active.
+ const keepMove=realisticEdit==='move'&&realisticEditable(elements(current).find(o=>o.id===realisticSelected));
+ realisticEdit=keepMove?'move':'';realisticEditMessage=message+(keepMove?' · Mover activo.':'');selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
  renderSelection();draw();const saved=persist();if(!saved)realisticEditMessage='Cambio en borrador. Pulsa Guardar para conservarlo.';realisticEditControls();
 }
 function realisticPlace(o,canvas){
@@ -2029,11 +2033,12 @@ function realisticAction(action){
  const o=elements(current).find(x=>x.id===realisticSelected),canvas=$('#pcRealisticCanvas',root);
  if(!realisticEye||!realisticModule||!canvas)return;
  realisticEditMessage='';
+ if(action==='camera'){realisticCameraOpen=!realisticCameraOpen;$('#pcModelPanel',root)?.classList.toggle('pc-human-camera-open',realisticCameraOpen);realisticEditControls();drawModel();return}
  if(action==='add'||action==='paint'){realisticEdit=realisticEdit===action?'':action;realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='undo'){
   const previous=undoStack.pop();if(!previous)return;
-  redoStack.push(JSON.stringify(current));current=JSON.parse(previous);realisticSelected='';realisticWall='';realisticCommit('Último cambio deshecho.');return;
+  redoStack.push(JSON.stringify(current));current=JSON.parse(previous);if(!realisticEditable(elements(current).find(p=>p.id===realisticSelected)))realisticSelected='';realisticWall='';realisticCommit('Último cambio deshecho.');return;
  }
  if(action==='wall-apply'&&realisticWall){
   const color=$('#pcWallPaint',root).value,material=$('#pcWallFinish',root).value;
@@ -2053,7 +2058,7 @@ function syncRealisticControls(active){
  if(!root)return;
  const normal=$('#pcModelCanvas',root),canvas=$('#pcRealisticCanvas',root),eye=$('[data-pc-realistic-eye]',root),hint=$('#pcRealisticNotice',root);
  if(!canvas)return;
- $('#pcModelPanel',root)?.classList.toggle('pc-human-tour',active&&realisticEye);
+ const model=$('#pcModelPanel',root);model?.classList.toggle('pc-human-tour',active&&realisticEye);if(!active||!realisticEye)realisticCameraOpen=false;model?.classList.toggle('pc-human-camera-open',active&&realisticEye&&realisticCameraOpen);
  normal.hidden=active;canvas.hidden=!active;
  if(eye){eye.hidden=!active;eye.setAttribute('aria-pressed',String(realisticEye));eye.textContent=realisticEye?'Volver a maqueta':'Vista humana · 1,58 m'}
  const walk=$('#pcEyeWalk',root);if(walk&&(!active||!realisticEye)){walk.hidden=true;stopEyeWalk()}
@@ -2072,7 +2077,7 @@ async function drawRealisticModel(){
   const key=JSON.stringify([plan.id,plan.walls,plan.openings,elements(plan),plan.roomFinishes,plan.roomUses,plan.roomNames,plan.layers,plan.wallDecor,modelRoomKey,eye]);
   const result=realisticModule.render(canvas,key,()=>realisticData(plan,eye?null:room),{yaw:modelYaw,pitch:modelPitch,zoom:modelView.zoom,x:modelView.x,y:modelView.y,eye,roomKey:modelRoomKey,selectedId:realisticSelected});
   if(summary)summary.textContent=(result.eye&&result.roomName?result.roomName:room?roomNameFor(plan,room,enclosures(plan.walls).findIndex(r=>r.key===room.key)):'Toda la planta')+' · '+(result.eye?'Vista humana':'Vista realista');
-  const walk=$('#pcEyeWalk',root);if(walk)walk.hidden=!result.eye;realisticEditControls(result.eye);
+  const walk=$('#pcEyeWalk',root);if(walk)walk.hidden=!result.eye;$('#pcModelPanel',root)?.classList.toggle('pc-human-tour',!!result.eye);realisticEditControls(result.eye);
   if(notice)notice.textContent=eye&&!result.eye?'No se ha encontrado un espacio libre para la cámara. Selecciona otra estancia.':result.eye?'Arrastra para mirar. Mantén pulsadas las flechas para caminar; las puertas se abren al acercarte.':'';
   const zoom=$('#pcModelZoomLevel',root);if(zoom)zoom.textContent=Math.round(modelView.zoom*100)+'%';
  }catch(error){
@@ -3769,7 +3774,7 @@ function organizeWorkspace(){
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small></div>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<button type="button" class="small-button pc-realistic-eye" data-pc-realistic-eye hidden aria-pressed="false">Vista humana · 1,58 m</button><small id="pcRealisticNotice" class="field-help" role="status"></small>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-eye-walk-buttons" role="group" aria-label="Caminar por la estancia"><button type="button" class="small-button" data-pc-walk="left" aria-label="Caminar a la izquierda">←</button><button type="button" class="small-button" data-pc-walk="forward" aria-label="Avanzar">↑</button><button type="button" class="small-button" data-pc-walk="back" aria-label="Retroceder">↓</button><button type="button" class="small-button" data-pc-walk="right" aria-label="Caminar a la derecha">→</button></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div>');
- $('#pcEyeWalk',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="undo">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="cancel" hidden>Cerrar</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-real-edit-wall"><label>Color<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>Acabado<select id="pcWallFinish"><option value="matte">Pintura mate</option><option value="wood">Madera</option><option value="stone">Piedra</option><option value="tile">Azulejo</option></select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
+ $('#pcEyeWalk',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-real-edit-wall"><label>Color<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>Acabado<select id="pcWallFinish"><option value="matte">Pintura mate</option><option value="wood">Madera</option><option value="stone">Piedra</option><option value="tile">Azulejo</option></select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
  const more=panel('more'),handled=new Set();
  const place=(selector,parent=more)=>{const el=initial.find(n=>n.matches(selector));if(el){parent.append(el);handled.add(el)}return el};
  place('.plan-creator-actions');

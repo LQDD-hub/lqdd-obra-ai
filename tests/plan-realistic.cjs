@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces};})();'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
  const plan=ctx.LQDDModelPreview.create('living'),[room]=ctx.test3d.enclosures(plan.walls);
  plan.elements=[];plan.roomUses[room.key]='livingKitchen';plan.roomNames[room.key]='Salón-cocina';
  const rooms=ctx.LQDDPlanDesigner.identify(plan,[room]);
@@ -84,6 +84,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const decorated=ctx.LQDDModelPreview.create('living');decorated.elements=[ctx.test3d.newElement('floorLamp',{x:1,y:1})];decorated.wallDecor={[decorated.walls[0].id]:{color:'#52765c',material:'wood'}};
  const rendered=ctx.test3d.realisticData(decorated,null);assert.equal(rendered.objects[0].id,decorated.elements[0].id);assert(rendered.boxes.some(b=>b.decor?.color==='#52765c'));
  const decoratedScene=renderer.createSceneGraph(rendered);assert(decoratedScene.materials.has('wood|#52765c|1'));assert(decoratedScene.objectGroups.has(decorated.elements[0].id));
+ const move=ctx.test3d.moveFixture({...item});
+ move.action('move');assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
+ move.tap(1,1);assert.equal(move.state().item.x,1);assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
+ move.tap(3,2);assert.equal(move.state().item.x,3);assert.equal(move.state().mode,'move');
+ move.tap(-1,2);assert.equal(move.state().item.x,3);assert.equal(move.state().mode,'move');
+ move.action('right');assert.equal(move.state().item.angle,15);assert.equal(move.state().mode,'move');
+ move.action('undo');assert.equal(move.state().item.angle,0);assert.equal(move.state().mode,'move');
+ move.action('move');assert.equal(move.state().mode,'');assert.equal(move.state().pressed,'false');
+ move.tap(2,2);assert.equal(move.state().item.x,3);
+ console.log('PASS latched move: repeated placement, rejection, rotation, undo, explicit deactivation.');
  console.log('PASS new interior catalog, metric placement, wall decoration, object selection IDs.');
  console.log('PASS Three.js scene: read-only geometry, physical materials, mixed furniture, cutaway and eye-height camera.');
 })().catch(err=>{console.error(err);process.exit(1)});
