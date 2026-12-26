@@ -1673,3 +1673,30 @@ dialog.ops{margin:auto}
 
 #planCreatorMount #pcWallQuick [data-pc-wall-links][aria-pressed="true"]{background:#61401e;border-color:#f5ae50;color:#ffe0ab}
 #planCreatorMount #pcWallQuick button{min-width:0;white-space:normal;flex:1 1 0}
+
+
+/* Budget PDF: readable A4 typography, without changing calculations or screen layout. */
+@media print{
+ body.printing-quote #budgetQuoteSheet{font:11pt/1.35 Arial,sans-serif}
+ body.printing-quote #budgetQuoteSheet .quote-paper-brand{font-size:22pt}
+ body.printing-quote #budgetQuoteSheet .quote-paper-subtitle,
+ body.printing-quote #budgetQuoteSheet .quote-paper-number span,
+ body.printing-quote #budgetQuoteSheet .quote-paper-number small,
+ body.printing-quote #budgetQuoteSheet .quote-parties h4,
+ body.printing-quote #budgetQuoteSheet .quote-work-info span,
+ body.printing-quote #budgetQuoteSheet .quote-signatures span,
+ body.printing-quote #budgetQuoteSheet .quote-signatures small,
+ body.printing-quote #budgetQuoteSheet .quote-paper-footer{font-size:10pt}
+ body.printing-quote #budgetQuoteSheet .quote-paper-number strong{font-size:14pt}
+ body.printing-quote #budgetQuoteSheet .quote-table-title,
+ body.printing-quote #budgetQuoteSheet .quote-conditions h4{font-size:12pt}
+ body.printing-quote #budgetQuoteSheet .quote-table,
+ body.printing-quote #budgetQuoteSheet .quote-table th{font-size:10pt}
+ body.printing-quote #budgetQuoteSheet .quote-table th,
+ body.printing-quote #budgetQuoteSheet .quote-table td{padding:7px 5px}
+ body.printing-quote #budgetQuoteSheet .quote-table th{white-space:normal}
+ body.printing-quote #budgetQuoteSheet .quote-totals{width:min(440px,100%)}
+ body.printing-quote #budgetQuoteSheet .quote-grand-total-line span,
+ body.printing-quote #budgetQuoteSheet .quote-grand-total-line strong{font-size:16pt}
+ body.printing-quote #budgetQuoteSheet .quote-table thead{display:table-header-group}
+}
