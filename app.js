@@ -173,7 +173,7 @@ function lockAccount(message='',error=false){
  projects=[];projectData={};deletedProjectIds=[];knownDeletedProjects=new Set();dirtyProjects=new Set();cloudBases={};conflictProjectId=null;cloudStatus('');selectedProjectId=null;
  routeUI.clear();routeScroll.clear();editingMeasurementId=null;viewingMeasurementId=null;measurementReviewReady=false;advancedMaterialDraft=null;pendingPlanMeasurement=null;laborDraft=null;labourEditingId=null;labourNotice='';labourNextDefaults=null;activeRoute=null;currentView='inicio';activeWorkTab='resumen';workspace.innerHTML='';workspace.hidden=true;
  for(const d of $$('dialog[open]'))d.close();
- closeAccountDropdown();refreshProfileIdentity();hideSessionScreen();gateMessage();showAuthGate(message,error);
+ setSidebarOpen(false);closeAccountDropdown();refreshProfileIdentity();hideSessionScreen();gateMessage();showAuthGate(message,error);
  updateAuthForm(recoveryMode?'recovery':'login');setAuthBusy(false);window.scrollTo(0,0);
 }
 function loadAccount(user){
@@ -211,7 +211,9 @@ async function verifySession(session){
   if(!sameAccount(owner,currentEpoch))return false;
   try{purgeOrphanedActiveData();Promise.all([cleanupOrphanedFiles(),cleanupHistory()]).catch(console.warn)}catch(error){console.warn('Limpieza de datos pendiente',error)}
   refreshProfileIdentity();keepAppHistory();showView('inicio',{replace:true,force:true});
-  const shell=$('.app-shell');shell.hidden=false;shell.inert=false;hideSessionScreen();$('#authGate').hidden=true;$('#authGate').inert=true;gateMessage();return true;
+  const shell=$('.app-shell');shell.hidden=false;shell.inert=false;hideSessionScreen();$('#authGate').hidden=true;$('#authGate').inert=true;gateMessage();
+  syncProfileLogo(owner,currentEpoch).then(()=>{if(sameAccount(owner,currentEpoch)&&!cloudReadReady)return syncCloudFromRemote()}).catch(error=>console.warn('Logotipo o sincronización pendiente',error));
+  return true;
  })();
  verifying={id,epoch,promise};try{return await promise}finally{if(verifying?.promise===promise)verifying=null}
 }
@@ -222,12 +224,60 @@ async function signOutAccount(){
  recoveryMode=false;lockAccount();return true;
 }
 const PROFILE_STORAGE_KEY='lqdd-user-profile-v1';
-function readUserProfile(){
- try{return JSON.parse(localStorage.getItem(accountKey(PROFILE_STORAGE_KEY))||'{}')||{}}catch{return {}}
+function readUserProfile(id=cloudUser?.id){
+ if(!id)return {};
+ try{const p=JSON.parse(localStorage.getItem(accountKey(PROFILE_STORAGE_KEY,id))||'{}');return p&&typeof p==='object'&&!Array.isArray(p)?p:{}}catch{return {}}
+}
+function validProfilePhoto(value){
+ return typeof value==='string'&&value.length<=120000&&(value===''||/^https:\/\/[^\s]+$/.test(value)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value));
+}
+function selectedProfilePhoto(local,meta){
+ // A deliberately removed logo is an empty string, not a missing value.
+ if(Object.hasOwn(local,'photoUrl')&&validProfilePhoto(local.photoUrl))return local.photoUrl;
+ return validProfilePhoto(meta.avatar_url)?meta.avatar_url:'';
 }
 function currentProfile(){
  const local=hasAccount()?readUserProfile():{},meta=cloudUser?.user_metadata||{};
- return {fullName:meta.full_name||local.fullName||'',username:meta.username||local.username||'',company:meta.company||local.company||'',phone:meta.phone||local.phone||'',photoUrl:meta.avatar_url??local.photoUrl??''};
+ return {fullName:meta.full_name||local.fullName||'',username:meta.username||local.username||'',company:meta.company||local.company||'',phone:meta.phone||local.phone||'',photoUrl:selectedProfilePhoto(local,meta)};
+}
+const LOGO_TABLE='lqdd_user_logos';
+let logoTask=null;
+function saveLocalLogoProfile(owner,profile){localStorage.setItem(accountKey(PROFILE_STORAGE_KEY,owner),JSON.stringify(profile))}
+function syncProfileLogo(owner=cloudUser?.id,epoch=authEpoch){
+ const prior=logoTask?.owner===owner&&logoTask?.epoch===epoch?logoTask.promise:Promise.resolve();
+ const promise=prior.catch(()=>{}).then(async()=>{
+  if(!sameAccount(owner,epoch)||!cloudClient)return false;
+  let local=readUserProfile(owner),legacy=cloudUser.user_metadata?.avatar_url;
+  // Migrate old binary images out of Auth metadata (which is included in access tokens).
+  // Never clear a legacy image before a safe per-account cache exists.
+  if(typeof legacy==='string'&&legacy.startsWith('data:image/')&&validProfilePhoto(legacy)){
+   if(!Object.hasOwn(local,'photoUrl')||!validProfilePhoto(local.photoUrl)){local={...local,photoUrl:legacy,logoPending:true,logoRevision:uid()};saveLocalLogoProfile(owner,local)}
+   const {data,error}=await cloudClient.auth.updateUser({data:{avatar_url:null}});if(error)throw error;
+   if(!sameAccount(owner,epoch))return false;
+   cloudUser=data.user||cloudUser;
+   // Regenerate the token so old image bytes no longer travel in project requests.
+   const refreshed=await cloudClient.auth.refreshSession();if(refreshed.error)throw refreshed.error;
+   if(!sameAccount(owner,epoch))return false;
+   if(refreshed.data?.user?.id===owner)cloudUser=refreshed.data.user;
+  }
+  const {data:remote,error}=await cloudClient.from(LOGO_TABLE).select('photo_url').eq('user_id',owner).maybeSingle();
+  if(error)throw error;if(!sameAccount(owner,epoch))return false;
+  local=readUserProfile(owner);
+  const localValid=Object.hasOwn(local,'photoUrl')&&validProfilePhoto(local.photoUrl);
+  if(localValid&&(local.logoPending||!remote)){
+   const value=local.photoUrl,revision=local.logoRevision;
+   const {error:writeError}=await cloudClient.from(LOGO_TABLE).upsert({user_id:owner,photo_url:value,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   if(writeError)throw writeError;if(!sameAccount(owner,epoch))return false;
+   const latest=readUserProfile(owner);
+   if(latest.photoUrl===value&&latest.logoRevision===revision)saveLocalLogoProfile(owner,{...latest,logoPending:false});
+  }else if(remote&&validProfilePhoto(remote.photo_url)){
+   saveLocalLogoProfile(owner,{...local,photoUrl:remote.photo_url,logoPending:false});
+  }
+  refreshProfileIdentity();return true;
+ });
+ const task={owner,epoch,promise};logoTask=task;
+ const clear=()=>{if(logoTask===task)logoTask=null};promise.then(clear,clear);
+ return promise;
 }
 // Reduce el archivo para la cuenta sin recortar los bordes ni deformar el original.
 function prepareProfilePhoto(img,canvas=document.createElement('canvas')){
@@ -262,7 +312,7 @@ function refreshProfileIdentity(){
  window.dispatchEvent(new CustomEvent('lqdd:account-changed',{detail:{user:cloudUser}}));
 }
 function openAccountArea(){
- if(hasAccount())openProfileDialog();
+ if(hasAccount()){setSidebarOpen(false);openProfileDialog()}
  else openCloudDialog();
 }
 function openProfileDialog(){
@@ -283,10 +333,11 @@ function openProfileDialog(){
   $('#profilePhotoUrl').addEventListener('input',()=>{const url=$('#profilePhotoUrl').value.trim(),preview=$('#profileAvatarPreview');preview.textContent='L';if(url){const img=document.createElement('img');img.src=url;img.alt='Vista previa de perfil';img.onerror=()=>{preview.textContent='L'};img.onload=()=>{preview.innerHTML='';preview.append(img)};}});
   $('#profilePhotoFile').addEventListener('change',async()=>{
    const file=$('#profilePhotoFile').files[0];if(!file)return;
-   const save=$('#profileSave');save.disabled=true;
+   const owner=cloudUser?.id,epoch=authEpoch,save=$('#profileSave');save.disabled=true;
    const url=URL.createObjectURL(file);
    try{
     const img=new Image();img.src=url;await img.decode();
+    if(!sameAccount(owner,epoch)||!dialog.open)return;
     const field=$('#profilePhotoUrl');field.value=prepareProfilePhoto(img);field.dispatchEvent(new Event('input'));
     $('#profileMessage').textContent='Foto preparada. Pulsa Guardar perfil.';
    }catch(error){$('#profileMessage').textContent='No se pudo abrir la imagen. Prueba con JPG o PNG.';}
@@ -297,17 +348,22 @@ function openProfileDialog(){
    event.preventDefault();
    const owner=cloudUser?.id,epoch=authEpoch,save=$('#profileSave'),profile={fullName:$('#profileFullName').value.trim(),username:$('#profileUsername').value.trim(),company:$('#profileCompany').value.trim(),phone:$('#profilePhone').value.trim(),photoUrl:$('#profilePhotoUrl').value.trim()};
    if(profile.username&&!/^[a-zA-Z0-9._-]{3,40}$/.test(profile.username)){ $('#profileMessage').textContent='El nombre de usuario debe tener entre 3 y 40 caracteres y solo puede incluir letras, números, punto, guion o guion bajo.';return;}
+   if(!validProfilePhoto(profile.photoUrl)){$('#profileMessage').textContent='Elige una imagen JPG, PNG o WebP, o una dirección HTTPS válida.';return}
    save.disabled=true;$('#profileMessage').textContent='Guardando perfil…';
+   let savedLocally=false;
    try{
-    if(!sameAccount(owner,epoch))return;localStorage.setItem(accountKey(PROFILE_STORAGE_KEY),JSON.stringify(profile));
-    if(cloudUser&&cloudClient){
-     const {data,error}=await cloudClient.auth.updateUser({data:{full_name:profile.fullName,username:profile.username,company:profile.company,phone:profile.phone,avatar_url:profile.photoUrl}});
-     if(error)throw error;
-     if(!sameAccount(owner,epoch))return;cloudUser=data.user||cloudUser;
-    }
-    refreshProfileIdentity();$('#profileMessage').textContent=cloudUser?'Perfil guardado en tu cuenta.':'Perfil guardado en este dispositivo. Inicia sesión para sincronizarlo con tu cuenta.'; 
-    setTimeout(()=>{if(dialog.open)dialog.close()},700);
-   }catch(error){$('#profileMessage').textContent='No se pudo sincronizar el perfil con la cuenta. Los datos quedan guardados en este dispositivo. '+String(error.message||'');}
+    if(!sameAccount(owner,epoch))return;
+    saveLocalLogoProfile(owner,{...profile,logoPending:true,logoRevision:uid()});savedLocally=true;
+    refreshProfileIdentity();
+    // Store the logo privately as its own record, not in the provider's avatar_url.
+    await syncProfileLogo(owner,epoch);if(!sameAccount(owner,epoch))return;
+    const {data,error}=await cloudClient.auth.updateUser({data:{full_name:profile.fullName,username:profile.username,company:profile.company,phone:profile.phone}});
+    if(error)throw error;
+    if(!sameAccount(owner,epoch))return;cloudUser=data.user||cloudUser;
+    refreshProfileIdentity();$('#profileMessage').textContent='Perfil y logotipo guardados en tu cuenta.';
+    if(!cloudReadReady)syncCloudFromRemote().catch(console.warn);
+    setTimeout(()=>{if(dialog.open&&sameAccount(owner,epoch))dialog.close()},700);
+   }catch(error){if(sameAccount(owner,epoch))$('#profileMessage').textContent=savedLocally?'Logotipo guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.':'No se pudo guardar el logotipo. Comprueba el espacio disponible e inténtalo de nuevo.';}
    finally{save.disabled=false}
   });
  }
@@ -917,6 +973,7 @@ function keepAppHistory(){
 }
 // Do not rewrite the URL before Supabase reads OAuth and confirmation tokens.
 window.addEventListener('popstate',event=>{
+ if(sidebar.classList.contains('open')){setSidebarOpen(false);if(activeRoute)writeRoute(activeRoute);return}
  setSidebarOpen(false);
  const state=event.state;
  // popstate ya ha retrocedido una entrada; si solo cerramos un panel,
@@ -934,12 +991,22 @@ window.addEventListener('keydown',event=>{
     event.preventDefault();
   }
 });
+const mobileSidebar=window.matchMedia('(max-width:650px)');
 function setSidebarOpen(open){
- sidebar.classList.toggle('open',open);
- const button=$('#menuButton');
- button?.setAttribute('aria-expanded',String(open));
- button?.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');
+ const mobile=mobileSidebar.matches,wasOpen=sidebar.classList.contains('open'),active=!!open&&mobile;
+ sidebar.classList.toggle('open',active);
+ sidebar.inert=mobile&&!active;
+ if(mobile)sidebar.setAttribute('aria-hidden',String(!active));else sidebar.removeAttribute('aria-hidden');
+ const button=$('#menuButton'),backdrop=$('#sidebarBackdrop'),main=$('.main');
+ if(backdrop)backdrop.hidden=!active;
+ if(main)main.inert=active;
+ document.body.classList.toggle('lqdd-menu-open',active);
+ button?.setAttribute('aria-expanded',String(active));
+ button?.setAttribute('aria-label',active?'Cerrar menú':'Abrir menú');
+ if(active&&!wasOpen)$('#sidebarClose')?.focus({preventScroll:true});
+ if(!active&&wasOpen&&mobile)button?.focus({preventScroll:true});
 }
+mobileSidebar.addEventListener?.('change',()=>setSidebarOpen(false));
 function dismissSidebarOutside(event){
  if(!sidebar.classList.contains('open')||sidebar.contains(event.target)||$('#menuButton')?.contains(event.target))return;
  // First tap dismisses the drawer only, never activates the underlying control.
@@ -949,7 +1016,10 @@ function dismissSidebarOutside(event){
 }
 // Capture before target handlers and delegated navigation can activate the underlying page.
 document.addEventListener('click',dismissSidebarOutside,true);
-$('#menuButton')?.addEventListener('click',()=>setSidebarOpen(!sidebar.classList.contains('open')));
+$('#menuButton')?.addEventListener('click',()=>{closeAccountDropdown();setSidebarOpen(!sidebar.classList.contains('open'))});
+$('#sidebarClose')?.addEventListener('click',()=>setSidebarOpen(false));
+$('#sidebarBackdrop')?.addEventListener('click',()=>setSidebarOpen(false));
+setSidebarOpen(false);
 $('.brand')?.addEventListener('click',event=>{event.preventDefault();showView('inicio')});
 const dialog=$('#projectDialog'), projectForm=$('#projectForm');
 function openProjectCreation(){if(!hasAccount()){openCloudDialog();return}dialog.showModal()}
@@ -1520,15 +1590,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=276"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v278')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v279')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v278');
+   sessionStorage.setItem('lqdd-sw-reloaded','v279');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=278',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=279',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=278'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=279'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};
@@ -1558,7 +1628,7 @@ $('#profileSidebarButton')?.addEventListener('click',openAccountArea);
 refreshProfileIdentity();
 showSessionScreen();
 initCloud();
-window.addEventListener('online',()=>{if(cloudUser)syncCloudFromRemote().catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)});else if(restoreRetry&&!recoveryMode)initCloud()});
+window.addEventListener('online',()=>{if(hasAccount()){const owner=cloudUser.id,epoch=authEpoch;syncProfileLogo(owner,epoch).catch(console.warn).then(()=>{if(sameAccount(owner,epoch))return syncCloudFromRemote()}).catch(error=>{cloudStatus('Error de sincronización','error');console.error('LQDD cloud retry:',error)})}else if(restoreRetry&&!recoveryMode)initCloud()});
 
 
 

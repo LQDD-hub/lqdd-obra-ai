@@ -1,0 +1,14 @@
+/* Account drawer: isolated above the app header, with a real modal backdrop. */
+.sidebar-close,.sidebar-backdrop{display:none}
+@media(max-width:650px){
+ body.lqdd-menu-open{overflow:hidden;overscroll-behavior:none}
+ #sidebar{z-index:1501;inset:0 auto 0 0;width:min(88vw,360px);height:100vh;height:100dvh;padding:22px 18px max(18px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:#091421!important;backdrop-filter:none}
+ #sidebar .sidebar-close{display:grid;place-items:center;position:absolute;right:12px;top:12px;width:42px;height:42px;color:#eff4f9;background:#1a2e42;border:1px solid #53667c;border-radius:10px;font-size:26px;line-height:1;cursor:pointer}
+ #sidebar .brand{padding-right:44px;min-height:62px;padding-bottom:24px}
+ #sidebar .sidebar-bottom{margin-top:auto;padding-top:20px}
+ #sidebar .profile-open{min-width:0}
+ #sidebar .profile-open span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #sidebarBackdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:1500;width:100%;height:100%;border:0;border-radius:0;background:rgba(1,7,14,.77);backdrop-filter:blur(2px);cursor:pointer;touch-action:none}
+ #sidebar[aria-hidden=true]{visibility:hidden}
+}
+@media print{.sidebar-backdrop,.sidebar-close{display:none!important}}
