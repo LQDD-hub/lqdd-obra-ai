@@ -72,6 +72,51 @@ function resolvePdfScale(printed,graphical){
   return {...printed,verified:true,source:'Escala 1:'+printed.denominator+' comprobada con regla gráfica'};
  return graphical||printed||null;
 }
+// Read only explicitly global, between-axis dimensions; room sizes are not totals.
+function labelLines(labels){
+ const original=(labels||[]).map(t=>String(t.text||'')),rows=[];
+ const positioned=(labels||[]).filter(t=>[t.x,t.y,t.height].every(Number.isFinite)&&t.height>0).slice(0,2500).sort((a,b)=>a.y-b.y||a.x-b.x);
+ for(const t of positioned){const r=rows.slice(-10).find(r=>Math.abs(r.y-t.y)<Math.max(1,Math.min(r.h,t.height)*.5));if(r)r.items.push(t);else rows.push({y:t.y,h:t.height,items:[t]})}
+ for(const r of rows){
+  r.items.sort((a,b)=>a.x-b.x);let group=[],end=-Infinity;
+  for(const t of r.items){const left=t.x-(t.width||0)/2;if(left-end>Math.max(4,t.height*2)&&group.length){original.push(group.join(' '));group=[]}group.push(t.text);end=t.x+(t.width||0)/2}
+  if(group.length>1)original.push(group.join(' '));
+ }
+ return original;
+}
+function declaredAxes(labels){
+ const lines=labelLines(labels);
+ const found=[];
+ for(const text of lines){
+  const m=text.match(/(\d{1,3}(?:[.,]\d{1,3})?)\s*(?:m\s*)?[x×]\s*(\d{1,3}(?:[.,]\d{1,3})?)\s*m\b[^\n]{0,40}\b(?:entre\s+ejes|cotas?\s+generales|dimensiones?\s+totales)\b/i);
+  if(m){const x=Number(m[1].replace(',','.')),y=Number(m[2].replace(',','.'));if(x>=1&&y>=1)found.push({x,y})}
+ }
+ if(!found.length||found.some(p=>Math.abs(p.x-found[0].x)>.01||Math.abs(p.y-found[0].y)>.01))return null;
+ return found[0];
+}
+function writtenThickness(labels){
+ const values=[];
+ for(const text of labelLines(labels)){
+  // A single declared thickness for all walls/partitions, not a local wall schedule.
+  for(const m of text.matchAll(/\b(?:muros?\s*(?:y\s*tabiques?)?|tabiques?|(?:grosor|espesor)\s*(?:de\s*(?:los\s*)?muros?)?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|m)\b/gi)){
+   const v=Number(m[1].replace(',','.'))/({cm:100,mm:1000,m:1}[m[2].toLowerCase()]);
+   if(v>=.04&&v<=1)values.push(v);
+  }
+ }
+ return values.length&&values.every(v=>Math.abs(v-values[0])<.001)?values[0]:null;
+}
+function axesScale(labels,walls){
+ const declared=declaredAxes(labels);if(!declared||walls.length<4)return null;
+ const x=walls.flatMap(w=>[w.x1,w.x2]),y=walls.flatMap(w=>[w.y1,w.y2]);
+ const width=Math.max(...x)-Math.min(...x),height=Math.max(...y)-Math.min(...y);
+ if(!(width>0&&height>0))return null;
+ const sx=declared.x/width,sy=declared.y/height;
+ if(Math.abs(sx/sy-1)>.02)return null;
+ // Require outer walls supporting all four sides, not stray dimension lines.
+ const supported=(axis,edge,span)=>walls.filter(w=>Math.abs(w[axis+'1']-edge)<span*.012&&Math.abs(w[axis+'2']-edge)<span*.012).length>0;
+ if(!supported('x',Math.min(...x),width)||!supported('x',Math.max(...x),width)||!supported('y',Math.min(...y),height)||!supported('y',Math.max(...y),height))return null;
+ return {factor:(sx+sy)/2,verified:true,source:'Escala comprobada por cotas generales horizontal y vertical',declared};
+}
 // Expand a group of labelled areas up to the blank gutters around its drawing.
 // A second distribution view and the small site plans are outside these gutters.
 function areaRegion(areas,ratio,pixels,w,h){
@@ -127,5 +172,5 @@ function croppedGeometry(data,crop){
  const point=p=>({...p,x:p.x-crop.x,y:p.y-crop.y}),map=r=>({...r,points:r.points.map(point)});
  return {...data,width:crop.width,height:crop.height,labels:(data.labels||[]).filter(inCrop).map(point),rooms:(data.rooms||[]).map(map),objects:(data.objects||[]).map(map),sourceRegion:crop,originalWidth:data.width,originalHeight:data.height};
 }
-const api={resolvePdfScale,printedScale,areaRegion,textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
+const api={declaredAxes,writtenThickness,axesScale,resolvePdfScale,printedScale,areaRegion,textPositions,scaleCandidates,graphicalScale,dwellingRegion,croppedGeometry};if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanImport=api;
 })(typeof window!=='undefined'?window:{});

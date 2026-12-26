@@ -7,8 +7,8 @@ const nodes=new Map();
 const $=s=>{if(!nodes.has(s))nodes.set(s,{innerHTML:'',textContent:'',hidden:true,isConnected:true,dataset:{},scrollIntoView(){},replaceChildren(){this.innerHTML=''},querySelector:x=>x==='img'?{decode:async()=>{}}:null,querySelectorAll:()=>[],addEventListener(){}});return nodes.get(s)};
 let releaseSlow,calls=[];
 const slow=new Promise(resolve=>releaseSlow=resolve);
-const a={id:1,projectId:'p',name:'primero.png',size:10,type:'image/png',blob:{name:'primero',type:'image/png',size:10},analysis:{visualVersion:9,extracted:'Cocina 12 m²',pagesRead:1,visual:{doors:2}}};
-const b={...a,id:2,name:'segundo.png',blob:{...a.blob,name:'segundo'},analysis:{visualVersion:9,extracted:'Baño 6 m²',pagesRead:1,visual:{doors:9}}};
+const a={id:1,projectId:'p',name:'primero.png',size:10,type:'image/png',blob:{name:'primero',type:'image/png',size:10},analysis:{visualVersion:10,extracted:'Cocina 12 m²',pagesRead:1,visual:{doors:2}}};
+const b={...a,id:2,name:'segundo.png',blob:{...a.blob,name:'segundo'},analysis:{visualVersion:10,extracted:'Baño 6 m²',pagesRead:1,visual:{doors:9}}};
 const state={$,
  cloudUser:{id:'u'},authEpoch:1,selectedProjectId:'p',projectData:{p:{}},activePlanViewer:null,sameAccount:()=>true,isProjectActive:id=>id==='p',esc:String,fmt:String,num:Number,
  ensureFileBlob:async f=>{calls.push(f.id);if(f.id===1)await slow;return f}

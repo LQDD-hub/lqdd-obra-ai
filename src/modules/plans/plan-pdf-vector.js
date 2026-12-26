@@ -142,7 +142,7 @@ function dimensionScale(vector,labels){
  const segments=(vector?.lines||[]).filter(l=>dist(l.a,l.b)>1),hits=[];
  if(segments.length>6000)return null;
  for(const t of (labels||[]).slice(0,2500)){
-  const m=String(t.text).trim().match(/^(\d{1,3}(?:[.,]\d{1,3})?)\s*(m)?$/i);
+  const m=String(t.text).trim().match(/^(\d{1,3}(?:[.,]\d{1,3})?)\s*(m)?(?:\s*\(ejes\))?$/i);
   if(!m||(!m[2]&&!/[.,]/.test(m[1])))continue;
   const meters=Number(m[1].replace(',','.')),h=Math.max(2,t.height||6);if(meters<.35||meters>100)continue;
   const candidates=[];
@@ -156,7 +156,7 @@ function dimensionScale(vector,labels){
    const endMark=p=>segments.some(q=>q!==l&&dist(q.a,q.b)>h*.24&&dist(q.a,q.b)<len*2.5&&Math.abs(dot(sub(q.b,q.a),u))/dist(q.a,q.b)<.85&&distanceTo(p,{x1:q.a.x,y1:q.a.y,x2:q.b.x,y2:q.b.y})<h*.38);
    if(!endMark(l.a)||!endMark(l.b))continue;
    const ratio=meters/len;if(ratio<.00005||ratio>.2)continue;
-   candidates.push({ratio,score:along+offset*.3,len,explicit:!!m[2],point:center});
+   candidates.push({ratio,score:along+offset*.3,len,vertical,explicit:!!m[2],point:center});
   }
   candidates.sort((a,b)=>a.score-b.score);
   if(candidates.length&&(!candidates[1]||Math.abs(candidates[1].ratio/candidates[0].ratio-1)<.035||candidates[1].score>candidates[0].score+h*.3))hits.push(candidates[0]);
@@ -166,7 +166,10 @@ function dimensionScale(vector,labels){
  const best=clusters[0];if(!best||best.length<2||new Set(best.map(b=>Math.round(b.point.x)+':'+Math.round(b.point.y))).size<2)return null;
  if(hits.some(a=>!best.includes(a)&&hits.filter(b=>Math.abs(a.ratio/b.ratio-1)<.035).length>=best.length))return null;
  const ratio=best.map(b=>b.ratio).sort((a,b)=>a-b)[Math.floor(best.length/2)];
- return {ratio,source:'Escala propuesta por cotas coincidentes ('+best.length+')',dimensionCount:best.length};
+ const horizontal=best.filter(d=>!d.vertical),vertical=best.filter(d=>d.vertical);
+ // A conflicting dimension on either axis cannot be silently ignored.
+ const verified=horizontal.length>0&&vertical.length>0&&hits.every(d=>Math.abs(d.ratio/ratio-1)<=.025);
+ return {ratio,verified,source:(verified?'Escala comprobada por cotas horizontal y vertical':'Escala propuesta por cotas coincidentes')+' ('+best.length+')',dimensionCount:best.length};
 }
 // Single-stroke schematic walls: require a distinct pen weight and a connected
 // network of perpendicular axes, not a document-specific count or room name.

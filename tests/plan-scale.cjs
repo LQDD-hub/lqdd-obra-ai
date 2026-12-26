@@ -17,8 +17,8 @@ assert.equal(I.resolvePdfScale(null,g).verified,undefined);
 assert.equal(I.resolvePdfScale(printed,{...g,metricUnit:false}).verified,undefined);
 const panel={innerHTML:''},root={querySelector:s=>s==='[data-pc-panel="review"]'?panel:null};
 const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
-ctx.window=ctx;vm.createContext(ctx);
-const src=fs.readFileSync(path.join(__dirname,'../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.testReview=(target,plan)=>{root=target;current=plan;renderScanReview()};})();');
+ctx.window=ctx;ctx.LQDDPlanImport=I;vm.createContext(ctx);
+const src=fs.readFileSync(path.join(__dirname,'../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.testReview=(target,plan)=>{root=target;current=plan;renderScanReview()};window.testScale={applyWrittenPlanScale,calibrated,enclosures,planMeasurements,pdfInteriorSides,normalizeOpenings};})();');
 vm.runInContext(src,ctx);
 const plan={id:'fixture',walls:[],openings:[],background:{scaleConfirmed:false,graphicalScale:true,scaleDenominator:50},scanReview:{pending:true,scanned:true,gaps:[]}};
 ctx.testReview(root,plan);
@@ -34,3 +34,25 @@ assert.match(panel.innerHTML,/Calibración por dos puntos/);
 assert(src.includes("if(tool==='calibrate-wall')return calibrateWall(p)"));
 assert(src.includes("return calibrateDistance(distance,'Longitud real del muro elegido"));
 console.log('PASS simpler calibration: wall tap is offered, two-point fallback retained.');
+
+// Regression: the reported 8.21 x 6.16 metre copy, with global original
+// dimensions and a written thickness. No fixture name is used by the algorithm.
+const rows=[{text:'Chalet de prueba: 12,00 x 9,00 m (cotas entre ejes)'},{text:'Muros y tabiques: 0,15 m; altura 2,50 m'}];
+const makeWall=(id,x1,y1,x2,y2)=>({id,x1,y1,x2,y2,kind:'wall',height:2.5,thickness:.10});
+const copy={id:'copy',walls:[makeWall('a',0,0,8.21,0),makeWall('b',8.21,0,8.21,6.16),makeWall('c',8.21,6.16,0,6.16),makeWall('d',0,6.16,0,0)],openings:[{id:'door',type:'door',wallId:'a',t:.5,width:.56,height:2.1},{id:'window',type:'window',wallId:'c',t:.5,width:.82,height:1.2}],elements:[],background:{width:10,height:9,scaleConfirmed:false},sourceRoomLabels:[]};
+assert.equal(I.writtenThickness(rows),.15);
+assert.equal(I.writtenThickness([{text:'Muros: 15 cm; tabiques: 10 cm'}]),null);
+assert.equal(I.declaredAxes([{text:'Dormitorio 4 x 3 m'}]),null);
+assert.equal(I.axesScale([{text:'12 x 8 m (cotas entre ejes)'}],copy.walls),null);
+const ids=ctx.testScale.enclosures(copy.walls).map(r=>r.key);
+assert.equal(ctx.testScale.planMeasurements(copy).length,0);
+ctx.testScale.applyWrittenPlanScale(copy,{labels:rows,scaleConfirmed:false});
+assert(ctx.testScale.calibrated(copy));
+assert.equal((copy.walls[0].x2-copy.walls[0].x1).toFixed(2),'12.00');
+assert.equal((copy.walls[1].y2-copy.walls[1].y1).toFixed(2),'9.00');
+assert(copy.walls.every(w=>w.thickness===.15));
+assert.deepEqual(ctx.testScale.enclosures(copy.walls).map(r=>r.key),ids);
+assert.deepEqual(copy.openings.map(o=>[o.id,o.type,o.wallId,o.t]),[['door','door','a',.5],['window','window','c',.5]]);
+assert.equal(ctx.testScale.pdfInteriorSides({inner:{points:[{x:0,y:0},{x:2,y:0},{x:5,y:0},{x:5,y:3},{x:2,y:3},{x:0,y:3}]}}),'5,00 / 3,00 / 5,00 / 3,00');
+assert.equal(ctx.testScale.pdfInteriorSides({inner:{points:[{x:2,y:0},{x:5,y:0},{x:5,y:3},{x:0,y:3},{x:0,y:0}]}}),'3,00 / 5,00 / 3,00 / 5,00');
+console.log('PASS written global scale, horizontal/vertical agreement, declared thickness, unchanged opening identity and collinear side presentation.');

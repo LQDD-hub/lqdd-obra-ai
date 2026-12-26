@@ -183,7 +183,8 @@ function preparePdfPlan(canvas,items,viewport,vectors=null){
  const dimension=()=>window.LQDDPlanPdfVector?.dimensionScale(vectors,tokens);
  if(!printed&&!rulers.length&&!vectors)return {tokens,areas};
  const pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
- const scale=I.resolvePdfScale(printed,rulers.length?I.graphicalScale(tokens,pixels,w,h):null)||dimension();
+ const written=dimension(),fallback=I.resolvePdfScale(printed,rulers.length?I.graphicalScale(tokens,pixels,w,h):null);
+ const scale=written?.verified?written:(fallback?{...fallback,verified:false}:written);
  if(!scale)return {tokens,areas};
  canvas.lqddGraphicalScale=scale;
  const region=I.areaRegion(areas,scale.ratio,pixels,w,h);
@@ -237,7 +238,7 @@ async function performPlanAnalysis(request){
  const {id,name,blob}=file;
  const record=(file.cloudId?context.projectData[file.projectId]?.planTextAnalyses?.[file.cloudId]:null)||file.analysis;
  const cached=scope?record?.pageAnalyses?.[scope]:record;
- if(!force&&cached?.visualVersion===9){if(visible())renderPlanAnalysis(displayName,cached,file,scope);return true}
+ if(!force&&cached?.visualVersion===10){if(visible())renderPlanAnalysis(displayName,cached,file,scope);return true}
  if(blob.size>20*1024*1024){showProgress('El archivo supera el límite de 20 MB.');return false}
  try{
   const visual={doors:0,windows:0,scopedPages:0,unclassified:0,walls:[],dimensions:[]},surfaceReader=window.LQDDPlanSurfaces,surfaceLists=[];
@@ -248,7 +249,8 @@ async function performPlanAnalysis(request){
     const detectedScale=proposal||window.LQDDPlanImport.graphicalScale(tokens,canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
     const scale=detectedScale||{ratio:12/Math.max(canvas.width,canvas.height),source:'Escala sin confirmar · reconocimiento orientativo'};
     visual.scale=scale.source;visual.scaleConfirmed=scale.verified===true;
-    const complete=vectors&&window.LQDDPlanPdfVector?.detect(vectors,{width:canvas.width,height:canvas.height,ratio:scale.ratio,labels:tokens},[],true);if(complete?.masked){complete.unmatchedDoorArcs=window.LQDDPlanPdfVector.matchDoorArcs(complete.gaps,complete);recordPlanScan(visual,complete);return}
+    const applyWritten=detected=>{const I=window.LQDDPlanImport,axes=I.axesScale(tokens,detected.walls),thickness=I.writtenThickness(tokens);if(axes&&(!scale.verified||Math.abs(axes.factor-1)<=.025)){visual.scale=axes.source;visual.scaleConfirmed=true;for(const w of detected.walls)for(const k of ['x1','y1','x2','y2','thickness'])w[k]*=axes.factor;for(const d of detected.dimensions||[])d.meters*=axes.factor}else if(axes){visual.scaleConfirmed=false;visual.scale='Cotas contradictorias · calibra la escala'}if(thickness)for(const w of detected.walls)w.thickness=thickness;return detected};
+    const complete=vectors&&window.LQDDPlanPdfVector?.detect(vectors,{width:canvas.width,height:canvas.height,ratio:scale.ratio,labels:tokens},[],true);if(complete?.masked){complete.unmatchedDoorArcs=window.LQDDPlanPdfVector.matchDoorArcs(complete.gaps,complete);recordPlanScan(visual,applyWritten(complete));return}
     const crop=region||(detectedScale?window.LQDDPlanImport.dwellingRegion(tokens,scale.ratio,canvas.width,canvas.height,window.LQDDPlanDesigner?.labelType):null)||{x:0,y:0,width:canvas.width,height:canvas.height};
     const work=document.createElement('canvas');work.width=Math.max(1,Math.round(crop.width*ratio));work.height=Math.max(1,Math.round(crop.height*ratio));
     try{
@@ -256,7 +258,7 @@ async function performPlanAnalysis(request){
      const ref={width:crop.width*scale.ratio,height:crop.height*scale.ratio};
      const geometry={width:crop.width,height:crop.height,sourceRegion:crop,ratio:scale.ratio,labels:tokens.filter(t=>t.x>=crop.x&&t.x<=crop.x+crop.width&&t.y>=crop.y&&t.y<=crop.y+crop.height).map(t=>({...t,x:t.x-crop.x,y:t.y-crop.y}))};
      const detected=window.LQDDPlanRecognizePdf?.(work,ref,vectors,geometry)||window.LQDDPlanScanCanvas(work,ref);
-     recordPlanScan(visual,detected);
+     recordPlanScan(visual,applyWritten(detected));
      for(const d of detected.dimensions||[])if(visual.dimensions.length<80&&visual.scaleConfirmed)visual.dimensions.push({vertical:d.vertical,meters:d.meters});
     }finally{work.width=work.height=0}
    }catch(error){console.warn('Geometría preliminar no disponible',error)}
@@ -330,7 +332,7 @@ async function performPlanAnalysis(request){
    }finally{await worker.terminate();}
   }
   const averageConfidence=ocrConfidences.length?ocrConfidences.reduce((sum,value)=>sum+value,0)/ocrConfidences.length:null;
-  const analysis={visualVersion:9,page:scope,...(roomText?{roomText:roomText.slice(0,100000)}:{}),visual,roomAreas:surfaceReader.mergeSurfaces(...surfaceLists),extracted:extracted.trim().slice(0,100000),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
+  const analysis={visualVersion:10,page:scope,...(roomText?{roomText:roomText.slice(0,100000)}:{}),visual,roomAreas:surfaceReader.mergeSurfaces(...surfaceLists),extracted:extracted.trim().slice(0,100000),pagesRead,usedOcr,ocrConfidence:averageConfidence,ocrPages:ocrConfidences.length,analyzedAt:new Date().toISOString()};
   if(!active())return;const stored=scope?{...record,pageAnalyses:{...record?.pageAnalyses,[scope]:analysis}}:analysis;const saved=await saveFileAnalysis(id,stored);if(!active()||!saved)return;file.analysis=stored;
   if(file.cloudId){const d=dataFor(file.projectId);if(d){d.planTextAnalyses??={};d.planTextAnalyses[file.cloudId]=stored;persistData()}}
   if(visible()&&context.selectedProjectId===file.projectId&&out.isConnected)renderPlanAnalysis(displayName,analysis,file,scope);
@@ -549,7 +551,7 @@ async function renderFiles(){
    const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES')+' · '+(file.cloudState==='synced'?'En nube privada':'Pendiente de enviar');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
-    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===9?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file,true));
+    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===10?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file,true));
 
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==context.cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar original';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar el documento original «'+file.name+'» de este proyecto? Las copias editables ya guardadas se conservan.')){try{if(await removeOriginal(file))renderFiles();else throw Error('No eliminado')}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});

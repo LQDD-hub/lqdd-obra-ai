@@ -537,9 +537,9 @@ function persistData(track=true){if(!hasAccount())return false;try{
  persistDirty();if(track)scheduleCloudSync();return true
  }catch{alert('El almacenamiento del dispositivo está lleno. Exporta o elimina datos antiguos.');return false}}
 window.LQDDMarkPlanChanges=(projectId,planId,items,sourceName)=>{
- const d=dataFor(projectId);if(!d)return {count:0};const rows=new Map(items.map(item=>[item.elementId,item])),before=[];let count=0;
+ const d=dataFor(projectId);if(!d)return {count:0};const rows=new Map((items||[]).map(item=>[item.elementId,item])),before=[];let count=0;
  for(const m of d.measurements){if(!m.elementId||!m.sourcePlan||!(m.planId===planId||(!m.planId&&m.elementId.startsWith(planId+'-'))))continue;
-  const state=planChangeStatus({...m,planId},rows,sourceName||m.sourcePlan);if(state!=='current')count++;
+  const state=items===null?'changed':planChangeStatus({...m,planId},rows,sourceName||m.sourcePlan);if(state!=='current')count++;
   if(m.planSyncStatus!==state||m.planId!==planId){before.push([m,m.planSyncStatus,m.planId]);m.planSyncStatus=state;m.planId=planId}
  }
  if(before.length&&!persistData()){for(const [m,status,id] of before){if(status===undefined)delete m.planSyncStatus;else m.planSyncStatus=status;if(id===undefined)delete m.planId;else m.planId=id}return {count,error:true}}
@@ -1509,9 +1509,9 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=237"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v271')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v272')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v271');
+   sessionStorage.setItem('lqdd-sw-reloaded','v272');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);

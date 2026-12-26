@@ -12,7 +12,7 @@ function fixture(x,y,scale,pen){
 }
 for(const [x,y,scale,pen] of [[150,150,50,.035],[380,320,85,.045],[220,180,60,.13]]){
  const f=fixture(x,y,scale,pen),guess=V.dimensionScale(f.vector,f.labels);
- assert(guess&&Math.abs(guess.ratio/f.ratio-1)<.001);assert(!guess.verified);
+ assert(guess&&Math.abs(guess.ratio/f.ratio-1)<.001);assert(guess.verified);
  const p=V.detect(f.vector,{width:1400,height:1000,ratio:guess.ratio,labels:f.labels},[]);
  assert(p.walls.length>=6,JSON.stringify(p.walls));assert(p.walls.length<=6);
  assert.equal(V.dimensionScale(f.vector,[f.labels[0]]),null);
