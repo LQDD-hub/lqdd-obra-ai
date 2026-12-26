@@ -1590,15 +1590,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=276"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v280')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v283')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v280');
+   sessionStorage.setItem('lqdd-sw-reloaded','v283');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=280',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=283',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=280'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=283'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

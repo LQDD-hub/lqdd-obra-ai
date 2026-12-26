@@ -2140,6 +2140,7 @@ function realisticEditControls(active=true){
  const floorPanel=$('#pcRealisticFloorActions',panel);if(floorPanel)floorPanel.hidden=realisticEdit!=='floor';
  const brush=$('#pcWallPaint',panel)?.value;for(const swatch of panel.querySelectorAll?.('[data-pc-wall-color]')||[])swatch.setAttribute('aria-pressed',String(swatch.dataset.pcWallColor===brush));
  $('#pcRealisticSelected',panel).textContent=realisticSelected?elementName(o)+' · '+Math.round(o.angle||0)+'°':'';
+ const size=$('#pcRealisticSize',panel);if(size)size.textContent=realisticSelected?[o.width,o.depth,o.height].map(n=>Number(n).toFixed(2).replace('.',',')).join(' × ')+' m':'';
  const camera=$('[data-pc-real-edit="camera"]',panel);if(camera){camera.setAttribute('aria-expanded',String(realisticCameraOpen));camera.textContent=realisticCameraOpen?'Vista −':'Vista +'}
  const cameraPanel=$('#pcRealisticCameraPanel',panel);if(cameraPanel)cameraPanel.hidden=!realisticCameraOpen;
  const cameraZoom=$('#pcRealisticZoomLevel',panel);if(cameraZoom)cameraZoom.textContent=Math.round(modelView.zoom*100)+'%';
@@ -2217,7 +2218,7 @@ function realisticAction(action){
   else modelView=action==='camera-reset'?{zoom:1,x:0,y:0}:modelZoomAt(modelView,modelView.zoom*(action==='camera-in'?1.3:1/1.3));
   clearPaintTargetForView();realisticEditControls();drawModel();return;
  }
- realisticEditMessage='';
+ stopEyeWalk();realisticEditMessage='';
  if(action==='camera-exit'){stopEyeWalk();realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticPaintReady=false;realisticEye=false;modelView={zoom:1,x:0,y:0};drawModel();return}
  if(action==='add'||action==='paint'||action==='floor'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticPaintReady=false;realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
@@ -2229,6 +2230,14 @@ function realisticAction(action){
  if(!realisticEditable(o))return;
  if(action==='move'){realisticEdit=realisticEdit==='move'?'':'move';return realisticEditControls()}
  if(action==='delete'){if(!confirm('¿Eliminar '+elementName(o)+' del plano?'))return;snapshot();current.elements=current.elements.filter(x=>x.id!==o.id);realisticSelected='';return realisticCommit('Mueble eliminado.')}
+ if(action==='size-down'||action==='size-up'){
+  if(!ensureCalibrated())return;
+  const factor=action==='size-up'?1.1:1/1.1,round=n=>Math.round(n*1000)/1000;
+  const next={...o,width:round(o.width*factor),depth:round(o.depth*factor),height:round(o.height*factor)};
+  if(!validElement(next)||[next.width,next.depth,next.height].every((v,i)=>v===[o.width,o.depth,o.height][i])){realisticEditMessage='Límite de tamaño alcanzado.';return realisticEditControls()}
+  const error=realisticPlace(next,canvas,0);if(error){realisticEditMessage=error+' Reduce el tamaño o mueve el mueble.';return realisticEditControls()}
+  snapshot();Object.assign(o,next);return realisticCommit('Tamaño actualizado y guardado.');
+ }
  if(action==='left'||action==='right'){
   if(!ensureCalibrated())return;const next={...o,angle:((o.angle||0)+(action==='left'?-15:15)+360)%360};
   const error=realisticPlace(next,canvas,.45);if(error){realisticEditMessage=error;return realisticEditControls()}
@@ -2259,7 +2268,7 @@ async function drawRealisticModel(){
   const result=realisticModule.render(canvas,key,()=>realisticData(plan,eye?null:room),{yaw:modelYaw,pitch:modelPitch,zoom:modelView.zoom,x:modelView.x,y:modelView.y,eye,roomKey:modelRoomKey,selectedId:realisticSelected});
   if(summary)summary.textContent=(result.eye&&result.roomName?result.roomName:room?roomNameFor(plan,room,enclosures(plan.walls).findIndex(r=>r.key===room.key)):'Toda la planta')+' · '+(result.eye?'Vista humana':'Vista realista');
   const walk=$('#pcEyeWalk',root);if(walk)walk.hidden=!result.eye;$('#pcModelPanel',root)?.classList.toggle('pc-human-tour',!!result.eye);realisticEditControls(result.eye);
-  if(notice)notice.textContent=eye&&!result.eye?'No se ha encontrado un espacio libre para la cámara. Selecciona otra estancia.':result.eye?'Arrastra para mirar. Mantén pulsadas las flechas para caminar; las puertas se abren al acercarte.':'';
+  if(notice)notice.textContent=eye&&!result.eye?'No se ha encontrado un espacio libre para la cámara. Selecciona otra estancia.':result.eye?'Arrastra para mirar. Usa el joystick para caminar; las puertas se abren al acercarte.':'';
   const zoom=$('#pcModelZoomLevel',root);if(zoom)zoom.textContent=Math.round(modelView.zoom*100)+'%';
  }catch(error){
   if(token!==realisticRequest||modelMode!=='realistic')return;
@@ -2412,28 +2421,55 @@ function modelZoomAt(base,zoom,anchor={x:0,y:0},at=anchor){
  const clamp=v=>Math.max(-limit,Math.min(limit,v));
  return {zoom:z,x:z<=1&&at.x===anchor.x?0:clamp((base.x-anchor.x)*r+at.x),y:z<=1&&at.y===anchor.y?0:clamp((base.y-anchor.y)*r+at.y)}
 }
-let eyeWalkTimer=0,eyeWalkDelay=0;
-function stopEyeWalk(){clearTimeout(eyeWalkDelay);clearInterval(eyeWalkTimer);eyeWalkTimer=eyeWalkDelay=0}
-function walkHuman(direction,distance=.30){
+// A radial, proportional control. The dead zone prevents accidental movement;
+ // distance is based on elapsed time, not the device's refresh rate.
+function joystickVector(dx,dy,radius){
+ const length=Math.hypot(dx,dy),ratio=radius>0?Math.min(1,length/radius):0;
+ if(ratio<=.12)return {x:0,y:0,forward:0,strafe:0,speed:0};
+ return {x:dx/length*ratio,y:dy/length*ratio,forward:-dy/length,strafe:dx/length,speed:(ratio-.12)/.88};
+}
+let eyeJoystick=null;
+function stopEyeWalk(){
+ const session=eyeJoystick;if(!session)return;eyeJoystick=null;
+ cancelAnimationFrame(session.frame);session.pad.style.removeProperty('--joy-x');session.pad.style.removeProperty('--joy-y');session.pad.classList.remove('pc-joystick-active');
+ if(session.pad.hasPointerCapture?.(session.pointer))session.pad.releasePointerCapture(session.pointer);
+
+}
+function eyeWalkContext(){
  const canvas=root&&$('#pcRealisticCanvas',root),controls=root&&$('#pcEyeWalk',root),drawer=root&&$('#pcEditorDrawer',root);
- if(!realisticEye||modelMode!=='realistic'||!canvas?.isConnected||!controls||controls.hidden||drawer?.hidden||drawer?.dataset.panel!=='model'||!realisticModule){stopEyeWalk();return}
- const [forward,strafe]=({forward:[1,0],back:[-1,0],left:[0,-1],right:[0,1]})[direction]||[0,0];
- const result=realisticModule.walk(canvas,{eye:true,yaw:modelYaw},forward,strafe,distance);
- const notice=$('#pcEyeWalkStatus',root);if(notice)notice.textContent=result.blocked?'Paso bloqueado. Gira o prueba otra dirección.':'';
+ return realisticEye&&modelMode==='realistic'&&canvas?.isConnected&&controls&&!controls.hidden&&!drawer?.hidden&&drawer?.dataset.panel==='model'&&realisticModule?{canvas,controls}:null;
+}
+function walkHuman(forward,strafe,distance=.30){
+ const context=eyeWalkContext();if(!context){stopEyeWalk();return}
+ const {canvas}=context,result=realisticModule.walk(canvas,{eye:true,yaw:modelYaw},forward,strafe,distance);
+ const notice=$('#pcEyeWalkStatus',root);if(notice)notice.textContent=result.blocked?'Paso bloqueado.':'';
  if(result.moved||result.opened){clearPaintTargetForView();drawModel()}
  return result;
 }
 function bindEyeWalk(){
- const controls=$('#pcEyeWalk',root);if(!controls)return;
- controls.addEventListener('pointerdown',e=>{
-  const button=e.target.closest('[data-pc-walk]');if(!button||e.button!==0)return;
-  stopEyeWalk();button.setPointerCapture?.(e.pointerId);
-  const direction=button.dataset.pcWalk;walkHuman(direction,.24);
-  eyeWalkDelay=setTimeout(()=>{eyeWalkTimer=setInterval(()=>walkHuman(direction,.14),110)},250);
+ const controls=$('#pcEyeWalk',root),pad=controls?.querySelector('#pcEyeJoystick');if(!pad)return;
+ const update=(s,e)=>{const box=pad.getBoundingClientRect();s.vector=joystickVector(e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2,Math.min(box.width,box.height)*.32);
+  pad.style.setProperty('--joy-x',(s.vector.x*32)+'%');pad.style.setProperty('--joy-y',(s.vector.y*32)+'%')};
+ const tick=(s,now)=>{
+  if(eyeJoystick!==s)return;
+  if(!eyeWalkContext()||document.hidden||s.plan!==current){stopEyeWalk();return}
+  const elapsed=now-s.last;
+  if(elapsed>=30){s.last=now;const v=s.vector,distance=Math.min(.075,elapsed/1000)*1.55*v.speed;
+   if(distance>0)walkHuman(v.forward,v.strafe,distance)
+  }
+  if(eyeJoystick===s)s.frame=requestAnimationFrame(t=>tick(s,t));
+ };
+ pad.addEventListener('pointerdown',e=>{
+  if(e.button!==0||eyeJoystick)return;const context=eyeWalkContext();if(!context)return; e.preventDefault();
+  const s={pad,pointer:e.pointerId,plan:current,last:performance.now(),frame:0};
+  eyeJoystick=s;pad.setPointerCapture?.(e.pointerId);pad.classList.add('pc-joystick-active');update(s,e);s.frame=requestAnimationFrame(t=>tick(s,t));
  });
- for(const event of ['pointerup','pointercancel','lostpointercapture'])controls.addEventListener(event,stopEyeWalk);
- controls.addEventListener('click',e=>{const b=e.target.closest('[data-pc-walk]');if(b&&e.detail===0)walkHuman(b.dataset.pcWalk)});
- controls.addEventListener('contextmenu',e=>e.preventDefault());
+ pad.addEventListener('pointermove',e=>{if(eyeJoystick?.pointer===e.pointerId)update(eyeJoystick,e)});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(event,e=>{if(eyeJoystick?.pointer===e.pointerId)stopEyeWalk()});
+ pad.addEventListener('keydown',e=>{const vector={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];if(!vector)return;e.preventDefault();
+  walkHuman(...vector,.18);
+ });
+ pad.addEventListener('contextmenu',e=>e.preventDefault());
 }
 function bindModelGesture(){
  bindEyeWalk();
@@ -2450,7 +2486,7 @@ function bindModelCanvasGesture(cv){
  function restart(){
   if(!pointers.size){modelGesture=null;return}
   const [a,b]=pair();
-  const wasMulti=!!modelGesture&&(modelGesture.kind==='pinch'||modelGesture.multitouch);modelGesture=b?{kind:'pinch',distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),center:position(a,b),view:{...modelView}}:{kind:cv.id==='pcRealisticCanvas'&&realisticEye&&humanPlacementMode(realisticEdit)&&!wasMulti?'placement':'orbit',x:a.x,y:a.y,yaw:modelYaw,pitch:modelPitch,multitouch:wasMulti};
+  const wasMulti=!!modelGesture&&(modelGesture.kind==='pinch'||modelGesture.multitouch);modelGesture=b?{kind:'pinch',distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),center:position(a,b),view:{...modelView}}:{kind:cv.id==='pcRealisticCanvas'&&realisticEye&&humanPlacementMode(realisticEdit)&&!eyeJoystick&&!wasMulti?'placement':'orbit',x:a.x,y:a.y,yaw:modelYaw,pitch:modelPitch,multitouch:wasMulti||!!eyeJoystick};
  }
  cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0||pointers.size>=2)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture?.(e.pointerId);if(pointers.size>1)clearLiveDrag(modelGesture);restart();if(pointers.size===1&&modelGesture?.kind==='placement'&&realisticEdit==='move'){const o=elements(current).find(o=>o.id===realisticSelected);if(o&&!isWallDecor(o.type)){modelGesture.grab=realisticModule?.beginFurnitureDrag?.(cv,e.clientX,e.clientY,o.id);if(modelGesture.grab)modelGesture.preview={...o}}}});
  cv.addEventListener('pointermove',e=>{
@@ -2460,7 +2496,7 @@ function bindModelCanvasGesture(cv){
    else if(g.kind==='orbit'){if(!g.moved&&Math.hypot(a.x-g.x,a.y-g.y)<8)return;g.moved=true;clearPaintTargetForView();modelYaw=(g.yaw+(a.x-g.x)*.55+3600)%360;modelPitch=Math.max(22,Math.min(78,g.pitch+(a.y-g.y)*.20))}
   schedule()
  });
- const end=e=>{if(!pointers.delete(e.pointerId))return;const g=modelGesture;const tap=e.type==='pointerup'&&pointers.size===0&&g&&!g.multitouch&&g.kind==='orbit'&&!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8;const placement=e.type==='pointerup'&&pointers.size===0&&g?.kind==='placement';let dragTarget=null;if(g?.grab){if(placement&&g.moved){liveDrag(g,{x:e.clientX,y:e.clientY});dragTarget=g.preview}clearLiveDrag(g)}restart();if(!pointers.size&&cv.isConnected){if(cv.id==='pcRealisticCanvas'&&realisticEye&&(tap||placement)&&!(g?.grab&&!g.moved))realisticTap(cv,e.clientX,e.clientY,dragTarget);else drawModel()}};
+ const end=e=>{if(!pointers.delete(e.pointerId))return;const g=modelGesture;const tap=e.type==='pointerup'&&pointers.size===0&&g&&!g.multitouch&&g.kind==='orbit'&&!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8;const placement=e.type==='pointerup'&&pointers.size===0&&g?.kind==='placement';let dragTarget=null;if(g?.grab){if(placement&&g.moved){liveDrag(g,{x:e.clientX,y:e.clientY});dragTarget=g.preview}clearLiveDrag(g)}restart();if(!pointers.size&&cv.isConnected){if(cv.id==='pcRealisticCanvas'&&realisticEye&&(tap||placement)&&!eyeJoystick&&!(g?.grab&&!g.moved))realisticTap(cv,e.clientX,e.clientY,dragTarget);else drawModel()}};
  cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);cv.addEventListener('lostpointercapture',end);
  cv.addEventListener('wheel',e=>{e.preventDefault();const p=position({x:e.clientX,y:e.clientY},{x:e.clientX,y:e.clientY});clearPaintTargetForView();modelView=modelZoomAt(modelView,modelView.zoom*Math.exp(-e.deltaY*.002),p);schedule()},{passive:false});
 }
@@ -3987,8 +4023,8 @@ function organizeWorkspace(){
  const oldCutaway=$('#pcModelCutaway',modelPanel);oldCutaway?.closest('label')?.remove();
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small></div>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<button type="button" class="small-button pc-realistic-eye" data-pc-realistic-eye hidden aria-pressed="false">Vista humana · 1,58 m</button><small id="pcRealisticNotice" class="field-help" role="status"></small>');
- $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-eye-walk-buttons" role="group" aria-label="Caminar por la estancia"><button type="button" class="small-button" data-pc-walk="left" aria-label="Caminar a la izquierda">←</button><button type="button" class="small-button" data-pc-walk="forward" aria-label="Avanzar">↑</button><button type="button" class="small-button" data-pc-walk="back" aria-label="Retroceder">↓</button><button type="button" class="small-button" data-pc-walk="right" aria-label="Caminar a la derecha">→</button></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div>');
- $('#pcEyeWalk',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><div class="pc-human-camera-basic" role="group" aria-label="Girar y ampliar vista 360 grados"><button type="button" class="small-button" data-pc-real-edit="camera-left" aria-label="Girar vista a la izquierda">↶</button><button type="button" class="small-button" data-pc-real-edit="camera-out" aria-label="Alejar vista">−</button><button type="button" class="small-button" data-pc-real-edit="camera-reset" aria-label="Ajustar vista"><span id="pcRealisticZoomLevel">100%</span></button><button type="button" class="small-button" data-pc-real-edit="camera-in" aria-label="Acercar vista">+</button><button type="button" class="small-button" data-pc-real-edit="camera-right" aria-label="Girar vista a la derecha">↷</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><div id="pcRealisticCameraPanel" hidden aria-label="Más opciones de vista"><button type="button" class="small-button" data-pc-model-image>Guardar imagen</button><button type="button" class="small-button pc-camera-exit" data-pc-real-edit="camera-exit">Volver a maqueta</button></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
+ $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<div id="pcRealisticStage"><canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-joystick-wrap"><button type="button" id="pcEyeJoystick" aria-label="Joystick de movimiento; también funciona con las teclas de flecha"><span class="pc-joy-arrow pc-joy-up" aria-hidden="true">▲</span><span class="pc-joy-arrow pc-joy-left" aria-hidden="true">◀</span><span class="pc-joy-arrow pc-joy-right" aria-hidden="true">▶</span><span class="pc-joy-arrow pc-joy-down" aria-hidden="true">▼</span><span class="pc-joystick-knob" aria-hidden="true"></span></button><span id="pcEyeJoystickLabel">Caminar</span></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div></div>');
+ $('#pcRealisticStage',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><div class="pc-human-camera-basic" role="group" aria-label="Girar y ampliar vista 360 grados"><button type="button" class="small-button" data-pc-real-edit="camera-left" aria-label="Girar vista a la izquierda">↶</button><button type="button" class="small-button" data-pc-real-edit="camera-out" aria-label="Alejar vista">−</button><button type="button" class="small-button" data-pc-real-edit="camera-reset" aria-label="Ajustar vista"><span id="pcRealisticZoomLevel">100%</span></button><button type="button" class="small-button" data-pc-real-edit="camera-in" aria-label="Acercar vista">+</button><button type="button" class="small-button" data-pc-real-edit="camera-right" aria-label="Girar vista a la derecha">↷</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div><div class="pc-real-edit-size"><button type="button" class="small-button" data-pc-real-edit="size-down" aria-label="Reducir tamaño del mueble">− Tamaño</button><small id="pcRealisticSize" aria-label="Ancho, fondo y alto en metros"></small><button type="button" class="small-button" data-pc-real-edit="size-up" aria-label="Ampliar tamaño del mueble">+ Tamaño</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><div id="pcRealisticCameraPanel" hidden aria-label="Más opciones de vista"><button type="button" class="small-button" data-pc-model-image>Guardar imagen</button><button type="button" class="small-button pc-camera-exit" data-pc-real-edit="camera-exit">Volver a maqueta</button></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
  const more=panel('more'),handled=new Set();
  const place=(selector,parent=more)=>{const el=initial.find(n=>n.matches(selector));if(el){parent.append(el);handled.add(el)}return el};
  place('.plan-creator-actions');

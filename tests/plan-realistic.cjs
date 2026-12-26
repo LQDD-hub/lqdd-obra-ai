@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,wallFaceKey,realisticWallPieces,humanPlacementMode,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWallFace:(canvas,x)=>({key:x===1?\"w1\":x===2?\"w2\":\"w1-back\",wallId:x===2?\"wall2\":\"wall1\",side:x===3?\"negative\":\"positive\"})};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecorFaces,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,eye:realisticEye,camera:realisticCameraOpen,yaw:modelYaw,zoom:modelView.zoom,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,wallFaceKey,realisticWallPieces,humanPlacementMode,joystickVector,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWallFace:(canvas,x)=>({key:x===1?\"w1\":x===2?\"w2\":\"w1-back\",wallId:x===2?\"wall2\":\"wall1\",side:x===3?\"negative\":\"positive\"})};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecorFaces,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,eye:realisticEye,camera:realisticCameraOpen,yaw:modelYaw,zoom:modelView.zoom,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
  const plan=ctx.LQDDModelPreview.create('living'),[room]=ctx.test3d.enclosures(plan.walls);
  plan.elements=[];plan.roomUses[room.key]='livingKitchen';plan.roomNames[room.key]='Salón-cocina';
  const rooms=ctx.LQDDPlanDesigner.identify(plan,[room]);
@@ -125,6 +125,25 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  paint.action('floor');assert.equal(paint.state().mode,'floor');
  paint.action('camera-left');assert.equal(paint.state().yaw,yawBefore);assert.equal(paint.state().mode,'floor');
  paint.action('camera');assert.equal(paint.state().eye,true);assert.equal(paint.state().mode,'floor');
+ // The joystick is analogue and diagonal movement has unit direction length.
+ const stick=ctx.test3d.joystickVector;
+ assert.equal(stick(0,0,32).speed,0);assert.equal(stick(2,2,32).speed,0);
+ assert(stick(0,-16,32).speed>0&&stick(0,-16,32).speed<1);
+ assert.equal(stick(0,-100,32).forward,1);assert.equal(stick(100,0,32).strafe,1);
+ const diag=stick(100,-100,32);assert.equal(diag.speed,1);assert(Math.abs(Math.hypot(diag.forward,diag.strafe)-1)<1e-9);
+ place(2,2);assert(renderer.walkEye(tour,v,diag.forward,diag.strafe,.30).moved);
+ assert(Math.abs(Math.hypot(tour.eyeAnchor.eye.x-2,tour.eyeAnchor.eye.y-2)-.30)<1e-8);
+ assert(tour.eyeAnchor.eye.x>2&&tour.eyeAnchor.eye.y>2);
+ const sizeFixture=ctx.test3d.moveFixture({...item});
+ sizeFixture.action('move');sizeFixture.action('size-up');
+ assert.equal(sizeFixture.state().item.width,.55);assert.equal(sizeFixture.state().item.depth,.55);assert.equal(sizeFixture.state().item.height,.88);
+ assert.equal(sizeFixture.state().item.x,item.x);assert.equal(sizeFixture.state().mode,'move');
+ sizeFixture.action('size-down');assert.equal(sizeFixture.state().item.width,.5);assert.equal(sizeFixture.state().item.height,.8);
+ sizeFixture.action('undo');assert.equal(sizeFixture.state().item.width,.55);
+ // A larger object cannot go through a wall or exceed the ceiling.
+ assert(renderer.placementError(placement,{...item,x:3.85,width:.7}));
+ assert(renderer.placementError(placement,{...item,height:3}));
+ console.log('PASS proportional joystick, diagonal human walking, furniture sizing and undo.');
  const move=ctx.test3d.moveFixture({...item});
  move.action('move');assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
  move.tap(1,1);assert.equal(move.state().item.x,1);assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
