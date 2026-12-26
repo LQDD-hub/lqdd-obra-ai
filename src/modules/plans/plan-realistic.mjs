@@ -122,7 +122,7 @@ function wallGroups(state,data){
    for(const box of w.boxes){const top=Math.min(box.z1,limit);if(top<=box.z0)continue;const decor=box.decor,kind=['wood','stone','tile'].includes(decor?.material)?decor.material:'matte',tint=/^#[0-9a-f]{6}$/i.test(decor?.color||'')?decor.color:'#f3eee6';const n=group.children.length;addBox(state,group,box.a,box.b,box.z0,top,box.thickness,tint,kind);if(group.children.length>n)group.children.at(-1).userData.wallId=box.wallId;if(box.z0===0&&top>.07){addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf');group.children.at(-1).userData.wallId=box.wallId}}
    for(const p of w.panels){
     if(p.kind==='door'){
-     const leaf=new T.Group();group.add(leaf);
+     const leaf=new T.Group();leaf.userData.door=p;group.add(leaf);
      const end=Math.min(p.z1,limit);addBox(state,leaf,p.a,p.b,p.z0,end,.037,'#b68b65','wood');
      if(end>1.05){const h={x:p.a.x+(p.b.x-p.a.x)*.86,y:p.a.y+(p.b.y-p.a.y)*.86},j={x:p.a.x+(p.b.x-p.a.x)*.98,y:p.a.y+(p.b.y-p.a.y)*.98};addBox(state,leaf,h,j,.96,1.00,.075,'#9b9f9e','metal')}
      leaf.position.set(p.a.x-state.b.x,0,p.a.y-state.b.y);
@@ -179,12 +179,13 @@ function portal(p){
  return {p,width,ux:dx/width,uy:dy/width,c:{x:(p.jambA.x+p.jambB.x)/2,y:(p.jambA.y+p.jambB.y)/2}};
 }
 function portalCoordinates(p,d){const x=p.x-d.c.x,y=p.y-d.c.y;return {along:x*d.ux+y*d.uy,normal:-x*d.uy+y*d.ux}}
+function closedDoorEnd(p){if(p.kind!=='door'||p.sliding||!p.jambA||!p.jambB)return p.b;return Math.hypot(p.a.x-p.jambA.x,p.a.y-p.jambA.y)<Math.hypot(p.a.x-p.jambB.x,p.a.y-p.jambB.y)?p.jambB:p.jambA}
 function walkClear(data,p,opened=new Set()){
  const rooms=data.rooms.filter(r=>r.points.length>=3&&(!r.height||r.height>=1.82));
  const room=rooms.find(r=>inside(p,r.points));if(!room)return null;
  for(let i=0;i<8;i++){const t=i*Math.PI/4,q={x:p.x+WALK_RADIUS*Math.cos(t),y:p.y+WALK_RADIUS*Math.sin(t)};if(!rooms.some(r=>inside(q,r.points)))return null}
  if(data.boxes.some(w=>w.z0<1.82&&w.z1>.02&&wallDistance(p,w)<WALK_RADIUS))return null;
- if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&!(opened.has(w)&&w.sliding)&&distanceToSegment(p,w.a,opened.has(w)&&w.tourLeaf?w.tourLeaf:w.b)<WALK_RADIUS+.02))return null;
+ if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&!(opened.has(w)&&w.sliding)&&distanceToSegment(p,w.a,opened.has(w)&&w.tourLeaf?w.tourLeaf:closedDoorEnd(w))<WALK_RADIUS+.02))return null;
  if(data.objects.some(o=>solidObject(o)&&objectDistance(p,o)<WALK_RADIUS))return null;
  return room;
 }
@@ -193,7 +194,8 @@ function updateDoorMeshes(state,eye){
   const opened=eye&&state.openDoors.has(p);
   for(const m of meshes){
    m.visible=!(opened&&p.sliding);
-   m.rotation.y=opened&&p.tourLeaf?Math.atan2(p.b.y-p.a.y,p.b.x-p.a.x)-Math.atan2(p.tourLeaf.y-p.a.y,p.tourLeaf.x-p.a.x):0;
+   const leaf=eye?(opened&&p.tourLeaf?p.tourLeaf:closedDoorEnd(p)):p.b;
+   m.rotation.y=Math.atan2(p.b.y-p.a.y,p.b.x-p.a.x)-Math.atan2(leaf.y-p.a.y,leaf.x-p.a.x);
   }
  }
 }
@@ -297,11 +299,20 @@ export function updateView(state,view,width,height){const b=state.b;
 function clearSelection(state){if(state.selection){state.scene.remove(state.selection);state.selection.geometry.dispose();state.selection.material.dispose();state.selection=null}state.selectedId=null}
 function setSelection(state,id){if(state.selectedId===id)return;clearSelection(state);const group=state.objectGroups.get(id);if(!group)return;state.selection=new T.BoxHelper(group,0x24d4b0);state.selection.material.depthTest=false;state.selection.renderOrder=10;state.scene.add(state.selection);state.selectedId=id}
 function visible(mesh){for(let o=mesh;o;o=o.parent)if(!o.visible)return false;return true}
-function hitsAt(state,canvas,x,y){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return [];const ray=new T.Raycaster();state.scene.updateMatrixWorld(true);state.camera.updateMatrixWorld(true);ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),state.camera);return ray.intersectObject(state.world,true).filter(h=>h.object.isMesh&&visible(h.object))}
+function rayAt(state,canvas,x,y){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return null;const ray=new T.Raycaster();state.scene.updateMatrixWorld(true);state.camera.updateMatrixWorld(true);ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),state.camera);return ray}
+function hitsAt(state,canvas,x,y){const ray=rayAt(state,canvas,x,y);return ray?ray.intersectObject(state.world,true).filter(h=>h.object.isMesh&&visible(h.object)):[]}
 function objectId(mesh){for(let o=mesh;o;o=o.parent)if(o.userData.objectId)return o.userData.objectId;return null}
+function doorOf(mesh){for(let o=mesh;o;o=o.parent)if(o.userData.door)return o.userData.door;return null}
+export function doorAt(state,canvas,x,y){const hits=hitsAt(state,canvas,x,y),first=hits[0],leaf=first&&doorOf(first.object);if(leaf)return leaf;const ray=rayAt(state,canvas,x,y);if(!ray)return null;
+ // Open/sliding doors can be closed by tapping the visible opening itself.
+ let best=null,nearest=first?.distance??Infinity;for(const p of state.openDoors){const a=p.jambA||p.a,b=p.jambB||p.b,dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(!len)continue;const plane=new T.Plane().setFromNormalAndCoplanarPoint(new T.Vector3(-dy/len,0,dx/len),new T.Vector3(a.x-state.b.x,0,a.y-state.b.y)),q=ray.ray.intersectPlane(plane,new T.Vector3());if(!q)continue;const along=((q.x+state.b.x-a.x)*dx+(q.z+state.b.y-a.y)*dy)/len,distance=q.distanceTo(ray.ray.origin);if(along>=0&&along<=len&&q.y>=.15&&q.y<=p.z1&&distance<nearest+.01){best=p;nearest=distance}}
+ return best}
+export function toggleDoorState(state,p){if(!p||p.kind!=='door'||!state.eyeAnchor)return null;const opening=!state.openDoors.has(p);if(!opening&&distanceToSegment(state.eyeAnchor.eye,p.a,closedDoorEnd(p))<WALK_RADIUS+.05)return {blocked:true,opened:true};if(opening)state.openDoors.add(p);else state.openDoors.delete(p);updateDoorMeshes(state,true);return {blocked:false,opened:opening}}
+export function toggleDoor(canvas,x,y){const state=states.get(canvas);return state?toggleDoorState(state,doorAt(state,canvas,x,y)):null}
 export function pick(canvas,x,y){const state=states.get(canvas);if(!state)return null;const hit=hitsAt(state,canvas,x,y)[0];return hit?objectId(hit.object):null}
-export function pickWall(canvas,x,y){const state=states.get(canvas);if(!state)return null;return hitsAt(state,canvas,x,y)[0]?.object.userData.wallId||null}
-export function floorPoint(canvas,x,y,ignoreId){const state=states.get(canvas);if(!state)return null;const rugs=new Set(state.data.objects.filter(o=>['rug','designerRug'].includes(o.type)).map(o=>o.id));const hit=hitsAt(state,canvas,x,y).find(h=>{const id=objectId(h.object);return (!ignoreId||id!==ignoreId)&&!rugs.has(id)});if(!hit||hit.object.parent!==state.floors)return null;return {x:hit.point.x+state.b.x,y:hit.point.z+state.b.y}}
+export function wallAt(state,canvas,x,y){const hit=hitsAt(state,canvas,x,y)[0];return hit?.object.userData.wallId||null}
+export function pickWall(canvas,x,y){const state=states.get(canvas);return state?wallAt(state,canvas,x,y):null}
+export function floorPoint(canvas,x,y,ignoreId){const state=states.get(canvas);if(!state)return null;const rugs=new Set(state.data.objects.filter(o=>['rug','designerRug'].includes(o.type)).map(o=>o.id));const hit=hitsAt(state,canvas,x,y).find(h=>{const id=objectId(h.object);return (!ignoreId||id!==ignoreId)&&!rugs.has(id)});if(!hit||hit.object.parent!==state.floors&&!hit.object.userData.wallId)return null;return {x:hit.point.x+state.b.x,y:hit.point.z+state.b.y}}
 // Oriented rectangles and separating axes: actual metric footprints, not AABBs.
 const rect=(x,y,w,d,angle=0)=>{const a=radians(angle),c=Math.cos(a),s=Math.sin(a);return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([u,v])=>({x:x+c*u-s*v,y:y+s*u+c*v}))};
 function overlaps(a,b){for(const poly of [a,b])for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],len=Math.hypot(q.x-p.x,q.y-p.y);if(!len)continue;const nx=(q.y-p.y)/len,ny=(p.x-q.x)/len,project=r=>r.map(z=>z.x*nx+z.y*ny),u=project(a),v=project(b);if(Math.max(...u)<=Math.min(...v)+.002||Math.max(...v)<=Math.min(...u)+.002)return false}return true}
@@ -320,5 +331,56 @@ export function placementError(data,o,eye=null){
  return '';
 }
 export function validatePlacement(canvas,data,o){return placementError(data,o,states.get(canvas)?.eyeAnchor?.eye)}
+// Small swept steps prevent tunnelling. If the diagonal is obstructed, project
+// the remaining movement onto wall tangents (including oblique walls) or a free axis.
+export function slidePlacement(data,start,target,eye=null){
+ const error=p=>placementError(data,p,eye),origin={...start},tx=target.x,ty=target.y;
+ if(![tx,ty,origin.x,origin.y].every(Number.isFinite))return origin;
+ if(error(origin)){const repaired=nearestPlacement(data,{...origin,x:tx,y:ty},eye,.55);return repaired||origin}
+ let p=origin;const distance=Math.hypot(tx-p.x,ty-p.y),steps=Math.min(300,Math.ceil(distance/.045)*3),tangents=[[1,0],[0,1]];
+ const addTangent=(x,y)=>{const l=Math.hypot(x,y);if(l>.01&&!tangents.some(([a,b])=>Math.abs(a*x/l+b*y/l)>.9999))tangents.push([x/l,y/l])};
+ for(const w of data.boxes)addTangent(w.b.x-w.a.x,w.b.y-w.a.y);
+ for(const o of data.objects){const a=radians(o.angle||0);addTangent(Math.cos(a),Math.sin(a));addTangent(-Math.sin(a),Math.cos(a))}
+ for(let i=0;i<steps;i++){
+  const dx=tx-p.x,dy=ty-p.y,len=Math.hypot(dx,dy);if(len<.002)break;
+  const f=Math.min(1,.045/len),sx=dx*f,sy=dy*f,direct={...p,x:p.x+sx,y:p.y+sy};
+  if(!error(direct)){p=direct;continue}
+  let best=null,progress=0;
+  for(const [ux,uy] of tangents){const dot=sx*ux+sy*uy;if(Math.abs(dot)<.0001)continue;const q={...p,x:p.x+dot*ux,y:p.y+dot*uy};const gain=len-Math.hypot(tx-q.x,ty-q.y);if(gain>progress&&!error(q)){progress=gain;best=q}}
+  if(!best)break;p=best;
+ }
+ return p;
+}
+export function nearestPlacement(data,o,eye=null,limit=.65){
+ if(!placementError(data,o,eye))return o;
+ const room=data.rooms.find(r=>inside(o,r.points));if(!room)return null;
+ // Never jump through walls or into a different room to fix a placement.
+ const steps=Math.ceil(limit/.05);
+ for(let i=1;i<=steps;i++){const radius=Math.min(limit,i*.05),count=Math.max(12,Math.ceil(radius*Math.PI*2/.065));for(let j=0;j<count;j++){const a=j*Math.PI*2/count,q={...o,x:o.x+Math.cos(a)*radius,y:o.y+Math.sin(a)*radius};if(inside(q,room.points)&&!placementError({...data,rooms:[room]},q,eye))return q}}
+ return null;
+}
+export function resolvePlacement(canvas,data,o,limit){return nearestPlacement(data,o,states.get(canvas)?.eyeAnchor?.eye,limit)}
+export function movePlacement(canvas,data,start,target){return slidePlacement(data,start,target,states.get(canvas)?.eyeAnchor?.eye)}
+// A drag grabs the actual point on the mesh, rather than snapping the item's
+// centre to the floor behind it. The grab plane stays fixed for the full gesture.
+export function beginFurnitureDrag(canvas,x,y,id){
+ const state=states.get(canvas);if(!state)return null;const hit=hitsAt(state,canvas,x,y)[0],o=state.data.objects.find(o=>o.id===id);
+ if(!hit||!o||objectId(hit.object)!==id)return null;
+ return {id,height:hit.point.y,offsetX:o.x-(hit.point.x+state.b.x),offsetY:o.y-(hit.point.z+state.b.y)};
+}
+export function furnitureDragTarget(canvas,grab,x,y){
+ const state=states.get(canvas),ray=state&&rayAt(state,canvas,x,y);if(!ray||!grab)return null;
+ const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-grab.height),new T.Vector3());
+ if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.z))return null;
+ return {x:p.x+state.b.x+grab.offsetX,y:p.z+state.b.y+grab.offsetY};
+}
+export function dragPlacement(canvas,start,target){const state=states.get(canvas);return state?slidePlacement(state.data,start,target,state.eyeAnchor?.eye):start}
+export function previewFurniture(canvas,id,p){
+ const state=states.get(canvas),group=state?.objectGroups.get(id),o=state?.data.objects.find(o=>o.id===id);if(!group||!o)return;
+ group.position.set(p.x-o.x,0,p.y-o.y);group.updateMatrixWorld(true);state.selection?.update();state.renderer.render(state.scene,state.camera);
+}
+export function clearFurniturePreview(canvas,id){
+ const state=states.get(canvas),group=state?.objectGroups.get(id);if(!group)return;group.position.set(0,0,0);group.updateMatrixWorld(true);state.selection?.update();state.renderer.render(state.scene,state.camera);
+}
 export function capture(canvas){const state=states.get(canvas);if(!state)return null;if(state.selection)state.selection.visible=false;state.renderer.render(state.scene,state.camera);const url=canvas.toDataURL('image/png');if(state.selection)state.selection.visible=true;state.renderer.render(state.scene,state.camera);return url}
 export function dispose(canvas){const state=states.get(canvas);if(!state)return;releaseWorld(state);state.sun.shadow.map?.dispose();state.environment?.dispose();state.renderer.dispose();states.delete(canvas)}

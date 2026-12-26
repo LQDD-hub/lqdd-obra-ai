@@ -115,3 +115,14 @@
 @media(max-height:500px) and (orientation:landscape){
  #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(185px,53dvh,270px);min-height:185px}
 }
+
+/* A compact, scrollable 96-colour palette plus the unrestricted native colour
+   picker and HEX entry. Paint stays visible while selecting successive walls. */
+#planCreatorMount #pcRealisticEdit .pc-wall-palette{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;max-height:112px;overflow:auto;overscroll-behavior:contain;padding:2px;touch-action:pan-y}
+#planCreatorMount #pcRealisticEdit .pc-wall-swatch{display:block;width:100%;aspect-ratio:1;min-width:0;min-height:0;padding:0;border:1px solid #718391;border-radius:4px;background:var(--swatch);box-shadow:none}
+#planCreatorMount #pcRealisticEdit .pc-wall-swatch[aria-pressed=true]{background:var(--swatch);border:2px solid #fff;outline:1px solid #132a39;outline-offset:-3px}
+#planCreatorMount #pcRealisticEdit .pc-real-edit-wall{grid-template-columns:minmax(0,.68fr) minmax(0,.9fr) minmax(0,1.15fr) auto;gap:4px;font-size:11px}
+#planCreatorMount #pcRealisticEdit .pc-real-edit-wall :is(input,select,button){min-height:38px;padding:3px 4px;font-size:12px}
+#planCreatorMount #pcRealisticEdit #pcWallPaint{padding:2px}
+#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticWallActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 350px),780px)}
+@media(max-width:350px){#planCreatorMount #pcRealisticEdit .pc-wall-palette{grid-template-columns:repeat(10,minmax(0,1fr))}}
