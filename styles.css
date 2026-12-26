@@ -1704,7 +1704,9 @@ dialog.ops{margin:auto}
 
 /* Compact budget print layout: reclaim whitespace, keep natural pagination. */
 @media print{
- @page{size:A4;margin:10mm}
+ @page budgetQuote{size:A4;margin:10mm}
+ body.printing-quote{page:budgetQuote}
+ body.printing-quote #budgetQuoteSheet{page:budgetQuote}
  body.printing-quote #budgetQuoteSheet .quote-paper-header{padding-bottom:8px;margin-bottom:8px}
  body.printing-quote #budgetQuoteSheet .quote-parties{margin:8px 0;gap:12px}
  body.printing-quote #budgetQuoteSheet .quote-parties section{padding:8px 10px}
