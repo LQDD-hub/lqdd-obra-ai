@@ -1486,7 +1486,8 @@ async function deleteFile(id,projectId=selectedProjectId){
  const task=fileSyncTasks.get(owner+'/'+projectId);if(task)try{await task}catch{}
  if(!active())return false;const file=(await localFileRows(projectId,owner)).find(f=>f.id===Number(id));if(!file)return false;
  if(file.cloudId)await putFileRow({...file,ownerId:owner,cloudState:'deleted',blob:null},active);else await removeLocalFile(file.id,active);
- const d=dataFor(projectId);if(file.cloudId&&d?.planTextAnalyses?.[file.cloudId]){delete d.planTextAnalyses[file.cloudId];persistData()}
+ const d=dataFor(projectId);let removed=false;if(file.cloudId&&d?.planTextAnalyses?.[file.cloudId]){delete d.planTextAnalyses[file.cloudId];removed=true}
+ if(d?.planReviews)for(const key of Object.keys(d.planReviews)){try{if(['cloud:'+file.cloudId,'local:'+file.id].includes(JSON.parse(key)[0])){delete d.planReviews[key];removed=true}}catch{}}if(removed)persistData();
  scheduleCloudSync();return true;
 }
 let activePlanViewer=null;
@@ -1503,7 +1504,7 @@ workspace.addEventListener('change',async event=>{labourController.onFormChange(
 workspace.addEventListener('submit',event=>{
  const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();
  const d=dataFor();if(!d)return;const fd=new FormData(form);
- if(form.id==='planReviewForm'){plansController.submitPlanReview(form,d,fd);return}
+ if(form.id==='planReviewForm'){plansController.submitPlanReview(form,d,fd,event.submitter?.value==='send');return}
  measurementsController.submitMeasurement(form,d);
 
 });
@@ -1590,15 +1591,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=276"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v283')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v284')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v283');
+   sessionStorage.setItem('lqdd-sw-reloaded','v284');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=283',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=284',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=283'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=284'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

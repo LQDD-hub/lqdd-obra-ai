@@ -57,6 +57,23 @@ function classifyPlanText(text){
 let analysisSource='',analysisFile=null,analysisPage=null;
 const deletedSources=new Set();
 const fileKey=f=>JSON.stringify([f.projectId,f.id,f.name,f.size]);
+// Reviewed values are independent from OCR and survive re-analysis and navigation.
+const reviewForms=new WeakMap(),originalNames=new Map();
+const reviewKey=(f,page)=>JSON.stringify([f.cloudId?'cloud:'+f.cloudId:'local:'+f.id,page||0]);
+const reviewName=v=>String(v||'').trim().toLowerCase();
+const openingKinds=['Puertas','Ventanas'];
+function savedReview(d,file,scope,sourcePlan){
+ const stored=d?.planReviews?.[reviewKey(file,scope)]||d?.planReviews?.[JSON.stringify(['local:'+file.id,scope||0])];
+ if(stored)return stored;
+ // Recover the old "Guardar selección" rows, only for an unambiguous original.
+ if(originalNames.get(JSON.stringify([file.projectId,file.name]))!==1)return null;
+ const matches=row=>row.reviewed&&reviewName(row.sourcePlan)===reviewName(sourcePlan)&&!row.reviewSourceKey;
+ const openings={},rooms={};
+ for(const row of d?.openings||[])if(matches(row))for(const kind of openingKinds)if(row.name===kind+' · Recuento revisado'&&Number.isInteger(Number(row.quantity))&&Number(row.quantity)>=0)openings[kind]={quantity:Number(row.quantity),selected:Number(row.quantity)>0};
+ for(const row of d?.measurements||[])if(matches(row)&&row.category==='estancia'&&row.unit==='m²')rooms[reviewName(row.name)]={area:Number(row.result)||0,selected:true};
+ return Object.keys(openings).length||Object.keys(rooms).length?{openings,rooms}:null;
+}
+
 window.addEventListener('lqdd:plan-geometry-updated',({detail})=>{
  const box=$('#planGeometrySummary');if(!box)return;
  box.innerHTML=detail.source===analysisSource&&(!analysisFile||detail.fileKey===analysisFile)&&(!analysisPage||String(detail.pageKey).startsWith('Página '+analysisPage+' de '))?esc(detail.pageKey)+' · Editor: '+detail.doors+' puertas · '+detail.windows+' ventanas':'';
@@ -65,6 +82,7 @@ function renderPlanAnalysis(name,analysis,file,scope=null){
  analysisSource=file?.name||name;analysisFile=file?fileKey(file):null;analysisPage=scope;
  const {extracted='',pagesRead=0,usedOcr=false,ocrConfidence=null}=analysis,clean=String(extracted||'').trim(),parsed=classifyPlanText(analysis.roomText??clean),out=$('#planAnalysis');
  if(!out)return;
+ const sourcePlan=scope&&file?file.name+' · Página '+scope:name,review=file?savedReview(context.projectData[file.projectId],file,scope,sourcePlan):null;
  const rooms=window.LQDDPlanSurfaces?.combineRooms(analysis.roomAreas||[],parsed.rooms)||parsed.rooms;
  const knownAreas=rooms.filter(r=>r.area>0),interior=knownAreas.filter(r=>!/(terraza|balc[oó]n|patio|porche)/i.test(r.name)),exterior=knownAreas.filter(r=>!interior.includes(r));
  const sumAreas=rows=>rows.reduce((n,r)=>n+Number(r.area),0);
@@ -74,15 +92,17 @@ function renderPlanAnalysis(name,analysis,file,scope=null){
  const refs=pagesRead===1?window.LQDDPlanSurfaces?.openingReferences(clean):visual.labelRefs;
  if(refs?.doors?.length)visual.doors=refs.doors.length;
  if(refs?.windows?.length)visual.windows=refs.windows.length;
- const kinds=['Puertas','Ventanas'];
+ const kinds=openingKinds;
  const labels=kinds.map((kind,i)=>{
   const count=i?visual.windows:visual.doors;
   const hints=parsed.openings.filter(x=>x.toLowerCase().includes(kind.toLowerCase().slice(0,-1))&&/^\d+ /.test(x));
   const references=i?refs?.windows:refs?.doors;
   return references?.length?kind+' · '+count+' referencias '+(i?'V':'P')+' numeradas'+(pagesRead>1?' en una hoja (no total del documento)':'')+((i?analysis.visual?.windows:analysis.visual?.doors)&&count!==(i?analysis.visual?.windows:analysis.visual?.doors)?' · '+(i?analysis.visual.windows:analysis.visual.doors)+' candidatos por trazos; comprobar':' · comprobar ubicación'):count?kind+' · '+count+' posibles en el dibujo':kind+(hints.length?' · Texto: '+hints.join(' / '):' · Recuento manual');
  });
- const roomRows=rooms.map((r,i)=>{const checked=!r.conflict&&!!(r.area||(r.length&&r.width)),area=r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?(r.conflict?'Las lecturas difieren · comprobar':esc(r.source||'Superficie detectada')+' · confirmar'):'Superficie pendiente de confirmar')+'</small></span></label><label>Superficie (m²)<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="Introduce m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
- const openingRow=(label,i)=>'<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'"><span><strong>'+esc(label)+'</strong><small>Revisa la cantidad y marca para incluirla.</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="0" step="1" value="'+((i?visual.windows:visual.doors)||0)+'"></label></div>';
+ const roomRows=rooms.map((r,i)=>{const saved=review?.rooms?.[reviewName(r.name)],checked=saved?saved.selected:!r.conflict&&!!(r.area||(r.length&&r.width)),area=saved?saved.area:r.area||(r.length&&r.width?Number((r.length*r.width).toFixed(2)):'');return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="roomSelected" value="'+i+'" '+(checked?'checked':'')+'><span><strong>'+esc(r.name)+'</strong><small>'+(r.area?(r.conflict?'Las lecturas difieren · comprobar':esc(r.source||'Superficie detectada')+' · confirmar'):'Superficie pendiente de confirmar')+'</small></span></label><label>Superficie (m²)<input type="number" name="roomArea_'+i+'" min="0" step="0.01" value="'+area+'" placeholder="Introduce m²"></label><input type="hidden" name="roomLength_'+i+'" value="'+(r.length||'')+'"><input type="hidden" name="roomWidth_'+i+'" value="'+(r.width||'')+'"></div>'}).join('');
+ const detected=[visual.doors||0,visual.windows||0];
+ const openingRow=(label,i)=>{const saved=review?.openings?.[kinds[i]],qty=saved?saved.quantity:detected[i];return '<div class="plan-review-row"><label class="plan-review-check"><input type="checkbox" name="openingSelected" value="'+i+'" '+(saved?.selected?'checked':'')+'><span><strong>'+kinds[i]+'</strong><small>'+esc(label)+' · Marca para incluir en Mediciones.</small></span></label><label>Unidades<input type="number" name="openingQty_'+i+'" min="0" step="1" value="'+qty+'"></label></div>'};
+
  const accordion=(id,title,items,body,empty)=>'<details class="plan-accordion" id="'+id+'"'+(id==='planRooms'?' open':'')+'><summary><span>'+title+'</span><small>'+items+'</small></summary><div class="plan-accordion-body">'+(body||'<p class="field-help">'+empty+'</p>')+'</div></details>';
  const dims=[...(parsed.dimensions||[]),...(visual.dimensions||[]).map(d=>(d.text?'':d.vertical?'↕ ':'↔ ')+Number(d.meters).toFixed(2).replace('.',',')+' m')];
  const drawn=visual.walls||[],wallCount=drawn.length+parsed.walls.length;
@@ -90,8 +110,9 @@ function renderPlanAnalysis(name,analysis,file,scope=null){
  const roomBody=areaSummary+roomRows;
  const wallsBody=(drawn.length?'<p class="field-help">Tramos estimados entre ejes. Revisa los extremos y el espesor de cada muro en el editor.</p><ol>'+drawn.map(w=>'<li>'+(visual.scaleConfirmed?fmt(w.length)+' m · espesor aprox. '+fmt(w.thickness*100)+' cm':'Trazo de muro · escala pendiente')+'</li>').join('')+'</ol>':'')+(parsed.walls.length?'<ul class="plan-detected-list">'+parsed.walls.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'');
  const techBody=measureNote+(dims.length?'<h4>Cotas detectadas</h4><div class="dimension-chips">'+dims.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>':'<p class="field-help">No se han detectado cotas claras.</p>')+(parsed.notes.length?'<h4>Notas del documento</h4><ul class="plan-detected-list">'+parsed.notes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<details class="plan-raw-text"><summary>Ver texto OCR original</summary><pre class="extracted-plan-text">'+(clean?esc(clean.slice(0,100000)):'No se ha podido extraer texto legible.')+'</pre></details>';
- out.innerHTML='<div class="panel-heading"><div><h3>Lectura de textos y símbolos</h3><p>'+esc(name)+'</p><p>'+pagesRead+' página(s) · '+(usedOcr?'texto digital y OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR '+Math.round(ocrConfidence)+' %':'')+'</p></div><span class="beta-tag">LECTURA PRELIMINAR</span></div><div class="assistant-explainer"><strong>Lectura preliminar, no es el plano editable.</strong> Se leen superficies junto al nombre o debajo de él. Los huecos son propuestas. Un guion indica que no se ha identificado la cantidad. Revisa las cifras antes de guardarlas.</div><div class="plan-summary-strip"><span><b>'+rooms.length+'</b> estancias</span><span><b>'+(visual.doors||'—')+'</b> '+(refs?.doors?.length?'referencias de puertas':'posibles puertas')+'</span><span><b>'+(visual.windows||'—')+'</b> '+(refs?.windows?.length?'referencias de ventanas':'posibles ventanas')+'</span><span><b>'+wallCount+'</b> '+(drawn.length?'tramos y referencias a muros':'referencias a muros en texto')+'</span></div>'+(visual.unclassified?'<p class="field-help">'+visual.unclassified+' posibles huecos pendientes de clasificar en el editor.</p>':'')+(visual.unmatchedDoorArcs?'<p class="field-help">'+visual.unmatchedDoorArcs+' arco(s) sin hueco asociado · revisar en el editor; no se cuentan como puertas.</p>':'')+'<div id="planGeometrySummary" class="field-help"></div><p class="plan-opening-unit-totals">Unidades confirmadas tras revisar: Puertas <strong id="planDoorUnitCount">0</strong> · Ventanas <strong id="planWindowUnitCount">0</strong></p><form id="planReviewForm" class="data-form plan-review-accordion-form"><input type="hidden" name="sourcePlan" value="'+esc(scope&&file?file.name+' · Página '+scope:name)+'">'+accordion('planRooms','Estancias',rooms.length,roomBody,'No se han identificado estancias. Puedes dibujarlas en el editor.')+accordion('planDoors','Puertas',visual.doors||'—',openingRow(labels[0],0),'')+accordion('planWindows','Ventanas',visual.windows||'—',openingRow(labels[1],1),'')+accordion('planWalls',drawn.length?'Muros y tabiques':'Referencias escritas de muros',wallCount,wallsBody,'No se han detectado referencias claras. Puedes dibujar y medir los tabiques en el editor.')+accordion('planTechnical','Cotas y notas',dims.length+parsed.notes.length,techBody,'No hay datos técnicos adicionales.')+'<div class="plan-review-actions"><button class="primary-button" type="submit">Guardar selección revisada</button><button type="button" class="small-button" data-plan-convert>Convertir a plano editable</button></div></form><p class="field-help">Las superficies aparecen abiertas para que puedas revisarlas de inmediato. Los demás apartados son desplegables. El texto original queda guardado dentro de «Cotas y notas». Las cantidades de puertas y ventanas se calculan sumando las unidades de las filas marcadas; si falta algún hueco, introdúcelo manualmente y el resumen se actualizará.</p>';
+ out.innerHTML='<div class="panel-heading"><div><h3>Lectura de textos y símbolos</h3><p>'+esc(name)+'</p><p>'+pagesRead+' página(s) · '+(usedOcr?'texto digital y OCR':'texto digital')+(ocrConfidence!==null?' · confianza OCR '+Math.round(ocrConfidence)+' %':'')+'</p></div><span class="beta-tag" id="planReviewBadge">'+(review?'REVISIÓN GUARDADA':'LECTURA PRELIMINAR')+'</span></div><div class="assistant-explainer"><strong>Lectura preliminar, no es el plano editable.</strong> Se leen superficies junto al nombre o debajo de él. Los huecos son propuestas. Un guion indica que no se ha identificado la cantidad. Revisa las cifras antes de guardarlas. Para cambiar la posición o añadir huecos en el dibujo, usa «Convertir a plano editable».</div><div class="plan-summary-strip"><span><b>'+rooms.length+'</b> estancias</span><span id="planDoorSummary"><b>'+(visual.doors||'—')+'</b> puertas detectadas</span><span id="planWindowSummary"><b>'+(visual.windows||'—')+'</b> ventanas detectadas</span><span><b>'+wallCount+'</b> '+(drawn.length?'tramos y referencias a muros':'referencias a muros en texto')+'</span></div>'+(visual.unclassified?'<p class="field-help">'+visual.unclassified+' posibles huecos pendientes de clasificar en el editor.</p>':'')+(visual.unmatchedDoorArcs?'<p class="field-help">'+visual.unmatchedDoorArcs+' arco(s) sin hueco asociado · revisar en el editor; no se cuentan como puertas.</p>':'')+'<div id="planGeometrySummary" class="field-help"></div><p class="plan-opening-unit-totals">Unidades confirmadas tras revisar: Puertas <strong id="planDoorUnitCount">0</strong> · Ventanas <strong id="planWindowUnitCount">0</strong></p><form id="planReviewForm" class="data-form plan-review-accordion-form"><input type="hidden" name="sourcePlan" value="'+esc(sourcePlan)+'">'+accordion('planRooms','Estancias',rooms.length,roomBody,'No se han identificado estancias. Puedes dibujarlas en el editor.')+accordion('planDoors','Puertas',visual.doors||'—',openingRow(labels[0],0),'')+accordion('planWindows','Ventanas',visual.windows||'—',openingRow(labels[1],1),'')+accordion('planWalls',drawn.length?'Muros y tabiques':'Referencias escritas de muros',wallCount,wallsBody,'No se han detectado referencias claras. Puedes dibujar y medir los tabiques en el editor.')+accordion('planTechnical','Cotas y notas',dims.length+parsed.notes.length,techBody,'No hay datos técnicos adicionales.')+'<div class="plan-review-actions"><button class="primary-button" type="submit" value="save">Guardar revisión</button><button type="submit" class="small-button" value="send">Enviar a Mediciones</button><button type="button" class="small-button" data-plan-convert>Convertir a plano editable</button></div><p id="planReviewStatus" class="field-help" role="status">'+(review?'Revisión guardada. Puedes seguir corrigiendo o enviar a Mediciones.':'Corrige las cifras y guarda la revisión sin salir del plano.')+'</p></form><p class="field-help">Las superficies aparecen abiertas para que puedas revisarlas de inmediato. Los demás apartados son desplegables. El texto original queda guardado dentro de «Cotas y notas». Las cantidades de puertas y ventanas se calculan sumando las unidades de las filas marcadas; si falta algún hueco, introdúcelo manualmente y el resumen se actualizará.</p>';
  const reviewForm=$('#planReviewForm');
+ if(reviewForm&&file)reviewForms.set(reviewForm,{file,scope,sourcePlan,owner:context.cloudUser?.id,epoch:context.authEpoch});
  // Open the file being reviewed, even if the viewer still shows another one.
  const convert=reviewForm?.querySelector?.('[data-plan-convert]');
  if(convert&&file)convert.onclick=async()=>{
@@ -101,17 +122,19 @@ function renderPlanAnalysis(name,analysis,file,scope=null){
   finally{convert.disabled=false}
  };
  const updateOpeningTotals=()=>{
-  let doorTotal=0,windowTotal=0;
-  reviewForm?.querySelectorAll('input[name="openingSelected"]:checked').forEach(check=>{
-   const index=Number(check.value),item=labels[index]||'',qty=Math.max(0,Math.floor(num(reviewForm.elements.namedItem('openingQty_'+index)?.value)));
-   if(/\bventana/i.test(item))windowTotal+=qty;else if(/\bpuerta/i.test(item))doorTotal+=qty;
-  });
-  const doorCount=$('#planDoorUnitCount'),windowCount=$('#planWindowUnitCount');
-  if(doorCount)doorCount.textContent=doorTotal;
-  if(windowCount)windowCount.textContent=windowTotal;
+  for(let i=0;i<2;i++){
+   const check=reviewForm?.querySelector('input[name="openingSelected"][value="'+i+'"]'),input=reviewForm?.elements.namedItem('openingQty_'+i);
+   if(!check||!input)continue;
+   const qty=Math.max(0,Math.floor(num(input.value))),checked=check.checked,changed=checked||qty!==detected[i],prefix=i?'Window':'Door';
+   const total=$('#plan'+prefix+'UnitCount'),summary=$('#plan'+prefix+'Summary'),badge=$((i?'#planWindows':'#planDoors')+' summary small');
+   if(total)total.textContent=checked?qty:0;
+   if(summary)summary.innerHTML='<b>'+(changed?qty:detected[i]||'—')+'</b> '+(i?'ventanas':'puertas')+(changed?' revisadas':' detectadas');
+   if(badge)badge.textContent=changed?qty:detected[i]||'—';
+  }
  };
  reviewForm?.addEventListener('input',event=>{if(/^openingQty_/.test(event.target.name)){const index=event.target.name.replace('openingQty_',''),checkbox=reviewForm.querySelector('input[name="openingSelected"][value="'+index+'"]');if(checkbox)checkbox.checked=num(event.target.value)>0;updateOpeningTotals()}else if(event.target.name==='openingSelected')updateOpeningTotals()});
  reviewForm?.addEventListener('change',event=>{if(event.target.name==='openingSelected'||event.target.name.startsWith('openingQty_'))updateOpeningTotals()});
+
  updateOpeningTotals();
 }
 
@@ -541,7 +564,7 @@ async function renderFiles(){
  window.LQDDRenderSavedPlans?.();
  const list=$('#projectFileList'),id=context.selectedProjectId;if(!list||!isProjectActive(id))return;
  try{
-  const files=await getFiles(id);if(!isProjectActive(id)||id!==context.selectedProjectId||!list.isConnected)return;list.innerHTML='';void indexProjectSheets(files,id);
+  const files=await getFiles(id);if(!isProjectActive(id)||id!==context.selectedProjectId||!list.isConnected)return;list.innerHTML='';for(const key of originalNames.keys())if(JSON.parse(key)[0]===id)originalNames.delete(key);for(const file of files){const key=JSON.stringify([id,file.name]);originalNames.set(key,(originalNames.get(key)||0)+1)}void indexProjectSheets(files,id);
   if(!files.length){list.innerHTML='<p class="empty-projects">Todavía no has subido ningún plano o documento.</p>';return}
   files.forEach(file=>{
    const row=document.createElement('div');row.className='file-row';
@@ -551,7 +574,7 @@ async function renderFiles(){
    const meta=document.createElement('small');meta.textContent=fmt(file.size/1024/1024)+' MB · '+new Date(file.addedAt).toLocaleDateString('es-ES')+' · '+(file.cloudState==='synced'?'En nube privada':'Pendiente de enviar');
    info.append(icon,name,meta);
    const actions=document.createElement('div');actions.className='file-actions';
-    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===10?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file,true));
+    const analyze=document.createElement('button');analyze.type='button';analyze.className='file-open';analyze.textContent=isPdf(file)?'Analizar hoja':(context.projectData[id]?.planTextAnalyses?.[file.cloudId]||file.analysis)?.visualVersion===10?'Ver análisis':'Analizar';analyze.addEventListener('click',()=>analyzePlanFile(file,false));
 
    const download=document.createElement('button');download.type='button';download.className='file-open';download.textContent='Descargar';download.addEventListener('click',async()=>{try{const ready=await ensureFileBlob(file);if(!isProjectActive(ready.projectId)||ready.ownerId&&ready.ownerId!==context.cloudUser.id)return;const url=URL.createObjectURL(ready.blob),a=document.createElement('a');a.href=url;a.download=ready.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch{alert('No se pudo descargar el documento. Comprueba la conexión.')}});
    const remove=document.createElement('button');remove.type='button';remove.className='file-delete';remove.textContent='Eliminar original';remove.addEventListener('click',async()=>{if(confirm('¿Eliminar el documento original «'+file.name+'» de este proyecto? Las copias editables ya guardadas se conservan.')){try{if(await removeOriginal(file))renderFiles();else throw Error('No eliminado')}catch{alert('No se pudo confirmar la eliminación. Inténtalo otra vez.')}}});
@@ -608,16 +631,48 @@ async function onFileChange(event){
   }event.target.value='';if(context.selectedProjectId===projectId&&isProjectActive(projectId))renderFiles();
  }
 }
-function submitPlanReview(form,d,fd){
- if(form.id==='planReviewForm'){
-  const sourcePlan=String(fd.get('sourcePlan')||''),selectedRooms=[...form.querySelectorAll('input[name="roomSelected"]:checked')],selectedOpenings=[...form.querySelectorAll('input[name="openingSelected"]:checked')],pending=[];
-  for(const checkbox of selectedRooms){const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=area>0?area:(length>0&&width>0?length*width:0);if(finalArea<=0){alert('Completa la superficie de '+checkbox.closest('.plan-review-row').querySelector('strong').textContent+'.');return}const roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;pending.push({id:uid(),name:roomName,category:'estancia',unit:'m²',length:length>0?length:0,width:width>0?width:0,height:0,quantity:1,result:finalArea,area:finalArea,sourcePlan,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:new Date().toISOString()})}
-  for(const checkbox of selectedOpenings){const i=checkbox.value,row=checkbox.closest('.plan-review-row'),label=row.querySelector('strong').textContent,qty=num(fd.get('openingQty_'+i));if(qty<=0){alert('Revisa la cantidad de '+label+'.');return}const kind=/ventana/i.test(label)?'Ventanas':'Puertas';pending.push({id:uid(),name:kind+' · Recuento revisado',unit:'ud',length:1,width:1,height:0,quantity:qty,result:qty,sourcePlan,verifiedDimension:'Cantidad revisada en el plano',reviewed:true,updatedAt:new Date().toISOString()})}
-  if(!pending.length){alert('Marca al menos una estancia o un hueco para guardar.');return}
-  const pendingOpenings=pending.filter(x=>x.unit==='ud'&&/puertas|ventanas/i.test(x.name));const pendingMeasurements=pending.filter(x=>!pendingOpenings.includes(x));const keyOf=m=>m.elementId||[String(m.sourcePlan||'').trim().toLowerCase(),String(m.name||'').trim().toLowerCase(),String(m.unit||''),Number(m.length||0).toFixed(3),Number(m.width||0).toFixed(3),Number(m.height||0).toFixed(3),Number(m.result||0).toFixed(3)].join('|');const known=new Set(d.measurements.filter(m=>m.sourcePlan).map(keyOf));const uniqueMeasurements=pendingMeasurements.filter(m=>{const key=keyOf(m);if(known.has(key))return false;known.add(key);return true});d.measurements.push(...uniqueMeasurements);d.openings ||= [];const knownOpenings=new Set(d.openings.filter(o=>o.sourcePlan).map(o=>[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|')));const uniqueOpenings=pendingOpenings.filter(o=>{const key=[String(o.sourcePlan).trim().toLowerCase(),String(o.name).trim().toLowerCase(),Number(o.quantity||0)].join('|');if(knownOpenings.has(key))return false;knownOpenings.add(key);return true});d.openings.push(...uniqueOpenings.map(x=>({id:x.id,name:x.name,kind:/ventanas/i.test(x.name)?'Ventana':'Puerta',quantity:x.quantity,sourcePlan:x.sourcePlan,reviewed:true,createdAt:x.updatedAt})));if(persistData()){openSection('mediciones',context.selectedProjectId);alert(uniqueMeasurements.length+' mediciones nuevas y '+uniqueOpenings.length+' huecos nuevos guardados. '+(pendingMeasurements.length-uniqueMeasurements.length+pendingOpenings.length-uniqueOpenings.length)+' elementos repetidos omitidos.')}
-  return;
+function submitPlanReview(form,d,fd,send=false){
+ const meta=reviewForms.get(form);
+ if(form.id!=='planReviewForm'||!meta)return;
+ const {file,scope,sourcePlan,owner,epoch}=meta;
+ if(!sameAccount(owner,epoch)||!isProjectActive(file.projectId)||file.projectId!==context.selectedProjectId||deletedSources.has(fileKey(file))||analysisFile!==fileKey(file)||analysisPage!==scope)return;
+ const key=reviewKey(file,scope),legacyKey=JSON.stringify(['local:'+file.id,scope||0]),now=new Date().toISOString(),rooms={},openings={},pendingMeasurements=[],pendingOpenings=[];
+ for(const checkbox of form.querySelectorAll('input[name="roomSelected"]')){
+  const i=checkbox.value,area=num(fd.get('roomArea_'+i)),length=num(fd.get('roomLength_'+i)),width=num(fd.get('roomWidth_'+i)),finalArea=area>0?area:(length>0&&width>0?length*width:0),roomName=checkbox.closest('.plan-review-row').querySelector('strong').textContent;
+  if(checkbox.checked&&finalArea<=0){alert('Completa la superficie de '+roomName+'.');return}
+  rooms[reviewName(roomName)]={area:finalArea,selected:checkbox.checked};
+  if(checkbox.checked)pendingMeasurements.push({id:uid(),name:roomName,category:'estancia',unit:'m²',length:length>0?length:0,width:width>0?width:0,height:0,quantity:1,result:finalArea,area:finalArea,sourcePlan,reviewSourceKey:key,verifiedDimension:(length>0&&width>0?'Dimensiones extraídas: '+fmt(length)+' × '+fmt(width)+' m. ':'')+'Superficie confirmada por el usuario: '+fmt(finalArea)+' m²',reviewed:true,updatedAt:now});
  }
-
+ for(const checkbox of form.querySelectorAll('input[name="openingSelected"]')){
+  const i=Number(checkbox.value),kind=openingKinds[i],qty=num(fd.get('openingQty_'+i));
+  if(!kind||!Number.isInteger(qty)||qty<0||checkbox.checked&&qty<=0){alert('Revisa la cantidad de '+(kind||'huecos')+'.');return}
+  openings[kind]={quantity:qty,selected:checkbox.checked};
+  if(checkbox.checked)pendingOpenings.push({id:uid(),name:kind+' · Recuento revisado',kind:i?'Ventana':'Puerta',quantity:qty,sourcePlan,reviewSourceKey:key,reviewed:true,createdAt:now});
+ }
+ const unambiguous=originalNames.get(JSON.stringify([file.projectId,file.name]))===1;
+ const sameSource=row=>row.reviewSourceKey===key||row.reviewSourceKey===legacyKey||(!row.reviewSourceKey&&unambiguous&&row.reviewed&&reviewName(row.sourcePlan)===reviewName(sourcePlan));
+ const clearedOpenings=new Set(openingKinds.filter(kind=>openings[kind]?.quantity===0&&(d.openings||[]).some(row=>sameSource(row)&&row.name===kind+' · Recuento revisado')).map(kind=>kind+' · Recuento revisado'));
+ if(send&&!pendingMeasurements.length&&!pendingOpenings.length&&!clearedOpenings.size){alert('Marca al menos una estancia o hueco para enviar a Mediciones.');return}
+ const previousReviews=d.planReviews,previousMeasurements=d.measurements,previousOpenings=d.openings;
+ d.planReviews={...d.planReviews,[key]:{rooms,openings,savedAt:now}};
+ if(key!==legacyKey)delete d.planReviews[legacyKey];
+ if(send){
+  // Upsert reviewed rows by source sheet and kind/name. Do not duplicate counts
+  // on a second send, and keep IDs already linked to other modules.
+  d.measurements=[...(d.measurements||[])];d.openings=(d.openings||[]).filter(row=>!sameSource(row)||!clearedOpenings.has(row.name));
+  for(const item of pendingMeasurements){
+   const index=d.measurements.findIndex(row=>sameSource(row)&&row.category==='estancia'&&row.unit==='m²'&&reviewName(row.name)===reviewName(item.name));
+   if(index<0)d.measurements.push(item);else d.measurements[index]={...d.measurements[index],...item,id:d.measurements[index].id};
+  }
+  for(const item of pendingOpenings){
+   const indices=d.openings.map((row,i)=>sameSource(row)&&row.name===item.name?i:-1).filter(i=>i>=0);
+   if(!indices.length)d.openings.push(item);
+   else{const index=indices[indices.length-1],old=d.openings[index];d.openings[index]={...old,...item,id:old.id,createdAt:old.createdAt||now};d.openings=d.openings.filter((_,i)=>!indices.includes(i)||i===index)}
+  }
+ }
+ if(!persistData()){if(previousReviews===undefined)delete d.planReviews;else d.planReviews=previousReviews;d.measurements=previousMeasurements;if(previousOpenings===undefined)delete d.openings;else d.openings=previousOpenings;return}
+ const badge=$('#planReviewBadge'),status=$('#planReviewStatus');if(badge)badge.textContent='REVISIÓN GUARDADA';if(status)status.textContent='Revisión guardada. Puedes seguir corrigiendo o enviar a Mediciones.';
+ if(send){openSection('mediciones',file.projectId);alert('Revisión guardada y mediciones enviadas. Los recuentos anteriores de esta hoja se actualizan sin duplicarlos.')}
 }
 
 return {renderPlans,classifyPlanText,renderPlanAnalysis,saveFileAnalysis,extractDimensionCandidates,loadPdfJs,loadOcr,createSpanishOcrWorker,enrichPlanLabels,preparePdfPlan,recordPlanScan,analyzePlanFile,closePlanViewer,openPlanViewer,renderPlanViewerPage,renderFiles,bindViewer,handleAction,onFileChange,submitPlanReview,handles:action=>["calculate-plan-room","use-plan-room","use-plan-dimension"].includes(action)};
