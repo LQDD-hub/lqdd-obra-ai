@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWall:(canvas,x)=>x===1?\"w1\":\"w2\"};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecor,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,wallFaceKey,realisticWallPieces,humanPlacementMode,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWallFace:(canvas,x)=>({key:x===1?\"w1\":x===2?\"w2\":\"w1-back\",wallId:x===2?\"wall2\":\"wall1\",side:x===3?\"negative\":\"positive\"})};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecorFaces,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,eye:realisticEye,camera:realisticCameraOpen,yaw:modelYaw,zoom:modelView.zoom,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
  const plan=ctx.LQDDModelPreview.create('living'),[room]=ctx.test3d.enclosures(plan.walls);
  plan.elements=[];plan.roomUses[room.key]='livingKitchen';plan.roomNames[room.key]='Salón-cocina';
  const rooms=ctx.LQDDPlanDesigner.identify(plan,[room]);
@@ -110,9 +110,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal(ctx.test3d.wallPalette.length,96);assert.equal(new Set(ctx.test3d.wallPalette.map(c=>c.color)).size,96);
  const paint=ctx.test3d.moveFixture({...item});paint.action('paint');paint.brush('#175adb');paint.tap(1,1);
  assert.equal(paint.decor().w1.color,'#175adb');assert.equal(paint.state().mode,'paint');
- paint.tap(2,1);assert.equal(paint.decor().w2.color,'#175adb');paint.brush('#c7a19b');assert.equal(paint.decor().w2.color,'#c7a19b');
+ paint.tap(2,1);assert.equal(paint.decor().w2.color,'#175adb');assert(!paint.decor()['w1-back']);paint.brush('#c7a19b');assert.equal(paint.decor().w2.color,'#c7a19b');
  paint.action('undo');assert.equal(paint.decor().w2.color,'#175adb');
  paint.action('paint');paint.action('paint');paint.tap(1,1);paint.brush('#2f8a47');assert.equal(paint.decor().w1.color,'#2f8a47');
+ // Camera remains available and does not change modes while painting or changing flooring.
+ const eyeBefore=paint.state().eye,yawBefore=paint.state().yaw;
+ paint.action('camera');assert.equal(paint.state().eye,eyeBefore);assert.equal(paint.state().mode,'paint');assert.equal(paint.state().camera,true);
+ paint.action('camera-right');assert.equal(paint.state().yaw,(yawBefore+15)%360);assert.equal(paint.state().mode,'paint');
+ paint.action('camera-out');assert(paint.state().zoom<1);assert.equal(paint.state().mode,'paint');
+ // New swatch after turning must not recolour a wall behind the camera.
+ const paintedBefore=JSON.stringify(paint.decor());paint.brush('#aabbcc');assert.equal(JSON.stringify(paint.decor()),paintedBefore);
+ paint.tap(3,1);assert.equal(paint.decor()['w1-back'].color,'#aabbcc');assert.equal(paint.decor().w1.color,'#2f8a47');
+ assert(ctx.test3d.humanPlacementMode('move'));assert(ctx.test3d.humanPlacementMode('add'));assert(!ctx.test3d.humanPlacementMode('paint'));assert(!ctx.test3d.humanPlacementMode('floor'));
+ paint.action('floor');assert.equal(paint.state().mode,'floor');
+ paint.action('camera-left');assert.equal(paint.state().yaw,yawBefore);assert.equal(paint.state().mode,'floor');
+ paint.action('camera');assert.equal(paint.state().eye,true);assert.equal(paint.state().mode,'floor');
  const move=ctx.test3d.moveFixture({...item});
  move.action('move');assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
  move.tap(1,1);assert.equal(move.state().item.x,1);assert.equal(move.state().mode,'move');assert.equal(move.state().pressed,'true');
@@ -145,6 +157,27 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
   const color=tint||'#f3eee6';testPlan.wallDecor={[testPlan.walls[0].id]:{color,material}};
   assert(renderer.createSceneGraph(ctx.test3d.realisticData(testPlan,null)).materials.has(material+'|'+color+'|1'),material);
  }
+ // Shared wall with two different rooms on one side and another room behind.
+ const roomRect=(key,x1,y1,x2,y2)=>({key,name:key,height:2.5,points:[{x:x1,y:y1},{x:x2,y:y1},{x:x2,y:y2},{x:x1,y:y2}]});
+ const faceRooms=[roomRect('bedroom',0,0,4,2),roomRect('bathroom',0,2,4,4),roomRect('hall',4,0,8,4)];
+ const key=(side,room)=>ctx.test3d.wallFaceKey('divider',side,room);
+ const facePlan={wallDecorFaces:{[key('positive','bedroom')]:{color:'#228844',material:'wood'},[key('negative','hall')]:{color:'#bb5533',material:'tile'}}};
+ const faceBoxes=ctx.test3d.realisticWallPieces([{...wall(0,4),wallId:'divider'}],faceRooms,facePlan);
+ assert.equal(faceBoxes.length,2);
+ assert.equal(faceBoxes[0].wallFaces.positive.roomKey,'bedroom');assert.equal(faceBoxes[1].wallFaces.positive.roomKey,'bathroom');
+ assert.equal(faceBoxes[0].wallFaces.negative.roomKey,'hall');assert.equal(faceBoxes[1].wallFaces.negative.roomKey,'hall');
+ assert.equal(faceBoxes[0].wallFaces.positive.decor.color,'#228844');assert(!faceBoxes[1].wallFaces.positive.decor);
+ const faceScene=renderer.createSceneGraph({rooms:faceRooms,boxes:faceBoxes,panels:[],objects:[]});
+ assert(faceScene.materials.has('wood|#228844|1'));assert(faceScene.materials.has('tile|#bb5533|1'));assert(faceScene.materials.has('matte|#f3eee6|1'));
+ const look=(x,y,heading)=>{faceScene.eyeAnchor={eye:{x,y},heading,yaw:0,pitch:52};renderer.updateView(faceScene,{eye:true,yaw:0,pitch:52,zoom:1},390,480);return renderer.wallFaceAt(faceScene,viewRect,195,240)};
+ assert.equal(look(2,1,Math.PI/2).key,key('positive','bedroom'));
+ assert.equal(look(2,3,Math.PI/2).key,key('positive','bathroom'));
+ assert.equal(look(6,1,-Math.PI/2).key,key('negative','hall'));
+ assert.equal(look(6,3,-Math.PI/2).key,key('negative','hall'));
+ // Actual material group on positive/negative surfaces, not just stored metadata.
+ const mesh=faceScene.walls[0].full.children.find(o=>o.userData.wallFaces?.positive.roomKey==='bedroom');
+ assert(Array.isArray(mesh.material));assert.equal(mesh.material[1],faceScene.materials.get('wood|#228844|1'));assert.equal(mesh.material[2],faceScene.materials.get('tile|#bb5533|1'));
+ console.log('PASS independent wall sides, room segmentation, raycast, material assignment, uninterrupted camera controls.');
  console.log('PASS wide portrait lens, floor picking, 25 new mesh objects, all floor and wall finish presets.');
  console.log('PASS wall sliding, real ray wall and door selection, open/close independent of original swing, palette and repeated paint with undo.');
  console.log('PASS latched move: repeated placement, rejection, rotation, undo, explicit deactivation.');

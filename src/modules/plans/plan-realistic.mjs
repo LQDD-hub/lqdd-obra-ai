@@ -136,17 +136,27 @@ function meshFaces(state,faces,parent){
   const mesh=new T.Mesh(g,batch.mat);mesh.castShadow=!batch.mat.transparent;mesh.receiveShadow=true;parent.add(mesh);
  }
 }
-function addBox(state,parent,a,b,z0,z1,thickness,tint,kind='matte',alpha=1){
+function addBox(state,parent,a,b,z0,z1,thickness,tint,kind='matte',alpha=1,faceStyles=null){
  const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);if(l<1e-5||z1-z0<1e-5)return;
  const g=new T.BoxGeometry(l,z1-z0,thickness);
- if(surfacePatterns[kind]){
-  const uv=g.attributes.uv,index=g.index,scale=kind==='subway'?.60:kind==='brick'?.65:kind==='wallpaper'?.66:kind==='wood'?1.6:1.2;
-  for(let face=0;face<g.groups.length;face++){const grp=g.groups[face],seen=new Set(),u=(face<2?thickness:l)/scale,v=(face===2||face===3?thickness:z1-z0)/scale;for(let i=grp.start;i<grp.start+grp.count;i++){const j=index.getX(i);if(seen.has(j))continue;seen.add(j);uv.setXY(j,uv.getX(j)*u,uv.getY(j)*v)}}
-  uv.needsUpdate=true;
+ const styles=Array.from({length:6},(_,i)=>i===4&&faceStyles?faceStyles.positive:i===5&&faceStyles?faceStyles.negative:{kind,tint});
+ const uv=g.attributes.uv,index=g.index;
+ for(let face=0;face<g.groups.length;face++){
+  const pattern=styles[face].kind;if(!surfacePatterns[pattern])continue;
+  const scale=pattern==='subway'?.60:pattern==='brick'?.65:pattern==='wallpaper'?.66:pattern==='wood'?1.6:1.2;
+  const grp=g.groups[face],seen=new Set(),u=(face<2?thickness:l)/scale,v=(face===2||face===3?thickness:z1-z0)/scale;
+  for(let i=grp.start;i<grp.start+grp.count;i++){const j=index.getX(i);if(seen.has(j))continue;seen.add(j);uv.setXY(j,uv.getX(j)*u,uv.getY(j)*v)}
  }
- const m=new T.Mesh(g,material(state,kind,tint,alpha));
+ uv.needsUpdate=true;
+ const mats=styles.map(q=>material(state,q.kind,q.tint,alpha));
+ let chosen=mats[0];
+ if(mats.some(m=>m!==chosen)){
+  // First four groups are ends, top and bottom; merge them to avoid extra draw calls.
+  g.clearGroups();g.addGroup(0,24,0);g.addGroup(24,6,1);g.addGroup(30,6,2);chosen=[mats[0],mats[4],mats[5]];
+ }
+ const m=new T.Mesh(g,chosen);
  m.position.set((a.x+b.x)/2-state.b.x,(z0+z1)/2,(a.y+b.y)/2-state.b.y);m.rotation.y=-Math.atan2(dy,dx);
- m.castShadow=alpha>=1;m.receiveShadow=true;parent.add(m);
+ m.castShadow=alpha>=1;m.receiveShadow=true;parent.add(m);return m;
 }
 function wallGroups(state,data){
  const source=new Map();
@@ -160,7 +170,16 @@ function wallGroups(state,data){
   const sides=[-1,1].map(s=>data.rooms.some(r=>inside({x:mid.x-dy/len*off*s,y:mid.y+dx/len*off*s},r.points)));
   const exterior=sides[0]!==sides[1];
   for(const [group,limit] of [[full,Infinity],[cut,.32]]){
-   for(const box of w.boxes){const top=Math.min(box.z1,limit);if(top<=box.z0)continue;const decor=box.decor,kind=wallKinds.has(decor?.material)?decor.material:'matte',tint=/^#[0-9a-f]{6}$/i.test(decor?.color||'')?decor.color:'#f3eee6';const n=group.children.length;addBox(state,group,box.a,box.b,box.z0,top,box.thickness,tint,kind);if(group.children.length>n)group.children.at(-1).userData.wallId=box.wallId;if(box.z0===0&&top>.07){addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf');group.children.at(-1).userData.wallId=box.wallId}}
+   for(const box of w.boxes){
+    const top=Math.min(box.z1,limit);if(top<=box.z0)continue;
+    const style=decor=>({kind:wallKinds.has(decor?.material)?decor.material:'matte',tint:/^#[0-9a-f]{6}$/i.test(decor?.color||'')?decor.color:'#f3eee6'});
+    const faceInfo=side=>box.wallFaces?.[side]||{key:JSON.stringify([box.wallId,side,null]),wallId:box.wallId,side,roomKey:null,decor:box.decor};
+    const positive=faceInfo('positive'),negative=faceInfo('negative'),legacy=style(box.decor);
+    const faces={positive,negative},styles={positive:style(positive.decor),negative:style(negative.decor)};
+    const mesh=addBox(state,group,box.a,box.b,box.z0,top,box.thickness,legacy.tint,legacy.kind,1,styles);
+    if(mesh){mesh.userData.wallId=box.wallId;mesh.userData.wallFaces=faces}
+    if(box.z0===0&&top>.07){const base=addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf');if(base){base.userData.wallId=box.wallId;base.userData.wallFaces=faces}}
+   }
    for(const p of w.panels){
     if(p.kind==='door'){
      const leaf=new T.Group();leaf.userData.door=p;group.add(leaf);
@@ -182,7 +201,7 @@ function wallGroups(state,data){
  }
 }
 function build(state,data,key){
- const geometryKey=JSON.stringify([data.rooms.map(({finish,color,name,...r})=>r),data.boxes.map(({decor,...b})=>b),data.panels]);
+ const geometryKey=JSON.stringify([data.rooms.map(({finish,color,name,...r})=>r),data.boxes.map(({decor,wallFaces,...b})=>b),data.panels]);
  const keep=state.geometryKey===geometryKey,anchor=keep?state.eyeAnchor:null,opened=keep?new Set([...state.openDoors].map(p=>JSON.stringify(p))):new Set();
  releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.geometryKey=geometryKey;state.openDoors=new Set(data.panels.filter(p=>opened.has(JSON.stringify(p))));state.eyeAnchor=anchor&&walkClear(data,anchor.eye,state.openDoors)?anchor:null;state.doorMeshes=new Map();
  const floors=[],ceilings=[];
@@ -353,6 +372,15 @@ export function toggleDoor(canvas,x,y){const state=states.get(canvas);return sta
 export function pick(canvas,x,y){const state=states.get(canvas);if(!state)return null;const hit=hitsAt(state,canvas,x,y)[0];return hit?objectId(hit.object):null}
 export function wallAt(state,canvas,x,y){const hit=hitsAt(state,canvas,x,y)[0];return hit?.object.userData.wallId||null}
 export function pickWall(canvas,x,y){const state=states.get(canvas);return state?wallAt(state,canvas,x,y):null}
+export function wallFaceAt(state,canvas,x,y){
+ const hit=hitsAt(state,canvas,x,y)[0],normal=hit?.face?.normal,faces=hit?.object.userData.wallFaces;
+ // BoxGeometry local +Z is the left side of the directed wall axis; -Z is the right.
+ // The actual ray hit, not the camera room, decides which surface is painted.
+ if(!normal||!faces||Math.abs(normal.z)<.5)return null;
+ const face=normal.z>0?faces.positive:faces.negative;
+ return face?{key:face.key,wallId:face.wallId,side:face.side,roomKey:face.roomKey}:null;
+}
+export function pickWallFace(canvas,x,y){const state=states.get(canvas);return state?wallFaceAt(state,canvas,x,y):null}
 export function floorRoomAt(state,canvas,x,y){
  const hit=hitsAt(state,canvas,x,y).find(h=>!['rug','designerRug'].includes(state.data.objects.find(o=>o.id===objectId(h.object))?.type));
  if(!hit||hit.object.parent!==state.floors)return null;
