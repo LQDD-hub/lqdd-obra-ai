@@ -225,8 +225,8 @@
 #planCreatorMount #pcRealisticCatalogMenu .pc-real-catalog-heading[aria-expanded=true]{background:#ffcf80}
 #planCreatorMount #pcRealisticCatalogMenu :is(.pc-real-catalog-toggle,.pc-real-catalog-heading)::after{content:'＋';flex:none}
 #planCreatorMount #pcRealisticCatalogMenu :is(.pc-real-catalog-toggle,.pc-real-catalog-heading)[aria-expanded=true]::after{content:'−'}
-#planCreatorMount #pcRealisticCatalogMenu #pcRealisticCatalogGroups{display:grid;max-height:clamp(145px,36dvh,340px);min-height:0;gap:5px;overflow-y:auto}
-#planCreatorMount #pcRealisticCatalogMenu .pc-real-catalog-group{display:block;min-height:44px}
+#planCreatorMount #pcRealisticCatalogMenu #pcRealisticCatalogGroups{display:flex;flex-direction:column;max-height:clamp(145px,36dvh,340px);min-height:0;gap:5px;overflow-y:auto;overscroll-behavior-y:auto}
+#planCreatorMount #pcRealisticCatalogMenu .pc-real-catalog-group{display:block;flex:0 0 auto;min-height:44px}
 #planCreatorMount #pcRealisticEdit #pcRealisticCatalogGroups[hidden],#planCreatorMount #pcRealisticEdit .pc-real-catalog-items[hidden]{display:none!important}
 #planCreatorMount #pcModelPanel.pc-overview-edit .pc-model-modes{display:grid!important;margin:2px 0;gap:4px}
 #planCreatorMount #pcModelPanel.pc-overview-edit .pc-model-modes button{min-height:36px;padding:5px 2px}

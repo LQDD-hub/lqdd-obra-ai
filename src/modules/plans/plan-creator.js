@@ -2211,7 +2211,7 @@ function realisticEditControls(active=true){
  $('[data-pc-real-edit="undo"]',panel).disabled=!undoStack.length;
  $('[data-pc-real-edit="left"]',panel).disabled=isWallDecor(o?.type);
  $('[data-pc-real-edit="right"]',panel).disabled=isWallDecor(o?.type);
- $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca el suelo libre o la pared para decoración.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':realisticEdit==='floor'?'Elige un pavimento y toca el suelo de la estancia.':realisticEdit==='door'?'Toca una puerta para abrirla o cerrarla.':'Toca un mueble para editarlo o una puerta para abrirla/cerrarla.');
+ $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza para añadirla o toca un mueble existente para editarlo.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':realisticEdit==='floor'?'Elige un pavimento y toca el suelo de la estancia.':realisticEdit==='door'?'Toca una puerta para abrirla o cerrarla.':'Toca un mueble para editarlo o una puerta para abrirla/cerrarla.');
 }
 function realisticCommit(message){
  // Moving is a latched tool: successful moves, rotations and undo keep it active.
@@ -2256,9 +2256,19 @@ function realisticTap(canvas,x,y,dragTarget=null){
   const face=realisticModule.pickWallFace(canvas,x,y);if(!face?.roomKey||(modelRoomKey&&face.roomKey!==modelRoomKey)){realisticEditMessage='Gira la maqueta y toca la cara interior de una pared.';return realisticEditControls()}
   realisticWall=face;realisticSelected='';if(realisticPaintReady)return applyWallBrush();const decor=current.wallDecorFaces?.[face.key]||current.wallDecor?.[face.wallId];setWallBrush(decor?.color||'#f3eee6',decor?.material||'matte');realisticEditMessage='Cara seleccionada. Elige un color para pintarla.';return realisticEditControls();
  }
+ // A tap on an existing piece always selects it in normal/add mode.
+ // Adding is reserved for a free surface; it must not block editing.
+ if(!realisticEdit||realisticEdit==='add'){
+  const picked=elements(current).find(o=>o.id===realisticModule.pick(canvas,x,y));
+  if(realisticEditable(picked)){
+   realisticEdit='';realisticSelected=picked.id;realisticWall='';realisticEditMessage='';setCatalogOpen(false);
+   realisticEditControls();drawModel();return;
+  }
+ }
  if(realisticEdit){
   if(!ensureCalibrated()){realisticEditMessage='Calibra la escala antes de colocar mobiliario.';return realisticEditControls()}
   const existing=elements(current).find(o=>o.id===realisticSelected);
+  if(realisticEdit==='add'&&!$('#pcRealisticCatalog',root).value){realisticEditMessage='Elige una pieza del catálogo o toca un mueble existente para editarlo.';return realisticEditControls()}
   if(realisticEdit==='add'&&elements(current).length>=300){realisticEditMessage='Límite de 300 piezas en la vista realista móvil.';return realisticEditControls()}
   const point=dragTarget||realisticModule.floorPoint(canvas,x,y,realisticEdit==='move'?existing?.id:undefined);
   if(!point){realisticEditMessage='Toca una zona visible y libre del suelo.';return realisticEditControls()}
@@ -2276,14 +2286,13 @@ function realisticTap(canvas,x,y,dragTarget=null){
   realisticSelected=item.id;realisticCommit(realisticEdit==='move'?'Mueble movido y guardado.':'Mueble añadido y guardado.');return;
  }
  const door=realisticModule.toggleDoor?.(canvas,x,y);if(commitOverviewDoor(door))return;
- const o=elements(current).find(p=>p.id===realisticModule.pick(canvas,x,y));
- realisticSelected=realisticEditable(o)?o.id:'';realisticWall='';realisticEditMessage='';realisticEditControls();drawModel();
+ realisticSelected='';realisticWall='';realisticEditMessage='';realisticEditControls();drawModel();
 }
 function clearPaintTargetForView(){
  // Keeping the brush active is useful; keeping an invisible previous target is not.
  if(overviewEditing()&&realisticEdit==='paint'&&realisticWall){realisticWall='';realisticEditMessage='Toca la pared que quieras pintar.'}
 }
-const humanPlacementMode=mode=>mode==='add'||mode==='move';
+const humanPlacementMode=mode=>mode==='move';
 // Back from a human walkthrough is a local 3D navigation step, not a drawer close.
 function returnToModelOverview(){
  if(!realisticEye||modelMode!=='realistic')return false;
@@ -2303,7 +2312,7 @@ function realisticAction(action){
  }
  stopEyeWalk();realisticEditMessage='';
  if(action==='camera-exit')return returnToModelOverview();
- if(action==='add'||action==='paint'||action==='floor'||action==='door'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';if(realisticEdit==='add'){const menu=$('#pcRealisticCatalogMenu',root);if(menu){setCatalogOpen(true);for(const group of menu.querySelectorAll?.('.pc-real-catalog-group')||[]){const heading=group.querySelector('[data-pc-catalog-group]'),items=group.querySelector('.pc-real-catalog-items');if(heading)heading.setAttribute('aria-expanded','false');if(items)items.hidden=true}}}realisticEditControls();drawModel();return}
+ if(action==='add'||action==='paint'||action==='floor'||action==='door'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';if(realisticEdit==='add'){const menu=$('#pcRealisticCatalogMenu',root);const value=$('#pcRealisticCatalog',root),label=$('#pcRealisticCatalogLabel',root);if(value)value.value='';if(label)label.textContent='Elige un mueble';if(menu){setCatalogOpen(true);for(const button of menu.querySelectorAll?.('[data-pc-real-catalog]')||[])button.setAttribute('aria-pressed','false');for(const group of menu.querySelectorAll?.('.pc-real-catalog-group')||[]){const heading=group.querySelector('[data-pc-catalog-group]'),items=group.querySelector('.pc-real-catalog-items');if(heading)heading.setAttribute('aria-expanded','false');if(items)items.hidden=true}}}realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticPaintReady=false;realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='undo'){
   const previous=undoStack.pop();if(!previous)return;
@@ -2594,7 +2603,7 @@ function bindModelCanvasGesture(cv){
   const [a,b]=pair();
   const wasMulti=!!modelGesture&&(modelGesture.kind==='pinch'||modelGesture.multitouch);modelGesture=b?{kind:'pinch',distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),center:position(a,b),view:{...modelView}}:{kind:cv.id==='pcRealisticCanvas'&&overviewEditing()&&humanPlacementMode(realisticEdit)&&!eyeJoystick&&!eyeLookJoystick&&!wasMulti?'placement':'orbit',x:a.x,y:a.y,yaw:modelYaw,pitch:modelPitch,multitouch:wasMulti||!!eyeJoystick||!!eyeLookJoystick};
  }
- cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0||pointers.size>=2)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture?.(e.pointerId);if(pointers.size>1)clearLiveDrag(modelGesture);restart();if(pointers.size===1&&modelGesture?.kind==='placement'&&realisticEdit==='move'){const o=elements(current).find(o=>o.id===realisticSelected);if(o&&!isWallDecor(o.type)){modelGesture.grab=realisticModule?.beginFurnitureDrag?.(cv,e.clientX,e.clientY,o.id);if(modelGesture.grab)modelGesture.preview={...o}}}});
+ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0||pointers.size>=2)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture?.(e.pointerId);if(pointers.size>1)clearLiveDrag(modelGesture);restart();if(pointers.size===1&&modelGesture?.kind==='placement'&&realisticEdit==='move'){const o=elements(current).find(o=>o.id===realisticSelected);if(o&&!isWallDecor(o.type)){modelGesture.grab=realisticModule?.beginFurnitureDrag?.(cv,e.clientX,e.clientY,o.id);if(modelGesture.grab)modelGesture.preview={...o}}if(!modelGesture.grab)modelGesture.kind='orbit'}});
  cv.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId)||!modelGesture)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const [a,b]=pair(),g=modelGesture;
   if(g.kind==='pinch'&&b){clearPaintTargetForView();modelView=modelZoomAt(g.view,g.view.zoom*Math.hypot(b.x-a.x,b.y-a.y)/g.distance,g.center,position(a,b))}
@@ -4238,7 +4247,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v293</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v294</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
