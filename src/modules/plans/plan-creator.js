@@ -1237,8 +1237,9 @@ function toggleDrawingTool(next){
  // Pressing Erase with a selected piece deletes that piece immediately.
  // Never infer that a whole group should be erased from a wall selection.
  const target=next==='delete'&&!disable&&selected?.kind!=='group'?selectValid(current,selected):null;
- pending=null;drag=null;toolTap=null;selected=target;
- if(['wall','partition','door','window','addpoint','delete'].includes(next)||next==='select'&&pickFilter==='groups'){linkedWallGroup='';pickFilter='all';$('#pcPickFilter',root).value='all'}
+ const keepOpening=next==='select'&&selected?.kind==='opening'?selectValid(current,selected):null;
+ pending=null;drag=null;toolTap=null;selected=target||keepOpening;
+ if(['wall','partition','door','window','addpoint','delete'].includes(next)||next==='select'&&pickFilter!=='all'){linkedWallGroup='';pickFilter='all';$('#pcPickFilter',root).value='all'}
  setTool(disable?'select':next);if(target){removeSelected();if(selected){renderSelection();draw()}return tool}renderSelection();draw();return tool;
 }
 function startPiece(kind){return toggleDrawingTool(kind)}
@@ -1296,7 +1297,8 @@ function findOpening(p,tolerance=20,type=null,id=null){
 }
 function grabOpening(e,o){
  selectElement('opening',o.id);
- drag={kind:'opening',id:o.id,pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},originalT:o.t,originalWidth:o.width,refs:snapEnabled&&current.background&&underlay?referenceWalls():[]};
+ const host=current.walls.find(w=>w.id===o.wallId);
+ drag={kind:'opening',id:o.id,pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},originalT:o.t,originalWidth:o.width,original:{...o},host,manual:tool==='select',refs:tool!=='select'&&snapEnabled&&current.background&&underlay?referenceWalls():[]};
  e.currentTarget.setPointerCapture?.(e.pointerId);
 }
 function openingDragT(o,w,origin,dx,dy){
@@ -1305,6 +1307,35 @@ function openingDragT(o,w,origin,dx,dy){
  const edge=Math.min(.5,o.width/(2*len));
  const offset=origin*len+(dx*x+dy*y)/len/scale;
  return Math.max(edge,Math.min(1-edge,Math.round(offset/.01)*.01/len));
+}
+// A scanned drawing can store the opening on a support segment which is
+// exactly as wide as the opening. Move along the continuous axis, including its
+// adjacent collinear segments, instead of clamping forever to that tiny host.
+function manualOpeningTarget(plan,original,host,dx,dy){
+ if(!host)return null;
+ const hx=host.x2-host.x1,hy=host.y2-host.y1,len=Math.hypot(hx,hy);if(!len)return null;
+ const ux=hx/len,uy=hy/len,along=(x,y)=>(x-host.x1)*ux+(y-host.y1)*uy;
+ const wanted=original.t*len+(dx*ux+dy*uy)/scale;
+ const sameAxis=plan.walls.flatMap(w=>{
+  const wx=w.x2-w.x1,wy=w.y2-w.y1,l=Math.hypot(wx,wy);if(l<.001||Math.abs(wx*uy-wy*ux)/l>.025)return [];
+  if([1,2].some(k=>Math.abs((w['x'+k]-host.x1)*uy-(w['y'+k]-host.y1)*ux)>.075))return [];
+  const a=along(w.x1,w.y1),b=along(w.x2,w.y2);return [{w,l,a,b,lo:Math.min(a,b),hi:Math.max(a,b)}];
+ });
+ let lo=0,hi=len,changed=true;
+ while(changed){changed=false;for(const z of sameAxis)if(z.lo<=hi+.04&&z.hi>=lo-.04){const a=Math.min(lo,z.lo),b=Math.max(hi,z.hi);if(a!==lo||b!==hi){lo=a;hi=b;changed=true}}}
+ let best=null,score=Infinity;
+ for(const z of sameAxis){
+  if(z.lo<lo-1e-7||z.hi>hi+1e-7||z.l+1e-7<original.width||(original.height||(original.type==='door'?2.1:1.2))+(original.sill||0)>(z.w.height||2.5)+1e-7)continue;
+  const edge=original.width/(2*z.l),local=(wanted-z.a)/(z.b-z.a)*z.l,t=Math.max(edge,Math.min(1-edge,Math.round(local/.01)*.01/z.l));
+  const next={...original,wallId:z.w.id,t};
+  // Keep the visual swing side when the imported segment is directed backwards.
+  if(z.b<z.a&&original.type==='door'){next.right=!original.right;next.outside=!original.outside}
+  const free=nearestOpeningT(next,z.w,plan.openings);if(free===null)continue;next.t=free;
+  if(openingCollision(next,plan.walls,plan.openings))continue;
+  const distance=Math.abs(z.a+(z.b-z.a)*next.t-wanted);
+  if(distance<score-1e-7||Math.abs(distance-score)<1e-7&&z.w.id===host.id){score=distance;best=next}
+ }
+ return best;
 }
 // Planar graph of wall axes. Split T junctions and crossings before walking faces.
 function enclosures(walls){
@@ -3396,7 +3427,7 @@ function onDown(e,committedTap=false){
  closeEditorDrawer();
  const p=world(e,canvasSize());
  pending=null;
- if(tool==='select'&&current.scanReview?.pending){
+ if(tool==='select'&&current.scanReview?.pending&&!(['all','openings'].includes(pickFilter)&&findOpening(p,5))){
   const g=canvasSize(),r=g.canvas.getBoundingClientRect(),at={x:e.clientX-r.left,y:e.clientY-r.top};
   const hit=hitScanMarker(scanMarkers(current,p=>xy(p,g),g.w,g.h,scanActiveId),at,!selected);
   if(hit){selected=null;renderSelection();selectScanGap(hit.gap.id);showScanReview();draw();return}
@@ -3416,7 +3447,8 @@ function onDown(e,committedTap=false){
   const activeWall=selected?.kind==='wall'&&current.walls.find(w=>w.id===selected.id&&(['all','walls'].includes(pickFilter)||pickFilter===(w.kind||'wall')));
   const activeHandle=activeWall&&[1,2].some(k=>Math.hypot(p.x-activeWall['x'+k],p.y-activeWall['y'+k])*scale<=10);
   const handle=selected?.kind==='group'&&['all','groups'].includes(pickFilter)?groupHandle(p,groupBounds(groupedWalls(selected.id))):null;
-  const picked=pickPiece(p),direct=pickFilter==='all'&&['opening','element'].includes(picked?.kind);
+  const openingHit=pickFilter==='all'&&findOpening(p,14,null,selected?.kind==='opening'?selected.id:null);
+  const picked=openingHit&&(openingHit.d<=5||selected?.id===openingHit.o.id)?{kind:'opening',id:openingHit.o.id}:pickPiece(p),direct=pickFilter==='all'&&['opening','element'].includes(picked?.kind);
   if(handle&&!direct)return grabGroup(e,p,selected.id,handle);
   const hit=activeHandle&&!direct?{kind:'wall',id:activeWall.id}:picked;
   if(hit){
@@ -3494,6 +3526,14 @@ function onMove(e){
   const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);
   if(!w)return;
   if(!drag.moved&&Math.hypot(sx,sy)<2)return;
+  // Move is explicit free positioning. The original drawing and magnetic
+  // jamb fitting are still available through Encajar hueco / placement tools.
+  if(drag.manual){
+   const next=manualOpeningTarget(current,drag.original,drag.host,sx,sy);
+   if(!next||next.wallId===o.wallId&&Math.abs(next.t-o.t)<1e-8)return;
+   if(!drag.moved){snapshot();drag.moved=true}
+   Object.assign(o,next);joinGuide=null;draw();return;
+  }
   const len=Math.hypot(w.x2-w.x1,w.y2-w.y1),base={...o,width:drag.originalWidth},t=openingDragT(base,w,drag.originalT,sx,sy);
   const raw={x:w.x1+(w.x2-w.x1)*drag.originalT+sx/scale,y:w.y1+(w.y2-w.y1)*drag.originalT+sy/scale};
   const physical=snapEnabled&&openingPhysicalFit(current,base,raw,joinRadius());
@@ -4259,7 +4299,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v296</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v297</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

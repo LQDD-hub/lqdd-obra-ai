@@ -77,3 +77,31 @@ for(const mode of ['wall','partition','trace','template','element','delete','add
  T.onDown(event(0,0));T.onUp(event(0,0,'pointercancel'));assert.equal(JSON.stringify(p),old,mode);
 }
 console.log('PASS select-then-erase, no implicit group destruction, shared touch dispatcher safe across drawing tools.');
+// Scanned plans may have short, opening-width support segments between walls.
+// They must allow drag into either adjacent segment, without modifying walls.
+for(const type of ['door','window'])for(const vertical of [false,true]){
+ const point=(a,b)=>vertical?{x:b,y:a}:{x:a,y:b},segment=(id,a,b)=>({id,x1:point(a,0).x,y1:point(a,0).y,x2:point(b,0).x,y2:point(b,0).y,kind:'wall',height:2.5,thickness:.15});
+ const p={walls:[segment('left',-3,-.41),segment('support',-.41,.41),segment('right',3,.41)],openings:[{id:'slot',type,wallId:'support',t:.5,width:.82,height:type==='door'?2.1:1,sill:type==='door'?0:.9,right:false,outside:false,swingAngle:90,scanGapId:'detected'}],elements:[],background:{id:'original',opacity:.78},scanReview:{pending:false,gaps:[{id:'detected',state:'accepted',width:.82,x1:point(-.41,0).x,y1:point(-.41,0).y,x2:point(.41,0).x,y2:point(.41,0).y}]}};
+ T.assignFullGroup(p,'scan');const before=JSON.stringify([p.walls,p.elements,p.background,p.scanReview]);
+ // Mover must work even after filtering individual walls.
+ T.set(p,'select','walls');T.toggleDrawingTool('select');assert.equal(T.get().pickFilter,'all');
+ const orig=p.openings[0];gesture(0,0,point(1.4,0).x,point(1.4,0).y);
+ assert.equal(orig.wallId,'right');assert(Math.abs(orig.t-(3-1.4)/(3-.41))<.005);assert.equal(orig.width,.82);
+ if(type==='door'){assert.equal(orig.right,true);assert.equal(orig.outside,true)}
+ gesture(point(1.4,0).x,point(1.4,0).y,point(-2.8,0).x,point(-2.8,0).y);
+ assert.equal(orig.wallId,'left');assert.equal(orig.width,.82);
+ if(type==='door'){assert.equal(orig.right,false);assert.equal(orig.outside,false)}
+ assert.equal(JSON.stringify([p.walls,p.elements,p.background,p.scanReview]),before);
+ assert.equal(T.get().undoStack.length,2);
+}
+// An accepted source gap must not magnetically drag the opening back in Move mode.
+const sourcePlan=make();sourcePlan.scanReview={pending:false,gaps:[{id:'g1',state:'accepted',width:.82,x1:3,y1:-1.01,x2:3,y2:-.19}]};sourcePlan.openings[0].scanGapId='g1';
+T.set(sourcePlan,'select');gesture(3,-.6,0,.2);assert(Math.abs(sourcePlan.openings[0].t-.4)<1e-8);assert.equal(sourcePlan.openings[0].width,.82);
+// Retain an existing selected opening on pressing Mover; no duplicate.
+T.set(sourcePlan,'door');gesture(3,-.4,0,0);assert.equal(T.get().selected.id,'door');T.toggleDrawingTool('select');assert.equal(T.get().selected.id,'door');
+console.log('PASS imported support segments, both axes, reversed wall orientation, fixed opening size, manual move independent of source snap and selection retained.');
+// Pending recognition overlay must not intercept a direct hit on an actual installed opening.
+const pendingPlan=make();pendingPlan.scanReview={pending:true,gaps:[{id:'pending',state:'pending',width:.82,x1:3,y1:-1.01,x2:3,y2:-.19}]};
+T.set(pendingPlan);gesture(3,-.6,0,.4);assert(Math.abs(pendingPlan.openings[0].t-.45)<1e-8);
+assert.equal(pendingPlan.scanReview.gaps[0].state,'pending');
+console.log('PASS pending scan overlay does not swallow a real opening drag.');
