@@ -13,23 +13,37 @@ const themes={
 };
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function parseRoomDimensions(text){
- const words={cero:0,uno:1,una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veinticinco:25,cincuenta:50,setenta:70};
- let t=norm(text).replace(/(\d),(\d)/g,'$1.$2').replace(/\b(cincuenta|veinticinco|setenta y cinco)\s+centimetros?\b/g,(_,v)=>v==='cincuenta'?'0.50':v==='veinticinco'?'0.25':'0.75');
+ const words={cero:0,uno:1,una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+ let t=norm(text).replace(/(\d),(\d)/g,'$1.$2').replace(/\b(treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)\s+y\s+(uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,(_,a,b)=>String(words[a]+words[b]));
  t=t.replace(new RegExp('\\b('+Object.keys(words).join('|')+')\\b','g'),m=>String(words[m]));
  t=t.replace(/(\d+)\s*(?:metros?\s*)?y\s*(?:medio|media)\b/g,'$1.5').replace(/(\d+)\s*(?:metros?\s*)?y\s*(?:cuarto)\b/g,'$1.25')
- .replace(/(\d+)\s*(?:coma|punto|con)\s*(\d+)\b/g,'$1.$2');
- const labels=[['right','derecha'],['left','izquierda'],['front','enfrente|frente|delantera|ancho'],['back','atras|trasera|fondo'],['height','altura|alto']];
+ .replace(/(\d+)\s*(?:metros?\s*)?(?:coma|punto|con)\s*(\d+)\b/g,'$1.$2')
+ .replace(/\b(\d+)\s+metros?\s+(?:y\s+)?(\d{1,2})(?:\s+centimetros?)?\b/g,(_,a,b)=>a+'.'+b.padStart(2,'0'))
+ .replace(/\b(\d+)\s+centimetros?\b/g,(_,v)=>String(Number(v)/100));
+ const labels=[['right','derecha|fondo|profundidad'],['left','izquierda'],['front','enfrente|frente|delantera|ancho|anchura|largo'],['back','atras|trasera'],['height','altura|alto']];
  const combined=new RegExp('\\b('+labels.map(x=>x[1]).join('|')+')\\b','g'),matches=[...t.matchAll(combined)],result={};
+ // The standard spoken order is front width × side depth × height.
+ // Do not guess missing positions from a fourth number or arbitrary text.
+ const triple=t.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:m(?:etros?)?\s*)?(?:por|x|×)\s*(\d+(?:\.\d+)?)\s*(?:m(?:etros?)?\s*)?(?:por|x|×)\s*(\d+(?:\.\d+)?)(?:\s*m(?:etros?)?)?(?![\d.])(?:\s|$|[.,;])/);
+ const pair=!triple&&t.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:m(?:etros?)?\s*)?(?:por|x|×)\s*(\d+(?:\.\d+)?)(?:\s*m(?:etros?)?)?(?![\d.])(?:\s|$|[.,;])/);
+ if((!matches.length||triple&&matches.every(m=>/^(altura|alto)$/.test(m[0])))&&(triple||pair)){
+  const chain=triple||pair, separators=(t.match(/\bpor\b|[×]|(?<=\d)\s*x\s*(?=\d)/g)||[]).length;
+  if(separators!==(triple?2:1))return {};
+  return {front:Number(chain[1]),back:Number(chain[1]),right:Number(chain[2]),left:Number(chain[2]),...(triple?{height:Number(chain[3])}:{})};
+ }
  const numeric=/\b(\d+(?:\.\d+)?)\b/;
  for(let i=0;i<matches.length;i++){const m=matches[i],key=labels.find(x=>new RegExp('^('+x[1]+')$').test(m[0]))[0],end=matches[i+1]?.index??t.length;
   const after=t.slice(m.index+m[0].length,end).split(/[;,]/)[0],before=t.slice(i?matches[i-1].index+matches[i-1][0].length:0,m.index).split(/[;,.](?!\d)/).at(-1);
   const a=after.match(numeric),b=before.match(numeric);if(a||b)result[key]=Number((a||b)[1]);
  }
+ if(result.front!=null&&result.back==null)result.back=result.front;if(result.back!=null&&result.front==null)result.front=result.back;
+ if(result.right!=null&&result.left==null)result.left=result.right;if(result.left!=null&&result.right==null)result.right=result.left;
  return result;
 }
 function rectangularRoomSpec(input){
- const {right,left,front,back,height,thickness}=input;
- if(![right,left,front,back,height,thickness].every(Number.isFinite)||[right,left,front,back].some(v=>v<.6||v>30)||height<1.5||height>8||thickness<.05||thickness>.6)throw Error('Comprueba las medidas: paredes de 0,60 a 30 m, altura de 1,50 a 8 m y grosor de 0,05 a 0,60 m.');
+ const {right,left,front,back,height}=input,thickness=Number.isFinite(input.thickness)&&input.thickness>=.05&&input.thickness<=1?input.thickness:.15;
+ if(![right,left,front,back].every(Number.isFinite)||[right,left,front,back].some(v=>v<.6||v>30))throw Error('Introduce las medidas de las cuatro paredes (0,60 a 30 m). Puedes dictar ancho por fondo por altura.');
+ if(!Number.isFinite(height)||height<1.5||height>8)throw Error('Indica una altura de 1,50 a 8 m.');
  if(Math.abs(right-left)>.005||Math.abs(front-back)>.005)throw Error('Las paredes opuestas no coinciden. Para un recinto irregular usa el editor de trazado y comprueba sus ángulos.');
  const w=(front+back)/2,d=(right+left)/2,t=thickness,points=[[-t/2,-t/2],[w+t/2,-t/2],[w+t/2,d+t/2],[-t/2,d+t/2]];
  const walls=points.map((a,i)=>{const b=points[(i+1)%4];return {id:'room-wall-'+i,kind:'wall',x1:a[0],y1:a[1],x2:b[0],y2:b[1],thickness:t,height}});

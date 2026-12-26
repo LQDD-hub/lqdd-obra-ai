@@ -231,3 +231,19 @@
 #planCreatorMount #pcModelPanel.pc-overview-edit .pc-model-modes{display:grid!important;margin:2px 0;gap:4px}
 #planCreatorMount #pcModelPanel.pc-overview-edit .pc-model-modes button{min-height:36px;padding:5px 2px}
 #planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top,#planCreatorMount #pcModelPanel.pc-overview-edit .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* Construction: four main shapes; curves stay available without clutter. */
+#planCreatorMount .pc-template-curves{margin:8px 0;padding:7px;border:1px solid #40596b;border-radius:8px}
+#planCreatorMount .pc-template-curves>summary{cursor:pointer;font-size:.85rem;font-weight:650;padding:7px 3px;color:#c5d5e2}
+#planCreatorMount .pc-template-curves[open]>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0}
+#planCreatorMount .pc-template-curves button{min-height:44px}
+#planCreatorMount .pc-thickness-panel{display:grid;gap:12px}
+#planCreatorMount .pc-thickness-panel label{display:grid;gap:6px;font-weight:650}
+#planCreatorMount .pc-thickness-field{display:flex;align-items:center;gap:10px}
+#planCreatorMount .pc-thickness-field input{width:100%;min-width:0;min-height:44px;font-size:1rem}
+#planCreatorMount .pc-thickness-panel .primary-button{min-height:46px}
+#planCreatorMount #pcRoomParseStatus:empty{display:none}
+#planCreatorMount #pcGroupQuick button{word-break:normal;overflow-wrap:normal;min-width:0;font-size:clamp(10px,2.7vw,12px);padding:3px 2px}
+#planCreatorMount #pcEyeWalk{inset:auto clamp(22px,12%,62px) clamp(28px,9%,68px) clamp(22px,12%,62px)}
+#planCreatorMount #pcEyeWalkStatus{bottom:calc(100% + 6px);max-width:100%;white-space:normal}
+@media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcEyeWalk{inset:auto clamp(30px,15%,110px) 14px clamp(30px,15%,110px)}}
