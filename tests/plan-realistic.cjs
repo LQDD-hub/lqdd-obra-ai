@@ -51,12 +51,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const place=(x,y)=>{tour.eyeAnchor={eye:{x,y},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Salón'}};
  place(3.5,2);assert(renderer.walkEye(tour,v,1,0,1).moved);assert.equal(tour.eyeAnchor.roomName,'Pasillo');
  renderer.updateView(tour,v,390,480);assert.equal(tour.camera.position.y,1.58);
- assert(renderer.walkEye(tour,v,1,0,1).moved);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<=5.78);
+ assert(renderer.walkEye(tour,v,1,0,1).moved);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<=5.82);
  place(3.5,.75);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<4);
- place(.5,2);assert(renderer.walkEye(tour,v,-1,0,1).blocked);assert(tour.eyeAnchor.eye.x>=.22);
+ place(.5,2);assert(renderer.walkEye(tour,v,-1,0,1).blocked);assert(tour.eyeAnchor.eye.x>=.17);
  place(2,2);assert(renderer.walkEye(tour,v,0,1,.3).moved);assert(tour.eyeAnchor.eye.y>2);
  tourData.panels.push({kind:'door',a:{x:4,y:1.5},b:{x:4,y:2.5},z0:0,z1:2.1});
  place(3.5,2);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<4);
+ // A narrow real door (60 cm), closed leaf and off-centre approach open
+ // automatically in the virtual visit, without mutating the plan geometry.
+ const leaf={kind:'door',wallId:'divider',a:{x:4,y:1.7},b:{x:4,y:2.3},jambA:{x:4,y:1.7},jambB:{x:4,y:2.3},tourLeaf:{x:4.6,y:1.7},z0:0,z1:2.1,thickness:.15};
+ const narrowData={rooms:tourData.rooms,boxes:[{...wall(0,1.7),wallId:'divider'},{...wall(2.3,4),wallId:'divider'},{...wall(1.7,2.3,2.1),wallId:'divider'}],panels:[leaf],objects:[]};
+ const original=JSON.stringify(narrowData),narrow=renderer.createSceneGraph(narrowData);
+ narrow.eyeAnchor={eye:{x:3.4,y:2.19},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Salón'};
+ const step=renderer.walkEye(narrow,v,1,0,1);assert(step.moved);assert(step.opened);assert.equal(narrow.eyeAnchor.roomName,'Pasillo');
+ renderer.updateView(narrow,v,390,480);assert(narrow.camera.fov>85);assert(narrow.doorMeshes.get(leaf).some(m=>Math.abs(m.rotation.y)>1));
+ assert.equal(JSON.stringify(narrowData),original);
+ renderer.updateView(narrow,{...v,eye:false},390,480);assert.equal(narrow.openDoors.size,0);assert(narrow.doorMeshes.get(leaf).every(m=>m.rotation.y===0));
  assert.equal(JSON.stringify(plan),before);
  console.log('PASS Three.js scene: read-only geometry, physical materials, mixed furniture, cutaway and eye-height camera.');
 })().catch(err=>{console.error(err);process.exit(1)});

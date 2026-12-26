@@ -122,8 +122,12 @@ function wallGroups(state,data){
    for(const box of w.boxes){const top=Math.min(box.z1,limit);addBox(state,group,box.a,box.b,box.z0,top,box.thickness,'#f3eee6');if(box.z0===0&&top>.07)addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf')}
    for(const p of w.panels){
     if(p.kind==='door'){
-     const end=Math.min(p.z1,limit);addBox(state,group,p.a,p.b,p.z0,end,.037,'#b68b65','wood');
-     if(end>1.05){const h={x:p.a.x+(p.b.x-p.a.x)*.86,y:p.a.y+(p.b.y-p.a.y)*.86},j={x:p.a.x+(p.b.x-p.a.x)*.98,y:p.a.y+(p.b.y-p.a.y)*.98};addBox(state,group,h,j,.96,1.00,.075,'#9b9f9e','metal')}
+     const leaf=new T.Group();group.add(leaf);
+     const end=Math.min(p.z1,limit);addBox(state,leaf,p.a,p.b,p.z0,end,.037,'#b68b65','wood');
+     if(end>1.05){const h={x:p.a.x+(p.b.x-p.a.x)*.86,y:p.a.y+(p.b.y-p.a.y)*.86},j={x:p.a.x+(p.b.x-p.a.x)*.98,y:p.a.y+(p.b.y-p.a.y)*.98};addBox(state,leaf,h,j,.96,1.00,.075,'#9b9f9e','metal')}
+     leaf.position.set(p.a.x-state.b.x,0,p.a.y-state.b.y);
+     for(const m of leaf.children)m.position.sub(leaf.position);
+     if(!state.doorMeshes.has(p))state.doorMeshes.set(p,[]);state.doorMeshes.get(p).push(leaf);
      continue}
     const z0=p.z0,z1=Math.min(p.z1,limit);if(z1-z0<.08)continue;
     const edge=.035,l=Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y),t=Math.min(.15,edge/l),at=x=>({x:p.a.x+(p.b.x-p.a.x)*x,y:p.a.y+(p.b.y-p.a.y)*x});
@@ -137,7 +141,7 @@ function wallGroups(state,data){
  }
 }
 function build(state,data,key){
- releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.eyeAnchor=null;
+ releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.eyeAnchor=null;state.openDoors=new Set();state.doorMeshes=new Map();
  const floors=[],ceilings=[];
  for(const r of data.rooms){
   const pts=r.points.map(p=>({...p,z:0})),twod=pts.map(p=>new T.Vector2(p.x,p.y)),triangles=T.ShapeUtils.triangulateShape(twod,[]);
@@ -154,41 +158,75 @@ function build(state,data,key){
  const s=state.b.size;state.sun.position.set(-s*.75,s*1.35,-s*.55);state.sun.target.position.set(0,0,0);state.fill.position.set(s*.8,s*.85,s*.65);
  Object.assign(state.sun.shadow.camera,{left:-s,right:s,top:s,bottom:-s,near:.1,far:s*5});state.sun.shadow.camera.updateProjectionMatrix();state.sun.shadow.needsUpdate=true;
 }
-const WALK_RADIUS=.23;
+const WALK_RADIUS=.18;
 const solidObject=o=>o.height>.12&&!['picture','mirror'].includes(o.type);
 function objectDistance(p,o){
  const t=radians(o.angle||0),cs=Math.cos(t),sn=Math.sin(t),dx=p.x-o.x,dy=p.y-o.y;
  return Math.hypot(Math.max(0,Math.abs(dx*cs+dy*sn)-o.width/2),Math.max(0,Math.abs(-dx*sn+dy*cs)-o.depth/2));
 }
-function walkClear(data,p){
+// Exact distance to the rectangular wall footprint, rather than a rounded oversized jamb.
+function wallDistance(p,w){
+ const dx=w.b.x-w.a.x,dy=w.b.y-w.a.y,len=Math.hypot(dx,dy);if(len<1e-8)return Math.hypot(p.x-w.a.x,p.y-w.a.y);
+ const x=((p.x-w.a.x)*dx+(p.y-w.a.y)*dy)/len,y=((p.x-w.a.x)*dy-(p.y-w.a.y)*dx)/len;
+ return Math.hypot(Math.max(0,-x,x-len),Math.max(0,Math.abs(y)-(w.thickness||.15)/2));
+}
+function portal(p){
+ if(p.kind!=='door'||!p.jambA||!p.jambB||p.z0>.08||p.z1<1.82)return null;
+ const dx=p.jambB.x-p.jambA.x,dy=p.jambB.y-p.jambA.y,width=Math.hypot(dx,dy);
+ if(width<2*WALK_RADIUS+.035)return null;
+ return {p,width,ux:dx/width,uy:dy/width,c:{x:(p.jambA.x+p.jambB.x)/2,y:(p.jambA.y+p.jambB.y)/2}};
+}
+function portalCoordinates(p,d){const x=p.x-d.c.x,y=p.y-d.c.y;return {along:x*d.ux+y*d.uy,normal:-x*d.uy+y*d.ux}}
+function walkClear(data,p,opened=new Set()){
  const rooms=data.rooms.filter(r=>r.points.length>=3&&(!r.height||r.height>=1.82));
  const room=rooms.find(r=>inside(p,r.points));if(!room)return null;
- // The footprint may straddle adjoining rooms, but not the outside of the plan.
  for(let i=0;i<8;i++){const t=i*Math.PI/4,q={x:p.x+WALK_RADIUS*Math.cos(t),y:p.y+WALK_RADIUS*Math.sin(t)};if(!rooms.some(r=>inside(q,r.points)))return null}
- if(data.boxes.some(w=>w.z0<1.82&&w.z1>.02&&distanceToSegment(p,w.a,w.b)<WALK_RADIUS+(w.thickness||.15)/2))return null;
- if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&distanceToSegment(p,w.a,w.b)<WALK_RADIUS+.025))return null;
+ if(data.boxes.some(w=>w.z0<1.82&&w.z1>.02&&wallDistance(p,w)<WALK_RADIUS))return null;
+ if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&!(opened.has(w)&&w.sliding)&&distanceToSegment(p,w.a,opened.has(w)&&w.tourLeaf?w.tourLeaf:w.b)<WALK_RADIUS+.02))return null;
  if(data.objects.some(o=>solidObject(o)&&objectDistance(p,o)<WALK_RADIUS))return null;
  return room;
 }
-// Advance in small metric steps to prevent tunnelling through walls, furniture or door leaves.
+function updateDoorMeshes(state,eye){
+ for(const [p,meshes] of state.doorMeshes){
+  const opened=eye&&state.openDoors.has(p);
+  for(const m of meshes){
+   m.visible=!(opened&&p.sliding);
+   m.rotation.y=opened&&p.tourLeaf?Math.atan2(p.b.y-p.a.y,p.b.x-p.a.x)-Math.atan2(p.tourLeaf.y-p.a.y,p.tourLeaf.x-p.a.x):0;
+  }
+ }
+}
+// Small metric steps, with gentle centring only when actively approaching a genuine door.
 export function walkEye(state,view,forward,strafe,meters=.30){
  const anchor=state.eyeAnchor;
  if(!anchor||!view.eye||![forward,strafe,meters].every(Number.isFinite)||meters<=0)return {moved:false,blocked:true};
  const length=Math.hypot(forward,strafe);if(!length)return {moved:false,blocked:false};
  const heading=anchor.heading+radians(view.yaw||0)-anchor.yaw;
  const dx=(Math.sin(heading)*forward-Math.cos(heading)*strafe)/length,dy=(Math.cos(heading)*forward+Math.sin(heading)*strafe)/length;
- const count=Math.ceil(Math.min(meters,1)/.045),step=Math.min(meters,1)/count;
- let moved=false;
+ const count=Math.ceil(Math.min(meters,1)/.045),step=Math.min(meters,1)/count,doors=(state.data.panels||[]).map(portal).filter(Boolean);
+ let moved=false,opened=false;
  for(let i=0;i<count;i++){
-  const p={x:anchor.eye.x+dx*step,y:anchor.eye.y+dy*step},room=walkClear(state.data,p);
-  if(!room)return {moved,blocked:true};
+  const approach=doors.map(d=>({...d,...portalCoordinates(anchor.eye,d),velocity:-dx*d.uy+dy*d.ux})).filter(d=>Math.abs(d.normal)<.85&&Math.abs(d.along)<d.width/2+.16&&Math.abs(d.velocity)>.45&&(d.normal*d.velocity<.03)).sort((a,b)=>Math.hypot(a.normal,a.along)-Math.hypot(b.normal,b.along))[0];
+  let p={x:anchor.eye.x+dx*step,y:anchor.eye.y+dy*step};
+  if(approach){
+   if(!state.openDoors.has(approach.p)){state.openDoors.add(approach.p);opened=true}
+   const coords=portalCoordinates(p,approach),correction=Math.max(-step*.85,Math.min(step*.85,-coords.along));
+   if(Math.abs(coords.normal)<.65){p.x+=approach.ux*correction;p.y+=approach.uy*correction}
+  }
+  let room=walkClear(state.data,p,state.openDoors);
+  if(!room&&approach){
+   // Try a small lateral step towards the centre of the jamb; never jump a wall.
+   const correction=Math.max(-step,Math.min(step,-approach.along));
+   const q={x:anchor.eye.x+approach.ux*correction,y:anchor.eye.y+approach.uy*correction};
+   room=walkClear(state.data,q,state.openDoors);if(room&&Math.abs(correction)>.001)p=q;else room=null;
+  }
+  if(!room)return {moved,blocked:true,opened};
   anchor.eye=p;anchor.roomName=room.name||'Estancia';moved=true;
  }
- return {moved,blocked:false};
+ return {moved,blocked:false,opened};
 }
 export function walk(canvas,view,forward,strafe,meters){const state=states.get(canvas);return state?walkEye(state,view,forward,strafe,meters):{moved:false,blocked:true}}
-function eyePosition(data,b,yaw){
- const rooms=[...data.rooms].sort((a,c)=>(c.area||0)-(a.area||0));
+function eyePosition(data,b,yaw,roomKey){
+ const rooms=[...data.rooms].sort((a,c)=>((c.key===roomKey?1:0)-(a.key===roomKey?1:0))||(c.area||0)-(a.area||0));
  const objects=data.objects.filter(o=>o.height>.16&&!['picture','mirror'].includes(o.type)).map(o=>({...o,cs:Math.cos(radians(o.angle||0)),sn:Math.sin(radians(o.angle||0))}));
  const distObject=(p,o)=>{const dx=p.x-o.x,dy=p.y-o.y;return Math.hypot(Math.max(0,Math.abs(dx*o.cs+dy*o.sn)-o.width/2),Math.max(0,Math.abs(-dx*o.sn+dy*o.cs)-o.depth/2))};
  const doors=(data.panels||[]).filter(p=>p.kind==='door'&&p.z1>1.55);
@@ -227,13 +265,13 @@ export function render(canvas,key,getData,view){
 export function createSceneGraph(data){const state=createSceneState();build(state,data,'fixture');return state}
 export function updateView(state,view,width,height){const b=state.b;
  const yaw=radians(view.yaw||0),pitch=radians(Math.max(22,Math.min(78,view.pitch||52))),dx=Math.sin(yaw),dz=Math.cos(yaw);
- if(!view.eye)state.eyeAnchor=null;
- if(view.eye&&!state.eyeAnchor){const anchor=eyePosition(state.data,b,yaw);if(anchor)state.eyeAnchor={...anchor,pitch:view.pitch||52}}
+ if(!view.eye){state.eyeAnchor=null;state.openDoors.clear()}
+ if(view.eye&&!state.eyeAnchor){const anchor=eyePosition(state.data,b,yaw,view.roomKey);if(anchor)state.eyeAnchor={...anchor,pitch:view.pitch||52}}
  const eye=view.eye?state.eyeAnchor:null;
  if(eye){
   const heading=eye.heading+yaw-eye.yaw,tilt=radians(Math.max(-38,Math.min(38,(view.pitch||52)-eye.pitch)));
   const x=eye.eye.x-b.x,z=eye.eye.y-b.y;
-  state.camera.position.set(x,1.58,z);state.camera.lookAt(x+Math.sin(heading)*2,1.58+Math.tan(tilt)*2,z+Math.cos(heading)*2);state.camera.fov=65;state.camera.zoom=Math.min(1.55,Math.max(.85,view.zoom||1));
+  state.camera.position.set(x,1.58,z);state.camera.lookAt(x+Math.sin(heading)*2,1.58+Math.tan(tilt)*2,z+Math.cos(heading)*2);state.camera.fov=Math.min(105,2*Math.atan(Math.tan(radians(88/2))/(Math.max(.35,width/height)))*180/Math.PI);state.camera.zoom=Math.min(1.4,Math.max(.75,view.zoom||1));
  }else{
   // Fit every corner of the actual scene bounds in the portrait/landscape
   // camera frustum rather than estimating from an unprojected diagonal.
@@ -247,6 +285,7 @@ export function updateView(state,view,width,height){const b=state.b;
   }
   state.camera.position.copy(target).addScaledVector(forward,Math.max(distance,1));state.camera.lookAt(target);state.camera.fov=42;state.camera.zoom=Math.max(.65,Math.min(5,view.zoom||1));
  }
+ updateDoorMeshes(state,!!eye);
  if(state.ceilings)state.ceilings.visible=!!eye;
  state.camera.aspect=width/height;state.camera.far=Math.max(300,b.size*12);state.camera.near=Math.max(.025,b.size*.001);state.camera.updateProjectionMatrix();
  for(const w of state.walls){const rear=(w.mid.x-b.x)*dx+(w.mid.y-b.y)*dz<-.12;const full=!!eye||(rear&&w.exterior);w.full.visible=full;w.cut.visible=!full}
