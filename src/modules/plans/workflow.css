@@ -76,7 +76,21 @@
 #planCreatorMount .pc-real-edit-top button,#planCreatorMount .pc-real-edit-actions button{flex:1 1 auto;min-height:44px;min-width:0;padding:7px 9px}
 #planCreatorMount #pcRealisticEdit button[aria-pressed=true]{color:#ffe0a2;background:#49351e;border-color:#f6ac54}
 #planCreatorMount #pcRealisticCatalogWrap,#planCreatorMount #pcRealisticActions,#planCreatorMount #pcRealisticWallActions{display:grid;gap:6px}
-#planCreatorMount #pcRealisticCatalog{width:100%;min-height:44px}
+/* Room categories use a gold heading; furniture choices are white, high contrast. */
+#planCreatorMount #pcRealisticCatalogMenu{min-width:0;border:1px solid #53697c;border-radius:8px;overflow:hidden}
+#planCreatorMount #pcRealisticCatalogMenu>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;color:#f5f8fc;background:#20384d;cursor:pointer;font-size:14px;font-weight:700;list-style:none}
+#planCreatorMount #pcRealisticCatalogMenu>summary::after,#planCreatorMount .pc-real-catalog-group>summary::after{content:'＋';flex:none;font-weight:700}
+#planCreatorMount #pcRealisticCatalogMenu[open]>summary::after,#planCreatorMount .pc-real-catalog-group[open]>summary::after{content:'−'}
+#planCreatorMount #pcRealisticCatalogMenu summary::-webkit-details-marker{display:none}
+#planCreatorMount .pc-real-catalog-scroll{display:grid;gap:5px;padding:5px;max-height:clamp(132px,34dvh,290px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#planCreatorMount .pc-real-catalog-group{min-width:0;border-radius:7px;overflow:hidden}
+#planCreatorMount .pc-real-catalog-group>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:8px 11px;background:#d7ad60;color:#182a3a;font-size:14px;font-weight:750;cursor:pointer;list-style:none}
+#planCreatorMount .pc-real-catalog-group[open]>summary{background:#ffcf80}
+#planCreatorMount .pc-real-catalog-items{display:grid;gap:1px;background:#dce1e6}
+#planCreatorMount #pcRealisticEdit .pc-real-catalog-item{display:block;width:100%;min-height:44px;padding:10px 12px;text-align:left;white-space:normal;font-size:14px;font-weight:500;line-height:1.25;color:#172c3c;background:#f7f9fb;border:0;border-radius:0;box-shadow:none}
+#planCreatorMount #pcRealisticEdit .pc-real-catalog-item[aria-pressed=true]{background:#e2f2eb;color:#145344;font-weight:700;box-shadow:inset 4px 0 #278a70}
+#planCreatorMount #pcRealisticCatalogMenu :is(summary,button):focus-visible{outline:2px solid #58c8bf;outline-offset:-3px}
+
 #planCreatorMount .pc-real-edit-wall{display:grid;grid-template-columns: minmax(0,.65fr) minmax(0,1.3fr) auto;gap:6px;align-items:end}
 #planCreatorMount .pc-real-edit-wall label{display:grid;gap:4px;min-width:0}
 #planCreatorMount .pc-real-edit-wall input,#planCreatorMount .pc-real-edit-wall select,#planCreatorMount .pc-real-edit-wall button{width:100%;min-width:0;min-height:44px}
@@ -173,3 +187,5 @@
 #planCreatorMount #pcRealisticActions .pc-real-edit-size button{min-width:0;min-height:42px;padding:3px 2px;font-size:clamp(10px,2.9vw,13px);white-space:nowrap}
 #planCreatorMount #pcRealisticSize{text-align:center;font-size:11px;line-height:1.2;color:#c5d5e2}
 #planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticActions:not([hidden])) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 420px),780px);min-height:170px}
+
+#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticCatalogWrap:not([hidden]) #pcRealisticCatalogMenu[open]) #pcRealisticCanvas{height:clamp(165px,calc(100dvh - 475px),760px);min-height:165px}
