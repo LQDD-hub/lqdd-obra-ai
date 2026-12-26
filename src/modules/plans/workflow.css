@@ -71,3 +71,16 @@
 #planCreatorMount .pc-menu-pair button{min-width:0;min-height:42px}
 #planCreatorMount .pc-recognition-link{width:100%;margin-bottom:8px}
 #planCreatorMount .pc-advanced-settings>details,#planCreatorMount .pc-measure-actions>details{margin-top:8px}
+
+/* Editing is visible only during the human tour. */
+#planCreatorMount #pcRealisticEdit{display:grid;gap:8px;margin:6px 0 12px;padding:8px;border:1px solid #3c6170;border-radius:12px;background:#142c39}
+#planCreatorMount #pcRealisticEdit[hidden],#planCreatorMount #pcRealisticEdit [hidden]{display:none!important}
+#planCreatorMount .pc-real-edit-top,#planCreatorMount .pc-real-edit-actions{display:flex;flex-wrap:wrap;gap:6px}
+#planCreatorMount .pc-real-edit-top button,#planCreatorMount .pc-real-edit-actions button{flex:1 1 auto;min-height:44px;min-width:0;padding:7px 9px}
+#planCreatorMount #pcRealisticEdit button[aria-pressed=true]{color:#ffe0a2;background:#49351e;border-color:#f6ac54}
+#planCreatorMount #pcRealisticCatalogWrap,#planCreatorMount #pcRealisticActions,#planCreatorMount #pcRealisticWallActions{display:grid;gap:6px}
+#planCreatorMount #pcRealisticCatalog{width:100%;min-height:44px}
+#planCreatorMount .pc-real-edit-wall{display:grid;grid-template-columns: minmax(0,.65fr) minmax(0,1.3fr) auto;gap:6px;align-items:end}
+#planCreatorMount .pc-real-edit-wall label{display:grid;gap:4px;min-width:0}
+#planCreatorMount .pc-real-edit-wall input,#planCreatorMount .pc-real-edit-wall select,#planCreatorMount .pc-real-edit-wall button{width:100%;min-width:0;min-height:44px}
+#planCreatorMount #pcRealisticEditStatus{display:block;text-align:center;margin:0}

@@ -1,4 +1,4 @@
-/* Metric, presentation-only Three.js renderer. No changes to the saved plan. */
+/* Metric Three.js renderer; editing uses the plan controller as the source of truth. */
 import * as T from '../../../vendor/three/three.module.min.js';
 
 const states = new WeakMap();
@@ -23,8 +23,8 @@ function bounds(data){
 // Local procedural material maps: repeating metric plank/stone/cloth patterns.
 // No network or paid textures; deterministic so the same project looks the same.
 function mapTexture(kind){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
- const c=canvas.getContext('2d');let seed=139;
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+ const c=canvas.getContext('2d');c.scale?.(2,2);let seed=139;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296};
  c.fillStyle='#dedbd4';c.fillRect(0,0,256,256);
  if(kind==='wood'){
@@ -49,7 +49,7 @@ function createSceneState(renderer=null){
  const scene=new T.Scene();scene.background=new T.Color('#e6ebef');
  const camera=new T.PerspectiveCamera(42,1,.04,300);
  const sky=new T.HemisphereLight('#fff9ec','#9c9b95',1.25);scene.add(sky);
- const sun=new T.DirectionalLight('#fff4e3',3.1);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.normalBias=.014;sun.shadow.bias=-.00010;sun.shadow.radius=2;scene.add(sun,sun.target);
+ const sun=new T.DirectionalLight('#fff4e3',3.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.014;sun.shadow.bias=-.00010;sun.shadow.radius=2;scene.add(sun,sun.target);
  const fill=new T.DirectionalLight('#dce9ff',.50);scene.add(fill);
  const world=new T.Group();scene.add(world);
  let environment=null;
@@ -78,9 +78,9 @@ function material(state,kind,tint,alpha=1){
  const m=new T.MeshStandardMaterial(opts);state.materials.set(id,m);return m;
 }
 function releaseWorld(state){
- state.world.traverse(o=>{if(o.geometry)o.geometry.dispose()});
+ clearSelection(state);state.world.traverse(o=>{if(o.geometry)o.geometry.dispose()});
  state.world.clear();for(const m of state.materials.values())m.dispose();state.materials.clear();
- for(const t of state.textures.values())t.dispose();state.textures.clear();state.walls=[];
+ for(const t of state.textures.values())t.dispose();state.textures.clear();state.walls=[];state.objectGroups=new Map();
 }
 const position=(p,b)=>[p.x-b.x,p.z||0,p.y-b.y];
 function meshFaces(state,faces,parent){
@@ -119,7 +119,7 @@ function wallGroups(state,data){
   const sides=[-1,1].map(s=>data.rooms.some(r=>inside({x:mid.x-dy/len*off*s,y:mid.y+dx/len*off*s},r.points)));
   const exterior=sides[0]!==sides[1];
   for(const [group,limit] of [[full,Infinity],[cut,.32]]){
-   for(const box of w.boxes){const top=Math.min(box.z1,limit);addBox(state,group,box.a,box.b,box.z0,top,box.thickness,'#f3eee6');if(box.z0===0&&top>.07)addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf')}
+   for(const box of w.boxes){const top=Math.min(box.z1,limit);if(top<=box.z0)continue;const decor=box.decor,kind=['wood','stone','tile'].includes(decor?.material)?decor.material:'matte',tint=/^#[0-9a-f]{6}$/i.test(decor?.color||'')?decor.color:'#f3eee6';const n=group.children.length;addBox(state,group,box.a,box.b,box.z0,top,box.thickness,tint,kind);if(group.children.length>n)group.children.at(-1).userData.wallId=box.wallId;if(box.z0===0&&top>.07){addBox(state,group,box.a,box.b,0,.065,box.thickness+.008,'#d7cdbf');group.children.at(-1).userData.wallId=box.wallId}}
    for(const p of w.panels){
     if(p.kind==='door'){
      const leaf=new T.Group();group.add(leaf);
@@ -141,17 +141,19 @@ function wallGroups(state,data){
  }
 }
 function build(state,data,key){
- releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.eyeAnchor=null;state.openDoors=new Set();state.doorMeshes=new Map();
+ const geometryKey=JSON.stringify([data.rooms,data.boxes.map(({decor,...b})=>b),data.panels]);
+ const keep=state.geometryKey===geometryKey,anchor=keep?state.eyeAnchor:null,opened=keep?new Set([...state.openDoors].map(p=>JSON.stringify(p))):new Set();
+ releaseWorld(state);state.b=bounds(data);state.data=data;state.key=key;state.geometryKey=geometryKey;state.openDoors=new Set(data.panels.filter(p=>opened.has(JSON.stringify(p))));state.eyeAnchor=anchor&&walkClear(data,anchor.eye,state.openDoors)?anchor:null;state.doorMeshes=new Map();
  const floors=[],ceilings=[];
  for(const r of data.rooms){
   const pts=r.points.map(p=>({...p,z:0})),twod=pts.map(p=>new T.Vector2(p.x,p.y)),triangles=T.ShapeUtils.triangulateShape(twod,[]);
   floors.push({points:pts,triangles,color:r.color||'#e6ded1',material:r.finish||'wood'});
   ceilings.push({points:pts.map(p=>({...p,z:r.height||state.b.height})),triangles,color:'#f7f5ef',material:'matte'});
  }
- meshFaces(state,floors,state.world);
+ state.floors=new T.Group();meshFaces(state,floors,state.floors);state.world.add(state.floors);
  state.ceilings=new T.Group();meshFaces(state,ceilings,state.ceilings);state.ceilings.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false}});state.ceilings.visible=false;state.world.add(state.ceilings);
  wallGroups(state,data);
- meshFaces(state,data.objects.flatMap(o=>o.faces),state.world);
+ for(const o of data.objects){const group=new T.Group();group.userData.objectId=o.id;meshFaces(state,o.faces,group);state.world.add(group);if(o.id)state.objectGroups.set(o.id,group)}
  // Matte ground catches shadows from the cutaway model; no invented room geometry.
  const ground=new T.Mesh(new T.PlaneGeometry(state.b.size*4,state.b.size*4),material(state,'matte','#e8e8e5'));
  ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;state.world.add(ground);
@@ -254,12 +256,13 @@ function eyePosition(data,b,yaw,roomKey){
 }
 export function render(canvas,key,getData,view){
  let state=states.get(canvas);if(!state)state=makeState(canvas);
- if(state.key!==key)build(state,getData(),key);
+ if(state.key!==key){if(state.lastRoomKey!==view.roomKey)state.eyeAnchor=null;build(state,getData(),key)}state.lastRoomKey=view.roomKey;
  const b=state.b,rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return {eye:false};
- const pixelRatio=Math.min(1.7,Math.max(1,window.devicePixelRatio||1),Math.sqrt(1000000/(rect.width*rect.height)));
+ // Retain the native high-DPI detail when possible, with a mobile-safe GPU pixel budget.
+ const pixelRatio=Math.min(3,Math.max(1,window.devicePixelRatio||1),Math.sqrt(3200000/(rect.width*rect.height)));
  const width=Math.max(1,Math.round(rect.width)),height=Math.max(1,Math.round(rect.height));
  if(state.width!==width||state.height!==height||state.dpr!==pixelRatio){state.renderer.setPixelRatio(pixelRatio);state.renderer.setSize(width,height,false);state.width=width;state.height=height;state.dpr=pixelRatio}
- const result=updateView(state,view,width,height);state.renderer.render(state.scene,state.camera);return result;
+ const result=updateView(state,view,width,height);setSelection(state,view.selectedId);state.renderer.render(state.scene,state.camera);return result;
 }
 // CPU-side scene tests and renderer share the same camera and geometry.
 export function createSceneGraph(data){const state=createSceneState();build(state,data,'fixture');return state}
@@ -291,5 +294,31 @@ export function updateView(state,view,width,height){const b=state.b;
  for(const w of state.walls){const rear=(w.mid.x-b.x)*dx+(w.mid.y-b.y)*dz<-.12;const full=!!eye||(rear&&w.exterior);w.full.visible=full;w.cut.visible=!full}
  return {eye:!!eye,roomName:eye?.roomName||''};
 }
-export function capture(canvas){const state=states.get(canvas);if(!state)return null;state.renderer.render(state.scene,state.camera);return canvas.toDataURL('image/png')}
+function clearSelection(state){if(state.selection){state.scene.remove(state.selection);state.selection.geometry.dispose();state.selection.material.dispose();state.selection=null}state.selectedId=null}
+function setSelection(state,id){if(state.selectedId===id)return;clearSelection(state);const group=state.objectGroups.get(id);if(!group)return;state.selection=new T.BoxHelper(group,0x24d4b0);state.selection.material.depthTest=false;state.selection.renderOrder=10;state.scene.add(state.selection);state.selectedId=id}
+function visible(mesh){for(let o=mesh;o;o=o.parent)if(!o.visible)return false;return true}
+function hitsAt(state,canvas,x,y){const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return [];const ray=new T.Raycaster();state.scene.updateMatrixWorld(true);state.camera.updateMatrixWorld(true);ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),state.camera);return ray.intersectObject(state.world,true).filter(h=>h.object.isMesh&&visible(h.object))}
+function objectId(mesh){for(let o=mesh;o;o=o.parent)if(o.userData.objectId)return o.userData.objectId;return null}
+export function pick(canvas,x,y){const state=states.get(canvas);if(!state)return null;const hit=hitsAt(state,canvas,x,y)[0];return hit?objectId(hit.object):null}
+export function pickWall(canvas,x,y){const state=states.get(canvas);if(!state)return null;return hitsAt(state,canvas,x,y)[0]?.object.userData.wallId||null}
+export function floorPoint(canvas,x,y,ignoreId){const state=states.get(canvas);if(!state)return null;const rugs=new Set(state.data.objects.filter(o=>['rug','designerRug'].includes(o.type)).map(o=>o.id));const hit=hitsAt(state,canvas,x,y).find(h=>{const id=objectId(h.object);return (!ignoreId||id!==ignoreId)&&!rugs.has(id)});if(!hit||hit.object.parent!==state.floors)return null;return {x:hit.point.x+state.b.x,y:hit.point.z+state.b.y}}
+// Oriented rectangles and separating axes: actual metric footprints, not AABBs.
+const rect=(x,y,w,d,angle=0)=>{const a=radians(angle),c=Math.cos(a),s=Math.sin(a);return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([u,v])=>({x:x+c*u-s*v,y:y+s*u+c*v}))};
+function overlaps(a,b){for(const poly of [a,b])for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],len=Math.hypot(q.x-p.x,q.y-p.y);if(!len)continue;const nx=(q.y-p.y)/len,ny=(p.x-q.x)/len,project=r=>r.map(z=>z.x*nx+z.y*ny),u=project(a),v=project(b);if(Math.max(...u)<=Math.min(...v)+.002||Math.max(...v)<=Math.min(...u)+.002)return false}return true}
+const footprint=o=>rect(o.x,o.y,o.width,o.depth,o.angle||0);
+const segmentRect=(a,b,d)=>rect((a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y),d,Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI);
+const elevated=o=>['picture','mirror','upperCabinet','airConditioner','beam'].includes(o.type);
+export function placementError(data,o,eye=null){
+ if(!o||![o.x,o.y,o.width,o.depth,o.height].every(Number.isFinite)||o.width<=0||o.depth<=0)return 'Posición no válida.';
+ const corners=footprint(o),samples=[o,...corners,...corners.map((p,i)=>({x:(p.x+corners[(i+1)%4].x)/2,y:(p.y+corners[(i+1)%4].y)/2}))];
+ const room=data.rooms.find(r=>samples.every(p=>inside(p,r.points)));if(!room)return 'Coloca el mueble dentro de una estancia.';
+ if(o.height>(room.height||2.5))return 'El mueble supera la altura de la estancia.';
+ if(data.boxes.some(w=>w.z0<o.height&&w.z1>.005&&overlaps(corners,segmentRect(w.a,w.b,w.thickness||.15))))return 'El mueble invade un muro.';
+ if(!elevated(o)&&!['rug','designerRug'].includes(o.type)&&data.panels.some(p=>p.kind==='door'&&overlaps(corners,segmentRect(p.jambA||p.a,p.jambB||p.b,.85))))return 'Deja libre el paso de la puerta.';
+ if(!elevated(o)&&!['rug','designerRug'].includes(o.type)&&data.objects.some(p=>p.id!==o.id&&!elevated(p)&&!['rug','designerRug'].includes(p.type)&&overlaps(corners,footprint(p))))return 'El mueble choca con otra pieza.';
+ if(eye&&solidObject(o)&&objectDistance(eye,o)<WALK_RADIUS+.02)return 'Deja espacio para caminar.';
+ return '';
+}
+export function validatePlacement(canvas,data,o){return placementError(data,o,states.get(canvas)?.eyeAnchor?.eye)}
+export function capture(canvas){const state=states.get(canvas);if(!state)return null;if(state.selection)state.selection.visible=false;state.renderer.render(state.scene,state.camera);const url=canvas.toDataURL('image/png');if(state.selection)state.selection.visible=true;state.renderer.render(state.scene,state.camera);return url}
 export function dispose(canvas){const state=states.get(canvas);if(!state)return;releaseWorld(state);state.sun.shadow.map?.dispose();state.environment?.dispose();state.renderer.dispose();states.delete(canvas)}

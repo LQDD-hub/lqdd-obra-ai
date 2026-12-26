@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.test3d={enclosures,elementCatalog,realisticData};})();'),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,'window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces};})();'),ctx);
  const plan=ctx.LQDDModelPreview.create('living'),[room]=ctx.test3d.enclosures(plan.walls);
  plan.elements=[];plan.roomUses[room.key]='livingKitchen';plan.roomNames[room.key]='Salón-cocina';
  const rooms=ctx.LQDDPlanDesigner.identify(plan,[room]);
@@ -68,5 +68,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal(JSON.stringify(narrowData),original);
  renderer.updateView(narrow,{...v,eye:false},390,480);assert.equal(narrow.openDoors.size,0);assert(narrow.doorMeshes.get(leaf).every(m=>m.rotation.y===0));
  assert.equal(JSON.stringify(plan),before);
+ // New decor catalog renders finite, non-empty mesh sets and preserves element IDs.
+ const modern=['chaise','sectional','bouclé','ottoman','nestingTable','sideboard','bookcase','console','fireplace','floorLamp','oliveTree','vase','designerRug','desk','officeChair','nightstand','dresser','upholsteredBed','diningOval','diningChair','barStool','outdoorChair','outdoorLounger'];
+ for(const type of modern){const o=ctx.test3d.newElement(type,{x:2,y:2});assert(o,type);const faces=ctx.test3d.visualElementFaces(o);assert(faces.length>=7,type);assert(faces.every(f=>f.points.every(p=>[p.x,p.y,p.z].every(Number.isFinite))),type)}
+ const item={id:'chair',type:'chair',x:2,y:2,width:.5,depth:.5,height:.8,angle:0,faces:[]};
+ const placement={...narrowData,objects:[item]};
+ const check=o=>renderer.placementError(placement,o);
+ assert.equal(check({...item,id:'new',x:1,y:1}),'');
+ assert.match(check({...item,id:'new'}),/choca/);
+ assert.equal(check({...item,angle:45}),'');
+ assert.match(check({...item,x:4,y:2}),/dentro|puerta/);
+ assert.match(check({...item,x:3.85,y:.8}),/dentro|muro/);
+ assert.match(renderer.placementError(placement,{...item,x:1,y:1},{x:1,y:1}),/caminar/);
+ assert.equal(check({...item,id:'rug',type:'designerRug',height:.025}),'');
+ const decorated=ctx.LQDDModelPreview.create('living');decorated.elements=[ctx.test3d.newElement('floorLamp',{x:1,y:1})];decorated.wallDecor={[decorated.walls[0].id]:{color:'#52765c',material:'wood'}};
+ const rendered=ctx.test3d.realisticData(decorated,null);assert.equal(rendered.objects[0].id,decorated.elements[0].id);assert(rendered.boxes.some(b=>b.decor?.color==='#52765c'));
+ const decoratedScene=renderer.createSceneGraph(rendered);assert(decoratedScene.materials.has('wood|#52765c|1'));assert(decoratedScene.objectGroups.has(decorated.elements[0].id));
+ console.log('PASS new interior catalog, metric placement, wall decoration, object selection IDs.');
  console.log('PASS Three.js scene: read-only geometry, physical materials, mixed furniture, cutaway and eye-height camera.');
 })().catch(err=>{console.error(err);process.exit(1)});
