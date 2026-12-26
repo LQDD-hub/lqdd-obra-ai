@@ -680,7 +680,9 @@ function findElement(p,tolerance=7,filter='all'){
  return best;
 }
 function pickPiece(p,filter=pickFilter){
- if(current.fullGroupId&&['all','groups'].includes(filter)){const group=pickGroup(p),obj=findElement(p,7);if(group?.id===current.fullGroupId||obj?.o.groupId===current.fullGroupId)return {kind:'group',id:current.fullGroupId};}
+ // A full group must not swallow a direct hit on an individual opening or
+ // object in normal Move mode. Explicit group selection remains available.
+ if(current.fullGroupId&&filter==='groups'){const group=pickGroup(p),obj=findElement(p,7);if(group?.id===current.fullGroupId||obj?.o.groupId===current.fullGroupId)return {kind:'group',id:current.fullGroupId};}
  const wallAllowed=['all','walls','partition','wall'].includes(filter),openAllowed=['all','openings'].includes(filter);
  const objectAllowed=['all','objects','installations'].includes(filter);
  const hits=wallAllowed?current.walls.filter(w=>filter!=='partition'&&filter!=='wall'||(w.kind||'wall')===filter).map(w=>({w,...distPointSegment(p,w)})).filter(h=>h.d*scale<=Math.max(9,(h.w.thickness||.15)*scale/2+3)).sort((a,b)=>a.d-b.d):[];
@@ -1229,7 +1231,7 @@ function defaultWallHeight(){const h=Number($('#pcDefaultHeight',root)?.value);r
 function toggleDrawingTool(next){
  const disable=tool===next&&next!=='select';
  pending=null;drag=null;toolTap=null;selected=null;
- if(['wall','partition','door','window','addpoint'].includes(next)){pickFilter='all';$('#pcPickFilter',root).value='all'}
+ if(['wall','partition','door','window','addpoint'].includes(next)||next==='select'&&pickFilter==='groups'){linkedWallGroup='';pickFilter='all';$('#pcPickFilter',root).value='all'}
  setTool(disable?'select':next);renderSelection();draw();return tool;
 }
 function startPiece(kind){return toggleDrawingTool(kind)}
@@ -3165,7 +3167,7 @@ function pieceOptions(){const options=rawPieceOptions();return calibrated()?opti
 function choosePiece(value){
  const split=value.indexOf(':'),kind=value.slice(0,split),id=value.slice(split+1);
  if(!selectValid(current,{kind,id}))return;
- pending=null;drag=null;linkedWallGroup='';if(kind==='wall'&&current.walls.some(w=>w.id===id&&w.groupId)){pickFilter='walls';$('#pcPickFilter',root).value=pickFilter}else if(kind==='group'){pickFilter='groups';$('#pcPickFilter',root).value=pickFilter}setTool('select');selectElement(kind,id);
+ pending=null;drag=null;linkedWallGroup='';if(kind==='wall'&&current.walls.some(w=>w.id===id&&w.groupId)){pickFilter='walls';$('#pcPickFilter',root).value=pickFilter}else if(kind==='group'){pickFilter='groups';$('#pcPickFilter',root).value=pickFilter}else if(pickFilter==='groups'){pickFilter='all';$('#pcPickFilter',root).value=pickFilter}setTool('select');selectElement(kind,id);
 }
 function updatePieceSelect(){
  const select=$('#pcElementSelect',root);if(!select)return;
@@ -3358,7 +3360,7 @@ function replaceOpeningType(plan,id,type){
 function editOpeningAt(p,type){
  const hit=findOpening(p,12);if(!hit)return false;
  const label=type==='door'?'puerta':'ventana';
- if(hit.o.type===type){const fit=snapEnabled&&(originalJambFit(hit.o,hit.w,openingCenter(hit.o,hit.w))||openingGapFit(current,hit.o,openingCenter(hit.o,hit.w),(current.background&&underlay)?referenceWalls():[],joinRadius()));if(fit&&(Math.abs(fit.next.width-hit.o.width)>1e-6||Math.abs(fit.next.t-hit.o.t)>1e-6)){snapshot();commitOpeningGap(current,hit.o,fit);renderScanReview();selectElement('opening',hit.o.id);status('Hueco encajado · '+fmt(hit.o.width)+' m.');return true}selectElement('opening',hit.o.id);status('Este hueco ya es '+(type==='door'?'una puerta':'una ventana')+'. Toca otro hueco o muro.');return true}
+ if(hit.o.type===type){const fit=snapEnabled&&(originalJambFit(hit.o,hit.w,openingCenter(hit.o,hit.w))||openingGapFit(current,hit.o,openingCenter(hit.o,hit.w),(current.background&&underlay)?referenceWalls():[],joinRadius()));if(fit&&(Math.abs(fit.next.width-hit.o.width)>1e-6||Math.abs(fit.next.t-hit.o.t)>1e-6)){snapshot();commitOpeningGap(current,hit.o,fit);renderScanReview();selectElement('opening',hit.o.id);status('Hueco encajado · '+fmt(hit.o.width)+' m.');return true}selectElement('opening',hit.o.id);status('Este hueco ya es '+(type==='door'?'una puerta':'una ventana')+'. Arrástralo para moverlo o toca otro muro.');return true}
  if(!convertedOpening(hit.o,type)){status('Comprueba primero las medidas del hueco.',true);return true}
  snapshot();const next=replaceOpeningType(current,hit.o.id,type);const fit=snapEnabled&&(originalJambFit(next,hit.w,openingCenter(next,hit.w))||openingGapFit(current,next,openingCenter(next,hit.w),(current.background&&underlay)?referenceWalls():[],joinRadius()));if(fit)commitOpeningGap(current,next,fit);renderScanReview();updatePiecePreview();selectElement('opening',next.id);
  status('Cambiado a '+label+' · '+fmt(next.width)+' × '+fmt(next.height)+' m. Toca otro hueco o pulsa Guardar.');return true;
@@ -3366,8 +3368,11 @@ function editOpeningAt(p,type){
 function onDown(e,committedTap=false){
  if(e.isPrimary===false){toolTap=null;return}
  if(drag||(e.button!==undefined&&e.button!==0))return;
- if(!committedTap&&e.pointerType==='touch'&&['wall','partition','trace','template','element','window','door','delete','addpoint','calibrate','calibrate-wall','jamb-fit'].includes(tool)){
-  if(pinch)return;toolTap={id:e.pointerId,x:e.clientX,y:e.clientY,tool};e.currentTarget.setPointerCapture?.(e.pointerId);return
+ if(!committedTap){
+  const openingTool=tool==='door'||tool==='window',opening=openingTool&&findOpening(world(e,canvasSize()),12,tool);
+  if(opening||e.pointerType==='touch'&&['wall','partition','trace','template','element','window','door','delete','addpoint','calibrate','calibrate-wall','jamb-fit'].includes(tool)){
+   if(pinch)return;toolTap={id:e.pointerId,x:e.clientX,y:e.clientY,tool,openingId:opening?.o.id};e.currentTarget.setPointerCapture?.(e.pointerId);return
+  }
  }
  if(tool==='pan'&&(referenceOnly||!pending)){drag={kind:'pan',pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY},startPan:{x:panX,y:panY}};e.currentTarget.setPointerCapture?.(e.pointerId);return}
  closeEditorDrawer();
@@ -3393,8 +3398,9 @@ function onDown(e,committedTap=false){
   const activeWall=selected?.kind==='wall'&&current.walls.find(w=>w.id===selected.id&&(['all','walls'].includes(pickFilter)||pickFilter===(w.kind||'wall')));
   const activeHandle=activeWall&&[1,2].some(k=>Math.hypot(p.x-activeWall['x'+k],p.y-activeWall['y'+k])*scale<=10);
   const handle=selected?.kind==='group'&&['all','groups'].includes(pickFilter)?groupHandle(p,groupBounds(groupedWalls(selected.id))):null;
-  if(handle)return grabGroup(e,p,selected.id,handle);
-  const hit=activeHandle?{kind:'wall',id:activeWall.id}:pickPiece(p);
+  const picked=pickPiece(p),direct=pickFilter==='all'&&['opening','element'].includes(picked?.kind);
+  if(handle&&!direct)return grabGroup(e,p,selected.id,handle);
+  const hit=activeHandle&&!direct?{kind:'wall',id:activeWall.id}:picked;
   if(hit){
     if(hit.kind==='group')return grabGroup(e,p,hit.id);
     if(hit.kind==='element'){const o=elements(current).find(x=>x.id===hit.id);selectElement('element',hit.id);drag={kind:'element',id:o.id,original:{...o},pointer:e.pointerId,screenFrom:{x:e.clientX,y:e.clientY}};e.currentTarget.setPointerCapture?.(e.pointerId)}
@@ -3436,7 +3442,13 @@ function onDown(e,committedTap=false){
 
 }
 function onMove(e){
- if(toolTap?.id===e.pointerId){if(Math.hypot(e.clientX-toolTap.x,e.clientY-toolTap.y)>10)toolTap=null;return}
+ if(toolTap?.id===e.pointerId){
+  const tap=toolTap;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<= (tap.openingId?4:10))return;
+  toolTap=null;
+  const opening=tap.tool===tool&&tap.openingId&&current.openings.find(o=>o.id===tap.openingId);
+  if(!opening||pinch)return;
+  closeEditorDrawer();pending=null;grabOpening({clientX:tap.x,clientY:tap.y,pointerId:e.pointerId,currentTarget:e.currentTarget},opening);
+ }
  if(!drag&&tool==='template'&&templateStart){templatePreview=tracePoint(world(e,canvasSize()));draw();return}
  if(!drag||drag.pointer!==e.pointerId)return;
  const sx=e.clientX-drag.screenFrom.x,sy=e.clientY-drag.screenFrom.y;
@@ -4226,7 +4238,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v292</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v293</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
