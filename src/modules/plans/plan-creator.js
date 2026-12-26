@@ -6,7 +6,7 @@ let panX=0,panY=0,pinch=null,toolTap=null;
 let roomOverlay=false;
 let controlZoom=1;
 let scanPlanId='',scanActiveId='',scanZoom=false;
-let modelViewPlanId='',modelView={zoom:1,x:0,y:0},modelMode='interior',modelRoomKey='',modelFurnishStyle='comfort',modelTheme='';
+let modelViewPlanId='',modelView={zoom:1,x:0,y:0},modelMode='interior',modelPreset='interior',modelRoomKey='',modelFurnishStyle='comfort',modelTheme='';
 let root=null,projectId='',plans=[],current=null,pending=null,tool='select',scale=64,drag=null,selected=null,undoStack=[],redoStack=[],snapEnabled=true,snapStep=.1,recognition=null,doorSliderActive=false;
 const uid=()=> 'pc-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1971,7 +1971,7 @@ function modelGeometry(plan){
    box(start,b,0,sill);box(start,b,top,height);
    if(top>sill){
     if(o.type==='window')panels.push({a:position(start),b:position(b),z0:sill,z1:top,kind:'window',center:position((start+b)/2),wallId:wall.id});
-    else{const mid=position((start+b)/2),g=doorGeometry(mid.x,mid.y,ux,uy,(b-start)/2,o),opened=doorGeometry(mid.x,mid.y,ux,uy,(b-start)/2,{...o,swingAngle:90});panels.push({a:g.hinge,b:g.leaf,z0:sill,z1:top,kind:'door',center:mid,wallId:wall.id,jambA:position(start),jambB:position(b),tourLeaf:opened.leaf,sliding:o.doorMode==='sliding',thickness})}
+    else{const mid=position((start+b)/2),g=doorGeometry(mid.x,mid.y,ux,uy,(b-start)/2,o),opened=doorGeometry(mid.x,mid.y,ux,uy,(b-start)/2,{...o,swingAngle:90});panels.push({a:g.hinge,b:g.leaf,z0:sill,z1:top,kind:'door',center:mid,wallId:wall.id,jambA:position(start),jambB:position(b),tourLeaf:opened.leaf,openingId:o.id,initiallyOpen:typeof o.viewOpen==='boolean'?o.viewOpen:o.doorMode!=='sliding'&&doorAngle(o.swingAngle)>1,sliding:o.doorMode==='sliding',thickness})}
    }
    cursor=b;
   }
@@ -1995,13 +1995,13 @@ function initialModelMode(plan){return elements(plan).some(o=>!elementInfo(o)[6]
 function refreshModelControls(){
  if(!root||!current)return;
  const rooms=enclosures(current.walls),select=$('#pcModelRoom',root);
- if(modelViewPlanId!==current.id){realisticOverviewEdit=false;overviewCamera=null;realisticEye=false;modelViewPlanId=current.id;modelView={zoom:1,x:0,y:0};modelRoomKey='';modelFurnishStyle='comfort';modelTheme=current.roomThemes?.['']||'';modelMode=initialModelMode(current);modelYaw=45;modelPitch=52}
+ if(modelViewPlanId!==current.id){realisticOverviewEdit=false;overviewCamera=null;realisticEye=false;modelViewPlanId=current.id;modelView={zoom:1,x:0,y:0};modelRoomKey='';modelFurnishStyle='comfort';modelTheme=current.roomThemes?.['']||'';modelPreset=initialModelMode(current);modelMode='realistic';modelYaw=45;modelPitch=52}
  if(!rooms.some(r=>r.key===modelRoomKey))modelRoomKey='';
  if(select){select.innerHTML='<option value="">Toda la planta</option>'+rooms.map((r,i)=>'<option value="'+safe(r.key)+'">'+safe(roomName(r,i))+'</option>').join('');select.value=modelRoomKey;select.disabled=!rooms.length}
  const style=$('#pcModelFurnishStyle',root);if(style){style.value=current.roomFurnishStyles?.[modelRoomKey]||modelFurnishStyle;modelFurnishStyle=style.value||'comfort'}
  const theme=$('#pcModelTheme',root);if(theme){theme.value=modelTheme;modelTheme=theme.value}
  const action=$('[data-pc-model-furnish]',root);if(action){action.disabled=!rooms.length;action.textContent=modelRoomKey?'Amueblar estancia':'Amueblar toda la planta'}
- for(const b of $$('[data-pc-model-mode]',root))b.setAttribute('aria-pressed',String(b.dataset.pcModelMode===modelMode));
+ for(const b of $$('[data-pc-model-mode]',root))b.setAttribute('aria-pressed',String(b.dataset.pcModelMode===(modelMode==='realistic'?modelPreset:modelMode)));
 }
 function modelFloorColor(r,plan=current){
  const finish=plan.roomFinishes?.[r.key];
@@ -2120,13 +2120,14 @@ function realisticCatalogGroups(){
  return [...byGroup].filter(([,items])=>items.length);
 }
 function realisticCatalogOptions(){
- return realisticCatalogGroups().map(([group,items])=>'<details class="pc-real-catalog-group" name="pc-realistic-furniture"><summary>'+safe(group)+'</summary><div class="pc-real-catalog-items">'+items.map(([type,name])=>'<button type="button" class="pc-real-catalog-item" data-pc-real-catalog="'+safe(type)+'" aria-pressed="false">'+safe(name)+'</button>').join('')+'</div></details>').join('');
+ return realisticCatalogGroups().map(([group,items])=>'<div class="pc-real-catalog-group"><button type="button" class="pc-real-catalog-heading" data-pc-catalog-group aria-expanded="false">'+safe(group)+'</button><div class="pc-real-catalog-items" hidden>'+items.map(([type,name])=>'<button type="button" class="pc-real-catalog-item" data-pc-real-catalog="'+safe(type)+'" aria-pressed="false">'+safe(name)+'</button>').join('')+'</div></div>').join('');
 }
+function setCatalogOpen(open){const menu=$('#pcRealisticCatalogMenu',root),body=$('#pcRealisticCatalogGroups',root),button=$('[data-pc-catalog-menu]',root);if(menu)menu.dataset.expanded=String(open);if(body)body.hidden=!open;if(button)button.setAttribute('aria-expanded',String(open))}
 function chooseRealisticCatalog(type){
  if(realisticEdit!=='add'||!overviewEditing()||!realisticCatalogGroups().some(([,items])=>items.some(([id])=>id===type)))return;
  const value=$('#pcRealisticCatalog',root),menu=$('#pcRealisticCatalogMenu',root),label=$('#pcRealisticCatalogLabel',root);
  if(!value||!menu||!label)return;
- value.value=type;label.textContent=elementCatalog[type][0];menu.open=false;
+ value.value=type;label.textContent=elementCatalog[type][0];setCatalogOpen(false);
  for(const button of menu.querySelectorAll?.('[data-pc-real-catalog]')||[])button.setAttribute('aria-pressed',String(button.dataset.pcRealCatalog===type));
  realisticEditMessage='Toca el suelo libre o la pared para colocar '+elementCatalog[type][0].toLowerCase()+'.';realisticEditControls();drawModel();
 }
@@ -2169,18 +2170,18 @@ function realisticEditControls(active=true){
  const camera=$('[data-pc-real-edit="camera"]',panel);if(camera){camera.setAttribute('aria-expanded',String(realisticCameraOpen));camera.textContent=realisticCameraOpen?'Vista −':'Vista +'}
  const cameraPanel=$('#pcRealisticCameraPanel',panel);if(cameraPanel)cameraPanel.hidden=!realisticCameraOpen;
  const cameraZoom=$('#pcRealisticZoomLevel',panel);if(cameraZoom)cameraZoom.textContent=Math.round(modelView.zoom*100)+'%';
- for(const key of ['add','move','paint','floor'])$('[data-pc-real-edit="'+key+'"]',panel).setAttribute('aria-pressed',String(realisticEdit===key));
+ for(const key of ['add','move','paint','floor','door'])$('[data-pc-real-edit="'+key+'"]',panel).setAttribute('aria-pressed',String(realisticEdit===key));
  $('[data-pc-real-edit="move"]',panel).textContent=realisticEdit==='move'?'Mover ✓':'Mover';
  $('[data-pc-real-edit="cancel"]',panel).hidden=!realisticEdit&&!realisticSelected&&!realisticWall;
  $('[data-pc-real-edit="undo"]',panel).disabled=!undoStack.length;
  $('[data-pc-real-edit="left"]',panel).disabled=isWallDecor(o?.type);
  $('[data-pc-real-edit="right"]',panel).disabled=isWallDecor(o?.type);
- $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca el suelo libre o la pared para decoración.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':realisticEdit==='floor'?'Elige un pavimento y toca el suelo de la estancia.':'Toca un mueble para editarlo. Gira la maqueta arrastrando con el dedo.');
+ $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca el suelo libre o la pared para decoración.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':realisticEdit==='floor'?'Elige un pavimento y toca el suelo de la estancia.':realisticEdit==='door'?'Toca una puerta para abrirla o cerrarla.':'Toca un mueble para editarlo o una puerta para abrirla/cerrarla.');
 }
 function realisticCommit(message){
  // Moving is a latched tool: successful moves, rotations and undo keep it active.
  const keepMove=realisticEdit==='move'&&realisticEditable(elements(current).find(o=>o.id===realisticSelected));
- realisticEdit=keepMove?'move':['paint','floor'].includes(realisticEdit)?realisticEdit:'';realisticEditMessage=message+(keepMove?' · Mover activo.':'');selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
+ realisticEdit=keepMove?'move':['paint','floor','door'].includes(realisticEdit)?realisticEdit:'';realisticEditMessage=message+(keepMove?' · Mover activo.':'');selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
  renderSelection();draw();const saved=persist();if(!saved)realisticEditMessage='Cambio en borrador. Pulsa Guardar para conservarlo.';realisticEditControls();
 }
 function realisticPlace(o,canvas,limit=.65){
@@ -2193,12 +2194,22 @@ function realisticPlace(o,canvas,limit=.65){
  if(error&&!isWallDecor(o.type)&&realisticModule.resolvePlacement){const fit=realisticModule.resolvePlacement(canvas,data,o,limit);if(fit){Object.assign(o,fit);return scope&&!containsPoint(o,scope.points)?'Coloca el mueble dentro de la estancia seleccionada.':''}}
  return error||(scope&&!isWallDecor(o.type)&&!containsPoint(o,scope.points)?'Coloca el mueble dentro de la estancia seleccionada.':'');
 }
+function commitOverviewDoor(door){
+ if(!door)return false;
+ realisticSelected='';realisticWall='';const opening=current.openings.find(o=>o.id===door.openingId);
+ const message=door.opened?'Puerta abierta.':'Puerta cerrada.';
+ if(opening&&opening.viewOpen!==door.opened&&!door.blocked){snapshot();opening.viewOpen=door.opened;realisticCommit(message);return true}
+ realisticEditMessage=message;realisticEditControls();drawModel();return true;
+}
 function realisticTap(canvas,x,y,dragTarget=null){
  if(!realisticModule||modelMode!=='realistic')return;
  if(realisticEye){
   const door=realisticModule.toggleDoor?.(canvas,x,y);if(door){const notice=$('#pcEyeWalkStatus',root);if(notice)notice.textContent=door.blocked?'Aléjate un poco para cerrar la puerta.':door.opened?'Puerta abierta.':'Puerta cerrada.';drawModel()}return;
  }
  if(!overviewEditing())return;
+ if(realisticEdit==='door'){
+  const door=realisticModule.toggleDoor?.(canvas,x,y);if(commitOverviewDoor(door))return;realisticEditMessage='Toca la hoja de una puerta o su hueco.';realisticEditControls();return;
+ }
  if(realisticEdit==='floor'){
   const key=realisticModule.pickFloor?.(canvas,x,y),value=$('#pcFloorFinish3D',root).value;
   if(!key||(modelRoomKey&&key!==modelRoomKey)){realisticEditMessage='Toca directamente el suelo de la estancia.';return realisticEditControls()}
@@ -2229,7 +2240,7 @@ function realisticTap(canvas,x,y,dragTarget=null){
   else Object.assign(existing,item);
   realisticSelected=item.id;realisticCommit(realisticEdit==='move'?'Mueble movido y guardado.':'Mueble añadido y guardado.');return;
  }
- const door=realisticModule.toggleDoor?.(canvas,x,y);if(door){realisticSelected='';realisticWall='';realisticEditMessage=door.blocked?'Aléjate un poco para cerrar la puerta.':door.opened?'Puerta abierta.':'Puerta cerrada.';realisticEditControls();drawModel();return}
+ const door=realisticModule.toggleDoor?.(canvas,x,y);if(commitOverviewDoor(door))return;
  const o=elements(current).find(p=>p.id===realisticModule.pick(canvas,x,y));
  realisticSelected=realisticEditable(o)?o.id:'';realisticWall='';realisticEditMessage='';realisticEditControls();drawModel();
 }
@@ -2241,7 +2252,7 @@ const humanPlacementMode=mode=>mode==='add'||mode==='move';
 // Back from a human walkthrough is a local 3D navigation step, not a drawer close.
 function returnToModelOverview(){
  if(!realisticEye||modelMode!=='realistic')return false;
- stopEyeWalk();modelGesture=null;realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticEye=false;if(overviewCamera){({mode:modelMode,yaw:modelYaw,pitch:modelPitch,view:modelView}=overviewCamera);overviewCamera=null}else modelView={zoom:1,x:0,y:0};
+ stopEyeWalk();modelGesture=null;realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticEye=false;if(overviewCamera){({mode:modelMode,preset:modelPreset,yaw:modelYaw,pitch:modelPitch,view:modelView}=overviewCamera);overviewCamera=null}else modelView={zoom:1,x:0,y:0};
  refreshModelControls();drawModel();const body=$('#pcEditorDrawer .pc-drawer-body',root);if(body)body.scrollTop=0;return true;
 }
 
@@ -2257,7 +2268,7 @@ function realisticAction(action){
  }
  stopEyeWalk();realisticEditMessage='';
  if(action==='camera-exit')return returnToModelOverview();
- if(action==='add'||action==='paint'||action==='floor'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';if(realisticEdit==='add'){const menu=$('#pcRealisticCatalogMenu',root);if(menu){menu.open=true;for(const group of menu.querySelectorAll?.('.pc-real-catalog-group')||[])group.open=false}}realisticEditControls();drawModel();return}
+ if(action==='add'||action==='paint'||action==='floor'||action==='door'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';if(realisticEdit==='add'){const menu=$('#pcRealisticCatalogMenu',root);if(menu){setCatalogOpen(true);for(const group of menu.querySelectorAll?.('.pc-real-catalog-group')||[]){const heading=group.querySelector('[data-pc-catalog-group]'),items=group.querySelector('.pc-real-catalog-items');if(heading)heading.setAttribute('aria-expanded','false');if(items)items.hidden=true}}}realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticPaintReady=false;realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='undo'){
   const previous=undoStack.pop();if(!previous)return;
@@ -2294,8 +2305,8 @@ function syncRealisticControls(active){
  const model=$('#pcModelPanel',root);model?.classList.toggle('pc-human-tour',active&&realisticEye);if(!active||!overviewEditing())realisticCameraOpen=false;model?.classList.toggle('pc-overview-edit',active&&overviewEditing());model?.classList.toggle('pc-human-camera-open',active&&overviewEditing()&&realisticCameraOpen);
  normal.hidden=active;canvas.hidden=!active;
  const close=$('[data-pc-drawer-close]',root),drawer=$('#pcEditorDrawer',root);if(close&&drawer?.dataset?.panel==='model'){close.textContent=active&&realisticEye?'← Atrás':'Cerrar ×';close.setAttribute('aria-label',active&&realisticEye?'Volver a la maqueta 3D':'Cerrar vista 3D')}
- const edit=$('[data-pc-overview-edit]',root);if(edit){edit.hidden=realisticEye||modelMode==='construction';edit.setAttribute('aria-pressed',String(overviewEditing()));edit.textContent=overviewEditing()?'Terminar edición':modelRoomKey?'Editar estancia':'Editar interiorismo'}
- if(eye){eye.hidden=realisticEye||modelMode==='construction';eye.setAttribute('aria-pressed',String(realisticEye));eye.textContent=realisticEye?'Volver a maqueta':'Vista humana · 1,58 m'}
+ const edit=$('[data-pc-overview-edit]',root);if(edit){edit.hidden=realisticEye;edit.setAttribute('aria-pressed',String(overviewEditing()));edit.textContent=overviewEditing()?'Terminar edición':modelRoomKey?'Editar estancia':'Editar interiorismo'}
+ if(eye){eye.hidden=realisticEye;eye.setAttribute('aria-pressed',String(realisticEye));eye.textContent=realisticEye?'Volver a maqueta':'Vista humana · 1,58 m'}
  const walk=$('#pcEyeWalk',root);if(walk&&(!active||!realisticEye)){walk.hidden=true;stopEyeWalk()}
  if(hint&&!active)hint.textContent='';realisticEditControls(active);
 }
@@ -2306,12 +2317,12 @@ async function drawRealisticModel(){
  const eye=realisticEye;
  if(!realisticModule&&notice)notice.textContent='Preparando vista realista…';
  try{
-  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=280');realisticModule=await realisticLoad}
+  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=291');realisticModule=await realisticLoad}
   if(token!==realisticRequest||current!==plan||modelMode!=='realistic'||!canvas.isConnected||canvas.hidden)return;
   if(plan.walls.length>1000||elements(plan).length>300)throw new Error('Plano demasiado grande para vista realista en móvil');
   const key=JSON.stringify([plan.id,plan.walls,plan.openings,elements(plan),plan.roomFinishes,plan.roomUses,plan.roomNames,plan.layers,plan.wallDecor,plan.wallDecorFaces,modelRoomKey,eye]);
-  const result=realisticModule.render(canvas,key,()=>realisticData(plan,eye?null:room),{yaw:modelYaw,pitch:modelPitch,zoom:modelView.zoom,x:modelView.x,y:modelView.y,eye,roomKey:modelRoomKey,selectedId:realisticSelected});
-  if(summary)summary.textContent=(result.eye&&result.roomName?result.roomName:room?roomNameFor(plan,room,enclosures(plan.walls).findIndex(r=>r.key===room.key)):'Toda la planta')+' · '+(result.eye?'Vista humana':'Vista realista');
+  const result=realisticModule.render(canvas,key,()=>realisticData(plan,eye?null:room),{yaw:modelYaw,pitch:modelPitch,zoom:modelView.zoom,x:modelView.x,y:modelView.y,eye,planId:plan.id,preset:modelPreset,roomKey:modelRoomKey,selectedId:realisticSelected});
+  if(summary)summary.textContent=(result.eye&&result.roomName?result.roomName:room?roomNameFor(plan,room,enclosures(plan.walls).findIndex(r=>r.key===room.key)):'Toda la planta')+' · '+(result.eye?'Vista humana':({top:'Vista superior',interior:'Vista amueblada',construction:'Muros y mobiliario',realistic:'Vista realista'}[modelPreset]||'Vista realista'));
   const walk=$('#pcEyeWalk',root);if(walk)walk.hidden=!result.eye;$('#pcModelPanel',root)?.classList.toggle('pc-human-tour',!!result.eye);realisticEditControls(!result.eye&&overviewEditing());
   if(notice)notice.textContent=eye&&!result.eye?'No se ha encontrado un espacio libre para la cámara. Selecciona otra estancia.':result.eye?'Izquierda: caminar. Derecha: mirar. Toca una puerta para abrirla o cerrarla.':'';
   const zoom=$('#pcModelZoomLevel',root);if(zoom)zoom.textContent=Math.round(modelView.zoom*100)+'%';
@@ -2553,7 +2564,7 @@ function bindModelCanvasGesture(cv){
   if(!pointers.has(e.pointerId)||!modelGesture)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const [a,b]=pair(),g=modelGesture;
   if(g.kind==='pinch'&&b){clearPaintTargetForView();modelView=modelZoomAt(g.view,g.view.zoom*Math.hypot(b.x-a.x,b.y-a.y)/g.distance,g.center,position(a,b))}
   else if(g.kind==='placement'){if(g.grab&&Math.hypot(a.x-g.x,a.y-g.y)>5){g.moved=true;if(!dragPreviewFrame)dragPreviewFrame=requestAnimationFrame(()=>{dragPreviewFrame=0;if(modelGesture===g&&pointers.size===1)liveDrag(g,pair()[0])})}return;}
-   else if(g.kind==='orbit'){if(!g.moved&&Math.hypot(a.x-g.x,a.y-g.y)<8)return;g.moved=true;clearPaintTargetForView();modelYaw=(g.yaw+(a.x-g.x)*.55+3600)%360;modelPitch=Math.max(22,Math.min(78,g.pitch+(a.y-g.y)*.20))}
+   else if(g.kind==='orbit'){if(!g.moved&&Math.hypot(a.x-g.x,a.y-g.y)<8)return;g.moved=true;clearPaintTargetForView();modelYaw=(g.yaw+(a.x-g.x)*.55+3600)%360;modelPitch=Math.max(22,Math.min(realisticEye?78:89,g.pitch+(a.y-g.y)*.20))}
   schedule()
  });
  const end=e=>{if(!pointers.delete(e.pointerId))return;const g=modelGesture;const tap=e.type==='pointerup'&&pointers.size===0&&g&&!g.multitouch&&g.kind==='orbit'&&!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8;const placement=e.type==='pointerup'&&pointers.size===0&&g?.kind==='placement';let dragTarget=null;if(g?.grab){if(placement&&g.moved){liveDrag(g,{x:e.clientX,y:e.clientY});dragTarget=g.preview}clearLiveDrag(g)}restart();if(!pointers.size&&cv.isConnected){if(cv.id==='pcRealisticCanvas'&&(realisticEye||overviewEditing())&&(tap||placement)&&!eyeJoystick&&!eyeLookJoystick&&!(g?.grab&&!g.moved))realisticTap(cv,e.clientX,e.clientY,dragTarget);else drawModel()}};
@@ -3829,7 +3840,7 @@ function furnishModel(button){
    current.designColors=true;current.layers??={};current.layers.objects=true;current.modelCutaway=true;
    selected=null;designProposals=[];
    if(!persist()){current=previous;undoStack=previousUndo;redoStack=previousRedo;updateHistoryButtons();return}
-   const keepRealistic=!!theme||modelMode==='realistic';modelMode='interior';modelYaw=45;modelPitch=52;if(keepRealistic)modelMode='realistic';modelView={zoom:1,x:0,y:0};
+   const keepRealistic=!!theme||modelMode==='realistic';modelPreset='interior';modelMode='interior';modelYaw=45;modelPitch=52;if(keepRealistic)modelMode='realistic';modelView={zoom:1,x:0,y:0};
    refreshModelControls();renderSelection();draw();
    const omitted=proposal.unplaced.length,unknown=proposal.skippedRooms.length;
    furnishNotice('Amueblado y guardado · '+proposal.items.length+' muebles.'+(omitted?' Sin colocar: '+[...new Set(proposal.unplaced.map(o=>elementCatalog[o.type]?.[0]||o.type))].slice(0,5).join(', ')+(omitted>5?'…':'.'):'')+(unknown?' '+unknown+' estancias sin uso identificado.':'')+(chosen.some(r=>!r.confirmed&&r.type!=='other'&&r.type!=='hall')?' Revisa los usos sugeridos.':''));
@@ -4156,8 +4167,8 @@ function organizeWorkspace(){
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><label>Estilo decorativo<select id="pcModelTheme"><option value="">Conservar acabados</option>'+Object.entries(window.LQDDPlanDesigner?.themes||{}).map(([k,t])=>'<option value="'+safe(k)+'">'+safe(t.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small><button type="button" class="small-button pc-model-measure-all" data-pc-model-measure-all>Enviar mediciones del plano</button></div>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<button type="button" class="small-button pc-overview-edit-toggle" data-pc-overview-edit aria-pressed="false">Editar interiorismo</button><button type="button" class="small-button pc-realistic-eye" data-pc-realistic-eye hidden aria-pressed="false">Vista humana · 1,58 m</button><small id="pcRealisticNotice" class="field-help" role="status"></small>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<div id="pcRealisticStage"><canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-joystick-wrap"><button type="button" id="pcEyeJoystick" aria-label="Joystick de movimiento; también funciona con las teclas de flecha"><span class="pc-joy-arrow pc-joy-up" aria-hidden="true">▲</span><span class="pc-joy-arrow pc-joy-left" aria-hidden="true">◀</span><span class="pc-joy-arrow pc-joy-right" aria-hidden="true">▶</span><span class="pc-joy-arrow pc-joy-down" aria-hidden="true">▼</span><span class="pc-joystick-knob" aria-hidden="true"></span></button><span id="pcEyeJoystickLabel">Caminar</span></div><div class="pc-joystick-wrap"><button type="button" id="pcEyeLookJoystick" aria-label="Joystick para mirar y girar; también funciona con las teclas de flecha"><span class="pc-joy-arrow pc-joy-up" aria-hidden="true">▲</span><span class="pc-joy-arrow pc-joy-left" aria-hidden="true">◀</span><span class="pc-joy-arrow pc-joy-right" aria-hidden="true">▶</span><span class="pc-joy-arrow pc-joy-down" aria-hidden="true">▼</span><span class="pc-joystick-knob" aria-hidden="true"></span></button><span id="pcEyeLookLabel">Mirar</span></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div></div>');
- $('#pcRealisticStage',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><div class="pc-human-camera-basic" role="group" aria-label="Girar y ampliar vista 360 grados"><button type="button" class="small-button" data-pc-real-edit="camera-left" aria-label="Girar vista a la izquierda">↶</button><button type="button" class="small-button" data-pc-real-edit="camera-out" aria-label="Alejar vista">−</button><button type="button" class="small-button" data-pc-real-edit="camera-reset" aria-label="Ajustar vista"><span id="pcRealisticZoomLevel">100%</span></button><button type="button" class="small-button" data-pc-real-edit="camera-in" aria-label="Acercar vista">+</button><button type="button" class="small-button" data-pc-real-edit="camera-right" aria-label="Girar vista a la derecha">↷</button></div><div id="pcRealisticCatalogWrap" hidden><input type="hidden" id="pcRealisticCatalog" value=""><details id="pcRealisticCatalogMenu"><summary><span id="pcRealisticCatalogLabel">Elige un mueble</span></summary><div class="pc-real-catalog-scroll">'+realisticCatalogOptions()+'</div></details></div><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div><div class="pc-real-edit-size"><button type="button" class="small-button" data-pc-real-edit="size-down" aria-label="Reducir tamaño del mueble">− Tamaño</button><small id="pcRealisticSize" aria-label="Ancho, fondo y alto en metros"></small><button type="button" class="small-button" data-pc-real-edit="size-up" aria-label="Ampliar tamaño del mueble">+ Tamaño</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><div id="pcRealisticCameraPanel" hidden aria-label="Más opciones de vista"><button type="button" class="small-button" data-pc-model-image>Guardar imagen</button><button type="button" class="small-button pc-camera-exit" data-pc-real-edit="camera-exit">Volver a maqueta</button></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
- $('#pcRealisticCatalogMenu',modelPanel).addEventListener('toggle',()=>{if(overviewEditing()&&realisticEdit==='add')drawModel()});
+ $('#pcRealisticStage',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="door" aria-pressed="false">Puertas</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><div class="pc-human-camera-basic" role="group" aria-label="Girar y ampliar vista 360 grados"><button type="button" class="small-button" data-pc-real-edit="camera-left" aria-label="Girar vista a la izquierda">↶</button><button type="button" class="small-button" data-pc-real-edit="camera-out" aria-label="Alejar vista">−</button><button type="button" class="small-button" data-pc-real-edit="camera-reset" aria-label="Ajustar vista"><span id="pcRealisticZoomLevel">100%</span></button><button type="button" class="small-button" data-pc-real-edit="camera-in" aria-label="Acercar vista">+</button><button type="button" class="small-button" data-pc-real-edit="camera-right" aria-label="Girar vista a la derecha">↷</button></div><div id="pcRealisticCatalogWrap" hidden><input type="hidden" id="pcRealisticCatalog" value=""><div id="pcRealisticCatalogMenu" data-expanded="false"><button type="button" class="pc-real-catalog-toggle" data-pc-catalog-menu aria-expanded="false"><span id="pcRealisticCatalogLabel">Elige un mueble</span></button><div id="pcRealisticCatalogGroups" class="pc-real-catalog-scroll" hidden>'+realisticCatalogOptions()+'</div></div></div><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div><div class="pc-real-edit-size"><button type="button" class="small-button" data-pc-real-edit="size-down" aria-label="Reducir tamaño del mueble">− Tamaño</button><small id="pcRealisticSize" aria-label="Ancho, fondo y alto en metros"></small><button type="button" class="small-button" data-pc-real-edit="size-up" aria-label="Ampliar tamaño del mueble">+ Tamaño</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><div id="pcRealisticCameraPanel" hidden aria-label="Más opciones de vista"><button type="button" class="small-button" data-pc-model-image>Guardar imagen</button><button type="button" class="small-button pc-camera-exit" data-pc-real-edit="camera-exit">Volver a maqueta</button></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
+
  const more=panel('more'),handled=new Set();
  const place=(selector,parent=more)=>{const el=initial.find(n=>n.matches(selector));if(el){parent.append(el);handled.add(el)}return el};
  place('.plan-creator-actions');
@@ -4173,7 +4184,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v290</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v291</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -4292,12 +4303,14 @@ function onClick(e){
  if(b.hasAttribute('data-pc-rotate-element'))return rotateFurniture(Number(b.dataset.pcRotateElement)||90);
  if(b.hasAttribute('data-pc-image')){if(!ensureCalibrated())return;if(!current.walls.length&&!elements(current).length)return status('Añade piezas antes de exportar.',true);if(pending)finishPiece();const old=[scale,panX,panY,selected];selected=null;fitPlan(false);draw({clean:true});const a=document.createElement('a');a.href=$('#pcCanvas',root).toDataURL('image/png');a.download=current.name+'_2D.png';a.click();[scale,panX,panY,selected]=old;draw();return}
  if(b.id==='pcApplyQuickWidth'){applyQuickWidth();return}
+ if(b.hasAttribute('data-pc-catalog-menu')){setCatalogOpen(b.getAttribute('aria-expanded')!=='true');drawModel();return}
+ if(b.hasAttribute('data-pc-catalog-group')){const group=b.closest('.pc-real-catalog-group'),items=group?.querySelector('.pc-real-catalog-items');if(items){const open=items.hidden;items.hidden=!open;b.setAttribute('aria-expanded',String(open));}return;}
  if(b.dataset.pcRealCatalog)return chooseRealisticCatalog(b.dataset.pcRealCatalog);
  if(b.dataset.pcWallColor&&realisticEdit==='paint'){setWallBrush(b.dataset.pcWallColor);return applyWallBrush()}
   if(b.dataset.pcRealEdit)return realisticAction(b.dataset.pcRealEdit);
   if(b.hasAttribute('data-pc-overview-edit')){toggleOverviewEdit();return}
- if(b.hasAttribute('data-pc-realistic-eye')){if(returnToModelOverview())return;stopEyeWalk();overviewCamera={mode:modelMode,yaw:modelYaw,pitch:modelPitch,view:{...modelView}};realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticCameraOpen=false;modelMode='realistic';realisticEye=true;modelYaw=45;modelPitch=52;modelView={zoom:1,x:0,y:0};drawModel();return}
- if(b.dataset.pcModelMode){realisticOverviewEdit=false;overviewCamera=null;realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticEye=false;realisticRequest++;modelMode=b.dataset.pcModelMode;modelView={zoom:1,x:0,y:0};modelYaw=modelMode==='top'?0:45;modelPitch=52;refreshModelControls();drawModel();return}
+ if(b.hasAttribute('data-pc-realistic-eye')){if(returnToModelOverview())return;stopEyeWalk();overviewCamera={mode:modelMode,preset:modelPreset,yaw:modelYaw,pitch:modelPitch,view:{...modelView}};realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticCameraOpen=false;modelMode='realistic';realisticEye=true;modelYaw=45;modelPitch=52;modelView={zoom:1,x:0,y:0};drawModel();return}
+ if(b.dataset.pcModelMode){if(realisticEye)return;clearPaintTargetForView();modelPreset=b.dataset.pcModelMode;modelMode='realistic';modelView={zoom:1,x:0,y:0};modelYaw=modelPreset==='top'?0:45;modelPitch=modelPreset==='top'?88:modelPreset==='construction'?72:52;refreshModelControls();drawModel();return}
  if(b.dataset.pcModelZoom){const action=b.dataset.pcModelZoom;modelView=action==='reset'?{zoom:1,x:0,y:0}:modelZoomAt(modelView,modelView.zoom*(action==='in'?1.3:1/1.3));drawModel();return}
  if(b.dataset.pcModelTurn!==undefined){modelYaw=(modelYaw+Number(b.dataset.pcModelTurn)+360)%360;drawModel();return}
  if(b.hasAttribute('data-pc-model-image')){if(!ensureCalibrated())return;if(!current.walls.length&&!elements(current).some(o=>!elementInfo(o)[6]))return status('Añade piezas antes de guardar una imagen.',true);if(modelMode==='realistic'){const url=realisticModule?.capture($('#pcRealisticCanvas',root));if(!url)return status('Espera a que termine de cargar la vista realista.',true);const link=document.createElement('a');link.href=url;link.download=current.name+'_realista.png';link.click();return}const exportCanvas=document.createElement('canvas');drawModel(exportCanvas);const a=document.createElement('a');a.href=exportCanvas.toDataURL('image/png');a.download=current.name+'_3D.png';a.click();return}
