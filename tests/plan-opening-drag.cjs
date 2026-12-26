@@ -7,7 +7,7 @@ let allowDelete=true,confirmations=0;
 const ctx={console,confirm:()=>{confirmations++;return allowDelete},document:{addEventListener(){}},addEventListener(){},MutationObserver:class{},testRoot:root};ctx.window=ctx;vm.createContext(ctx);
 let source=fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8');
 source=source.replace(/\}\)\(\);\s*$/,`draw=()=>{};render=()=>{};renderSelection=()=>{};closeEditorDrawer=()=>{};renderScanReview=()=>{};
-window.T={set:(p,mode='select',filter='all')=>{root=window.testRoot;current=p;tool=mode;pickFilter=filter;scale=64;panX=panY=0;selected=null;drag=null;toolTap=null;undoStack=[];redoStack=[];pinch=null;},onDown,onMove,onUp,pickPiece,toggleDrawingTool,assignFullGroup,groupContents,moveGroupContents,editableBackgroundOpacity,historyStep,get:()=>({tool,pickFilter,selected,drag,undoStack,plan:current})};})();`);
+window.T={unresolvedDoorArcs,paintUnmatchedDoorArcs,set:(p,mode='select',filter='all')=>{root=window.testRoot;current=p;tool=mode;pickFilter=filter;scale=64;panX=panY=0;selected=null;drag=null;toolTap=null;undoStack=[];redoStack=[];pinch=null;},onDown,onMove,onUp,pickPiece,toggleDrawingTool,assignFullGroup,groupContents,moveGroupContents,editableBackgroundOpacity,historyStep,get:()=>({tool,pickFilter,selected,drag,undoStack,plan:current})};})();`);
 vm.runInContext(source,ctx);const T=ctx.T;
 const walls=[{id:'a',x1:-3,y1:-2,x2:3,y2:-2},{id:'b',x1:3,y1:-2,x2:3,y2:2},{id:'c',x1:3,y1:2,x2:-3,y2:2},{id:'d',x1:-3,y1:2,x2:-3,y2:-2}].map(w=>({...w,kind:'wall',height:2.5,thickness:.15}));
 const make=()=>{const p={walls:JSON.parse(JSON.stringify(walls)),openings:[{id:'door',type:'door',wallId:'b',t:.35,width:.82,height:2.1,sill:0,swingAngle:90},{id:'window',type:'window',wallId:'a',t:.5,width:1,height:1.2,sill:.9}],elements:[{id:'bed',type:'bed',x:-1.6,y:0,width:1.5,depth:2,height:.55,angle:0}],layers:{objects:true}};T.assignFullGroup(p,'g');return p};
@@ -105,3 +105,24 @@ const pendingPlan=make();pendingPlan.scanReview={pending:true,gaps:[{id:'pending
 T.set(pendingPlan);gesture(3,-.6,0,.4);assert(Math.abs(pendingPlan.openings[0].t-.45)<1e-8);
 assert.equal(pendingPlan.scanReview.gaps[0].state,'pending');
 console.log('PASS pending scan overlay does not swallow a real opening drag.');
+
+// Imported question marks follow the actual geometry, not stale scan metadata.
+{
+ const p=make(),o=p.openings[0];o.t=.5;o.width=.82;
+ const a={x:3,y:-.41,radius:.82,leaf:true},b={x:3,y:1.55,radius:.82,leaf:true};
+ p.scanReview={pending:true,gaps:[],unmatchedDoorArcs:[a,b]};
+ const count=()=>T.unresolvedDoorArcs(p).length;
+ assert.equal(count(),1);assert.equal(T.unresolvedDoorArcs(p)[0],b);
+ const marks=[];const paint={save(){},restore(){},beginPath(){},arc(){},fill(){},stroke(){},fillText(t){marks.push(t)}};
+ T.paintUnmatchedDoorArcs(paint,p,q=>q);assert.deepEqual(marks,['?']);
+ // Moving away and deleting restore the suggestion; opposite hinge and
+ // small face offsets still match, a different nearby piece cannot mask it.
+ o.t=.15;assert.equal(count(),2);
+ o.t=.5;a.x=3.12;a.y=.41;assert.equal(count(),1);
+ o.width=.45;assert.equal(count(),2);o.width=.82;
+ o.type='window';assert.equal(count(),1);
+ p.openings.shift();assert.equal(count(),2);
+ p.openings.unshift(o);assert.equal(count(),1);
+ assert.equal(p.scanReview.unmatchedDoorArcs.length,2);
+ console.log('PASS resolved PDF arc markers hide on real manual opening, persist source for undo/move/delete, keep unrelated warnings.');
+}

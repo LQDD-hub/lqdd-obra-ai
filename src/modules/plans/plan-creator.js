@@ -4149,9 +4149,32 @@ function paintScanMarkers(c,markers,activeId){
  }
  c.restore();
 }
+// The PDF stores unmatched swing arcs at their hinge, not at the middle
+// of the gap. Reconcile them with live editable openings, including manual
+// placement and the opposite hinge. Keep the source arcs for undo/move/delete.
+function unresolvedDoorArcs(plan){
+ const arcs=plan.scanReview?.unmatchedDoorArcs||[],candidates=[];
+ if(!arcs.length)return arcs;
+ for(const o of plan.openings||[]){
+  if(!['door','window'].includes(o.type)||!(o.width>0))continue;
+  const w=plan.walls.find(w=>w.id===o.wallId);if(!w)continue;
+  const len=Math.hypot(w.x2-w.x1,w.y2-w.y1);if(!(len>0))continue;
+  const mid=openingCenter(o,w),dx=(w.x2-w.x1)/len*o.width/2,dy=(w.y2-w.y1)/len*o.width/2;
+  for(const [i,a] of arcs.entries()){
+   if(!Number.isFinite(a.x)||!Number.isFinite(a.y)||!(a.radius>0))continue;
+   const widthError=Math.abs(a.radius-o.width),distance=Math.min(Math.hypot(a.x-mid.x+dx,a.y-mid.y+dy),Math.hypot(a.x-mid.x-dx,a.y-mid.y-dy));
+   // Imported hinge may sit on a wall face rather than its center line.
+   const tolerance=Math.max(.15,Math.min(.30,o.width*.25+(w.thickness||.15)/2));
+   if(widthError<=Math.max(.15,o.width*.24)&&distance<=tolerance)candidates.push({i,id:o.id,score:distance+widthError});
+  }
+ }
+ const resolved=new Set(),used=new Set();
+ for(const hit of candidates.sort((a,b)=>a.score-b.score)){if(resolved.has(hit.i)||used.has(hit.id))continue;resolved.add(hit.i);used.add(hit.id)}
+ return arcs.filter((_,i)=>!resolved.has(i));
+}
 function paintUnmatchedDoorArcs(c,plan,project){
  if(!plan.scanReview?.pending)return;
- c.save();for(const arc of plan.scanReview.unmatchedDoorArcs||[]){const p=project(arc);c.beginPath();c.arc(p.x,p.y,11,0,Math.PI*2);c.fillStyle='#b77919';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.fillStyle='#fff';c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('?',p.x,p.y)}c.restore();
+ c.save();for(const arc of unresolvedDoorArcs(plan)){const p=project(arc);c.beginPath();c.arc(p.x,p.y,11,0,Math.PI*2);c.fillStyle='#b77919';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke();c.fillStyle='#fff';c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('?',p.x,p.y)}c.restore();
 }
 function scanPreviewProjection(plan,entry,w,h,zoom){
  let cx=0,cy=0,ww=plan.background?.width||1,hh=plan.background?.height||1;
@@ -4205,7 +4228,7 @@ function renderScanReview(){
   const {gap:g,number}=entry,i=items.findIndex(e=>e.gap.id===g.id),id=safe(g.id),hint=g.type==='door'?'Posible puerta':g.type==='window'?'Posible ventana':'Sin clasificar';
   content+='<div class="pc-scan-nav"><button type="button" class="small-button" data-pc-scan-prev '+(i===0?'disabled':'')+' aria-label="Hueco anterior">‹</button><select id="pcScanSelect" aria-label="Elegir hueco">'+items.map(e=>'<option value="'+safe(e.gap.id)+'" '+(e.gap.id===g.id?'selected':'')+'>Hueco '+e.number+'</option>').join('')+'</select><button type="button" class="small-button" data-pc-scan-next '+(i===items.length-1?'disabled':'')+' aria-label="Hueco siguiente">›</button></div><div class="pc-scan-preview"><canvas id="pcScanPreview" aria-label="Plano con huecos numerados"></canvas><div class="pc-scan-view"><button type="button" class="small-button" data-pc-scan-view="overview" aria-pressed="'+!scanZoom+'">Plano completo</button><button type="button" class="small-button" data-pc-scan-view="zoom" aria-pressed="'+scanZoom+'">Acercar hueco</button></div><small id="pcScanLegend"></small></div><div class="pc-scan-row"><strong>Hueco '+number+(calibrated(current)?' · '+fmt(g.width)+' m':' · Escala pendiente')+' · '+hint+'</strong><div><button type="button" class="primary-button" data-pc-scan-door="'+id+'">Puerta</button><button type="button" class="primary-button" data-pc-scan-window="'+id+'">Ventana</button><button type="button" class="small-button" data-pc-scan-ignore="'+id+'">Descartar</button></div><button type="button" class="small-button" data-pc-scan-locate>Ver hueco en el editor</button></div>';
  }else if(review?.pending)content+='<p class="field-help">No quedan huecos pendientes. Revisa los muros, la escala y las alturas antes de confirmar.</p>';
- if(review?.pending&&review.unmatchedDoorArcs?.length)content+='<p class="field-help">'+review.unmatchedDoorArcs.length+' arco(s) sin hueco asociado, marcados con ? en el plano. Revisa el original: no se cuentan como puertas.</p>';
+ const unresolved=unresolvedDoorArcs(current);if(review?.pending&&unresolved.length)content+='<p class="field-help">'+unresolved.length+' arco(s) sin hueco asociado, marcados con ? en el plano. Revisa el original: no se cuentan como puertas.</p>';
  if(!calibrated(current)){
   const ref=current.background,den=Number(ref.scaleDenominator),detected=ref.graphicalScale;
   content+='<p class="field-help">Escala '+(detected?'detectada, pendiente de confirmar'+(den>0?' · 1:'+den:''):'sin calibrar')+'. Comprueba una cota real antes de terminar.</p>'+(detected?'<button type="button" class="primary-button" data-pc-confirm-scale>Usar escala detectada'+(den>0?' · 1:'+den:'')+'</button>':'')+'<button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con un muro</button><details><summary>Calibración por dos puntos</summary><button type="button" class="small-button" data-pc-calibrate>Calibrar con una cota</button></details>';
@@ -4232,7 +4255,7 @@ function reviewScan(){
  if(scanEntries(current).length){showScanReview();status('Revisa cada hueco antes de confirmar. No se descartan sugerencias automáticamente.',true);return false}
  if(!calibrated()){showScanReview();status('Confirma la escala detectada o calibra con una cota antes de terminar.',true);return false}
  if(!current.scanReview?.pending)return true;
- if(!confirm('¿Has revisado las medidas reales, los muros y los huecos?'+(current.scanReview?.unmatchedDoorArcs?.length?' Comprueba también los arcos marcados con ?, que no se cuentan como puertas.':'')+' Las alturas y espesores sugeridos deben verificarse en obra.'))return false;
+ if(!confirm('¿Has revisado las medidas reales, los muros y los huecos?'+(unresolvedDoorArcs(current).length?' Comprueba también los arcos marcados con ?, que no se cuentan como puertas.':'')+' Las alturas y espesores sugeridos deben verificarse en obra.'))return false;
  snapshot();current.scanReview.pending=false;renderScanReview();closeEditorDrawer();draw();status('Revisión confirmada. Pulsa Guardar para conservarla.');return true;
 }
 // Pinch zoom affects only the existing control grids, never the plan or page.
@@ -4299,7 +4322,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v298</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v299</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
