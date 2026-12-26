@@ -244,6 +244,9 @@ function trace(p){
  status('Tramo añadido. Toca otros dos puntos para dibujar otro o pulsa Mover para editar.')
 }
 function backgroundOpacity(ref){return Math.max(0,Math.min(1,Number.isFinite(ref?.opacity)?ref.opacity:.78))}
+// The imported image is a reference, not editable geometry. Hide it only
+// while erasing so a removed wall cannot appear to remain in the drawing.
+function editableBackgroundOpacity(ref){return tool==='delete'?0:backgroundOpacity(ref)}
 function backgroundQuickBar(){
  const ref=current.background;if(!ref)return '';
  const percent=Math.round(backgroundOpacity(ref)*100);
@@ -252,9 +255,9 @@ function backgroundQuickBar(){
 function refreshBackgroundControls(){
  if(!root||!current?.background)return;
  const slider=$('[data-pc-opacity]',root),output=$('#pcBackgroundPercent',root),b=$('[data-pc-background-toggle]',root);
- const value=Math.round(backgroundOpacity(current.background)*100);
- if(slider){slider.value=value;slider.disabled=referenceOnly}
- if(output)output.textContent=value+'%';
+ const erasing=tool==='delete',value=Math.round(editableBackgroundOpacity(current.background)*100);
+ if(slider){slider.value=value;slider.disabled=referenceOnly||erasing}
+ if(output)output.textContent=erasing?'Oculto al borrar':value+'%';
  if(b){b.textContent=referenceOnly?'Volver a editar':'Solo original';b.setAttribute('aria-pressed',String(referenceOnly));b.disabled=!underlay||underlayId!==current.background.id}
 }
 function toggleOriginalReference(){
@@ -679,19 +682,19 @@ function findElement(p,tolerance=7,filter='all'){
  }
  return best;
 }
-function pickPiece(p,filter=pickFilter){
+function pickPiece(p,filter=pickFilter,individual=false){
  // A full group must not swallow a direct hit on an individual opening or
  // object in normal Move mode. Explicit group selection remains available.
- if(current.fullGroupId&&filter==='groups'){const group=pickGroup(p),obj=findElement(p,7);if(group?.id===current.fullGroupId||obj?.o.groupId===current.fullGroupId)return {kind:'group',id:current.fullGroupId};}
+ if(!individual&&current.fullGroupId&&filter==='groups'){const group=pickGroup(p),obj=findElement(p,7);if(group?.id===current.fullGroupId||obj?.o.groupId===current.fullGroupId)return {kind:'group',id:current.fullGroupId};}
  const wallAllowed=['all','walls','partition','wall'].includes(filter),openAllowed=['all','openings'].includes(filter);
  const objectAllowed=['all','objects','installations'].includes(filter);
  const hits=wallAllowed?current.walls.filter(w=>filter!=='partition'&&filter!=='wall'||(w.kind||'wall')===filter).map(w=>({w,...distPointSegment(p,w)})).filter(h=>h.d*scale<=Math.max(9,(h.w.thickness||.15)*scale/2+3)).sort((a,b)=>a.d-b.d):[];
  const wall=hits[0],opening=openAllowed?findOpening(p,10):null,object=objectAllowed?findElement(p,7,filter==='all'?'all':filter):null;
  if(object&&(!wall||wall.d*scale>3)&&(!opening||opening.d>3))return {kind:'element',id:object.o.id};
  if(opening&&(!wall||opening.d<=wall.d*scale+.5))return {kind:'opening',id:opening.o.id};
- if(wall)return filter==='all'&&wall.w.groupId?{kind:'group',id:wall.w.groupId}:{kind:'wall',id:wall.w.id};
+ if(wall)return !individual&&filter==='all'&&wall.w.groupId?{kind:'group',id:wall.w.groupId}:{kind:'wall',id:wall.w.id};
  if(object)return {kind:'element',id:object.o.id};if(opening)return {kind:'opening',id:opening.o.id};
- if(filter==='all'||filter==='groups')return pickGroup(p);
+ if(!individual&&(filter==='all'||filter==='groups'))return pickGroup(p);
  return null;
 }
 function catalogOptions(){
@@ -1211,8 +1214,9 @@ function historyStep(redo=false){
 function snap(v){return snapEnabled?Math.round(v/snapStep)*snapStep:v}
 function snapPoint(p){return{x:snap(p.x),y:snap(p.y)}}
 function setTool(next){
+ const erasing=tool==='delete'||next==='delete';
  if(referenceOnly&&next!=='pan'){referenceOnly=false;refreshBackgroundControls()}
- traceStart=null;templateStart=null;templatePreview=null;joinGuide=null;calibrationStart=null;jambStart=null;toolTap=null;tool=next;if(next==='wall'||next==='partition')traceKind=next;
+ traceStart=null;templateStart=null;templatePreview=null;joinGuide=null;calibrationStart=null;jambStart=null;toolTap=null;tool=next;if(erasing)refreshBackgroundControls();if(next==='wall'||next==='partition')traceKind=next;
  $$('[data-pc-tool]',root).forEach(b=>{
   const active=b.dataset.pcTool===tool;
   b.classList.toggle('active',active);
@@ -1223,16 +1227,19 @@ function setTool(next){
  const place=$('[data-pc-place-element]',root);if(place){place.classList.toggle('active',tool==='element');place.setAttribute('aria-pressed',String(tool==='element'))}
  $$('[data-pc-drawer="furniture"],[data-pc-drawer="templates"]',root).forEach(b=>b.classList.toggle('active',b.dataset.pcDrawer==='furniture'?tool==='element':tool==='template'));
  $$('[data-pc-template]',root).forEach(b=>{const active=tool==='template'&&b.dataset.pcTemplate===templateKind;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
- const text=({'calibrate-wall':'Toca un muro y escribe su longitud real.',calibrate:'Toca dos puntos de una distancia conocida.','jamb-fit':'Marca los dos extremos del hueco original.',template:'Toca una esquina y después la esquina opuesta del perímetro.',element:'Toca el plano para colocar '+(elementCatalog[catalogKind]?.[0]||'el elemento')+'.',trace:'Toca el inicio y el final del tramo.',pan:'Arrastra con un dedo para desplazar la vista, sin mover piezas.',wall:'Toca el inicio y el final de cada muro. Pulsa Muro de nuevo para desactivar.',partition:'Toca el inicio y el final de cada tabique. Pulsa Tabique de nuevo para desactivar.',window:'Toca un muro para añadir una ventana o una puerta para sustituirla. Pulsa Ventana de nuevo para desactivar.',door:'Toca un muro para añadir una puerta o una ventana para sustituirla. Pulsa Puerta de nuevo para desactivar.',select:'Toca o arrastra una pieza. Usa los extremos para recortar o alargar.',delete:'Borrado activo. Toca las piezas a eliminar. Pulsa Borrar de nuevo para desactivar.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
+ const text=({'calibrate-wall':'Toca un muro y escribe su longitud real.',calibrate:'Toca dos puntos de una distancia conocida.','jamb-fit':'Marca los dos extremos del hueco original.',template:'Toca una esquina y después la esquina opuesta del perímetro.',element:'Toca el plano para colocar '+(elementCatalog[catalogKind]?.[0]||'el elemento')+'.',trace:'Toca el inicio y el final del tramo.',pan:'Arrastra con un dedo para desplazar la vista, sin mover piezas.',wall:'Toca el inicio y el final de cada muro. Pulsa Muro de nuevo para desactivar.',partition:'Toca el inicio y el final de cada tabique. Pulsa Tabique de nuevo para desactivar.',window:'Toca un muro para añadir una ventana o una puerta para sustituirla. Pulsa Ventana de nuevo para desactivar.',door:'Toca un muro para añadir una puerta o una ventana para sustituirla. Pulsa Puerta de nuevo para desactivar.',select:'Toca o arrastra una pieza. Usa los extremos para recortar o alargar.',delete:'Borrado activo. Toca cada tramo o pieza. El fondo original se oculta temporalmente; pulsa Borrar de nuevo para salir.',addpoint:'Toca un muro para dividirlo en dos.'})[tool];
  $('.plan-creator-stage-hint',root).textContent=text;
  status(text);
 }
 function defaultWallHeight(){const h=Number($('#pcDefaultHeight',root)?.value);return Number.isFinite(h)&&h>0?h:2.5}
 function toggleDrawingTool(next){
  const disable=tool===next&&next!=='select';
- pending=null;drag=null;toolTap=null;selected=null;
- if(['wall','partition','door','window','addpoint'].includes(next)||next==='select'&&pickFilter==='groups'){linkedWallGroup='';pickFilter='all';$('#pcPickFilter',root).value='all'}
- setTool(disable?'select':next);renderSelection();draw();return tool;
+ // Pressing Erase with a selected piece deletes that piece immediately.
+ // Never infer that a whole group should be erased from a wall selection.
+ const target=next==='delete'&&!disable&&selected?.kind!=='group'?selectValid(current,selected):null;
+ pending=null;drag=null;toolTap=null;selected=target;
+ if(['wall','partition','door','window','addpoint','delete'].includes(next)||next==='select'&&pickFilter==='groups'){linkedWallGroup='';pickFilter='all';$('#pcPickFilter',root).value='all'}
+ setTool(disable?'select':next);if(target){removeSelected();if(selected){renderSelection();draw()}return tool}renderSelection();draw();return tool;
 }
 function startPiece(kind){return toggleDrawingTool(kind)}
 function finishPiece(){
@@ -3105,9 +3112,9 @@ function draw(options={}){
  const ruler=[.1,.25,.5,1,2,5,10,20,50].find(v=>v*scale>=40&&v*scale<=Math.max(45,g.w*.25));
  if(ruler&&calibrated()){const x=g.w-12-ruler*scale,y=g.h-19;c.strokeStyle='#475569';c.lineWidth=2;c.beginPath();c.moveTo(x,y-3);c.lineTo(x,y+3);c.moveTo(x,y);c.lineTo(g.w-12,y);c.lineTo(g.w-12,y+3);c.stroke();c.fillText(fmt(ruler)+' m',x,y-6)}
  }
- if(!clean&&current.background&&underlay&&underlayId===current.background.id){
+ if(!clean&&current.background&&editableBackgroundOpacity(current.background)>0&&underlay&&underlayId===current.background.id){
   const ref=current.background,p=xy({x:-ref.width/2,y:-ref.height/2},g);
-  c.save();c.globalAlpha=backgroundOpacity(ref);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(underlay,p.x,p.y,ref.width*scale,ref.height*scale);c.restore()
+  c.save();c.globalAlpha=editableBackgroundOpacity(ref);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(underlay,p.x,p.y,ref.width*scale,ref.height*scale);c.restore()
  }
  if(!clean&&templateStart){const points=templatePreview?templateSegments(templateKind,templateStart,templatePreview):[];c.save();c.strokeStyle='#0d9488';c.lineWidth=3;c.setLineDash([6,4]);for(const w of points){const a=xy({x:w.x1,y:w.y1},g),b=xy({x:w.x2,y:w.y2},g);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke()}c.setLineDash([]);const p=xy(templateStart,g);c.beginPath();c.arc(p.x,p.y,6,0,Math.PI*2);c.fillStyle='#0d9488';c.fill();c.restore()}
  if(!clean&&calibrationStart){const p=xy(calibrationStart,g);c.beginPath();c.arc(p.x,p.y,8,0,Math.PI*2);c.fillStyle='#0d9488';c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.stroke()}
@@ -3380,7 +3387,7 @@ function onDown(e,committedTap=false){
  if(e.isPrimary===false){toolTap=null;return}
  if(drag||(e.button!==undefined&&e.button!==0))return;
  if(!committedTap){
-  const openingTool=tool==='door'||tool==='window',opening=openingTool&&findOpening(world(e,canvasSize()),12,tool);
+  const openingTool=tool==='door'||tool==='window',opening=openingTool?findOpening(world(e,canvasSize()),12,tool):null;
   if(opening||e.pointerType==='touch'&&['wall','partition','trace','template','element','window','door','delete','addpoint','calibrate','calibrate-wall','jamb-fit'].includes(tool)){
    if(pinch)return;toolTap={id:e.pointerId,x:e.clientX,y:e.clientY,tool,openingId:opening?.o.id};e.currentTarget.setPointerCapture?.(e.pointerId);return
   }
@@ -3422,7 +3429,7 @@ function onDown(e,committedTap=false){
   selected=null;renderSelection();draw();status('Toca una pieza para seleccionarla o elígela en la lista.');return
  }
  if(tool==='delete'){
-  const hit=pickPiece(p);if(!hit)return status('Toca la pieza que quieras eliminar.',true);
+  const hit=pickPiece(p,'all',true);if(!hit)return status('Toca un tramo o una pieza editable. El fondo original no se borra.',true);
   selected=hit;removeSelected();return
  }
  if((tool==='window'||tool==='door')&&editOpeningAt(p,tool))return;
@@ -3587,12 +3594,15 @@ function removeSelected(){
  if(!selected)return;
  if(selected.kind==='group'&&!confirm('¿Eliminar este conjunto y sus elementos agrupados? Se conservan las paredes y los huecos que comparta con otras figuras. Puedes deshacerlo.'))return;
  if(selected.kind==='wall'&&current.openings.some(o=>o.wallId===selected.id)&&!confirm('¿Eliminar este muro? Se conservan los huecos que tengan otra pared compartida.'))return;
+ const removedWall=selected.kind==='wall'&&current.walls.find(w=>w.id===selected.id);
  pending=null;if(tool!=='delete')setTool('select');snapshot();
  if(selected.kind==='group'){removeWalls(new Set(groupedWalls(selected.id).map(w=>w.id)));current.elements=elements(current).filter(o=>o.groupId!==selected.id);if(current.fullGroupId===selected.id)delete current.fullGroupId}
  else if(selected.kind==='wall')removeWalls(new Set([selected.id]))
  else if(selected.kind==='opening')current.openings=current.openings.filter(o=>o.id!==selected.id);
  else if(selected.kind==='element')current.elements=elements(current).filter(o=>o.id!==selected.id);
- selected=null;renderSelection();draw();status(tool==='delete'?'Elemento eliminado. Borrado activo: toca otro o pulsa Borrar para desactivar.':'Elemento eliminado. Pulsa Guardar.');
+ const shared=removedWall&&current.walls.some(w=>collinearOverlap(removedWall,w));
+ const message=shared?'Tramo eliminado; queda otro tramo superpuesto.':removedWall?'Tramo eliminado.':'Elemento eliminado.';
+ selected=null;renderSelection();draw();status(message+(tool==='delete'?' Borrado activo: toca otro o pulsa Borrar para desactivar.':' Pulsa Guardar.'));
 }
 function duplicateElement(){
  const o=elements(current).find(x=>x.id===selected?.id);if(!o)return;
@@ -4249,7 +4259,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v295</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v296</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

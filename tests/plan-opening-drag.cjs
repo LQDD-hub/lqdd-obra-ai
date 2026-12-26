@@ -3,10 +3,11 @@ const canvas={getBoundingClientRect:()=>({left:0,top:0,width:600,height:500}),se
 const nodes=new Map();
 const root={querySelector:s=>s==='#pcCanvas'?canvas:nodes.get(s)||null,querySelectorAll:()=>[]};
 for(const id of ['#pcPickFilter','.plan-creator-stage-hint','#pcStatus'])nodes.set(id,{style:{}});
-const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{},testRoot:root};ctx.window=ctx;vm.createContext(ctx);
+let allowDelete=true,confirmations=0;
+const ctx={console,confirm:()=>{confirmations++;return allowDelete},document:{addEventListener(){}},addEventListener(){},MutationObserver:class{},testRoot:root};ctx.window=ctx;vm.createContext(ctx);
 let source=fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8');
-source=source.replace(/\}\)\(\);\s*$/,`draw=()=>{};renderSelection=()=>{};closeEditorDrawer=()=>{};renderScanReview=()=>{};
-window.T={set:(p,mode='select',filter='all')=>{root=window.testRoot;current=p;tool=mode;pickFilter=filter;scale=64;panX=panY=0;selected=null;drag=null;toolTap=null;undoStack=[];redoStack=[];pinch=null;},onDown,onMove,onUp,pickPiece,toggleDrawingTool,assignFullGroup,groupContents,moveGroupContents,get:()=>({tool,pickFilter,selected,drag,undoStack})};})();`);
+source=source.replace(/\}\)\(\);\s*$/,`draw=()=>{};render=()=>{};renderSelection=()=>{};closeEditorDrawer=()=>{};renderScanReview=()=>{};
+window.T={set:(p,mode='select',filter='all')=>{root=window.testRoot;current=p;tool=mode;pickFilter=filter;scale=64;panX=panY=0;selected=null;drag=null;toolTap=null;undoStack=[];redoStack=[];pinch=null;},onDown,onMove,onUp,pickPiece,toggleDrawingTool,assignFullGroup,groupContents,moveGroupContents,editableBackgroundOpacity,historyStep,get:()=>({tool,pickFilter,selected,drag,undoStack,plan:current})};})();`);
 vm.runInContext(source,ctx);const T=ctx.T;
 const walls=[{id:'a',x1:-3,y1:-2,x2:3,y2:-2},{id:'b',x1:3,y1:-2,x2:3,y2:2},{id:'c',x1:3,y1:2,x2:-3,y2:2},{id:'d',x1:-3,y1:2,x2:-3,y2:-2}].map(w=>({...w,kind:'wall',height:2.5,thickness:.15}));
 const make=()=>{const p={walls:JSON.parse(JSON.stringify(walls)),openings:[{id:'door',type:'door',wallId:'b',t:.35,width:.82,height:2.1,sill:0,swingAngle:90},{id:'window',type:'window',wallId:'a',t:.5,width:1,height:1.2,sill:.9}],elements:[{id:'bed',type:'bed',x:-1.6,y:0,width:1.5,depth:2,height:.55,angle:0}],layers:{objects:true}};T.assignFullGroup(p,'g');return p};
@@ -35,3 +36,44 @@ const q=make();T.set(q,'door');T.onDown(event(3,-.6));T.onUp(event(3,-.6,'pointe
 // Direct hit on grouped furniture in ordinary Move mode, without moving walls.
 T.set(q);const unchanged=JSON.stringify(q.walls);gesture(-1.6,0,.4,0);assert(Math.abs(q.elements[0].x+1.2)<1e-8);assert.equal(JSON.stringify(q.walls),unchanged);
 console.log('PASS grouped plan: individual door/window dragging, both directions, touch/mouse, preserved furniture/walls, explicit full group, tap and undo snapshots.');
+
+// Erase one visible piece at a time even when the last selection was a complete group.
+// Keep the original file and its configured opacity; the eraser hides only its display.
+for(const grouped of [false,true])for(const pointerType of ['touch','mouse']){
+ const p=make();if(!grouped){delete p.fullGroupId;for(const w of p.walls)delete w.groupId;for(const o of p.elements)delete o.groupId}
+ p.background={id:'original',opacity:.78,width:8,height:6};
+ const before=JSON.stringify(p),other=JSON.stringify([p.elements,p.openings,p.background]);
+ T.set(p,'select',grouped?'groups':'all');
+ T.toggleDrawingTool('delete');assert.equal(T.get().tool,'delete');assert.equal(T.get().pickFilter,'all');
+ assert.equal(T.editableBackgroundOpacity(p.background),0);
+ const confirmBefore=confirmations;
+ gesture(0,0,0,0,pointerType);assert.equal(p.walls.length,4);assert.equal(confirmations,confirmBefore);
+ gesture(0,2,0,0,pointerType);assert.equal(p.walls.length,3);assert(!p.walls.some(w=>w.id==='c'));assert.equal(confirmations,confirmBefore);
+ gesture(-3,0,0,0,pointerType);assert.equal(p.walls.length,2);assert(!p.walls.some(w=>w.id==='d'));assert.equal(T.get().tool,'delete');
+ assert.equal(JSON.stringify([p.elements,p.openings,p.background]),other);
+ assert.equal(T.get().undoStack.length,2);
+ T.historyStep();T.historyStep();assert.equal(JSON.stringify(T.get().plan),before);
+ T.toggleDrawingTool('delete');assert.equal(T.get().tool,'select');assert.equal(T.editableBackgroundOpacity(T.get().plan.background),.78);
+}
+// Wall with a hosted opening still asks confirmation and leaves other pieces untouched.
+const hosted=make();T.set(hosted);T.toggleDrawingTool('delete');const beforeHosted=JSON.stringify(hosted);
+allowDelete=false;gesture(3,1.4,0,0);assert.equal(JSON.stringify(hosted),beforeHosted);assert.equal(T.get().undoStack.length,0);
+allowDelete=true;gesture(3,1.4,0,0);assert.equal(hosted.walls.length,3);assert(!hosted.openings.some(o=>o.id==='door'));assert(hosted.openings.some(o=>o.id==='window'));assert.equal(hosted.elements.length,1);
+// An opening itself can be erased without removing its host.
+const hole=make();T.set(hole);T.toggleDrawingTool('delete');gesture(3,-.6,0,0);assert.equal(hole.walls.length,4);assert.equal(hole.openings.length,1);assert.equal(hole.openings[0].id,'window');
+console.log('PASS individual tracked deletion, grouped/ungrouped, touch/mouse, persistent eraser, original opacity restoration, hosted openings and undo.');
+// Select a piece first, then press Borrar: immediate removal and latched mode.
+for(const [x,y,kind,id] of [[0,2,'wall','c'],[3,-.6,'opening','door'],[-1.6,0,'element','bed']]){
+ const p=make();delete p.fullGroupId;for(const w of p.walls)delete w.groupId;for(const o of p.elements)delete o.groupId;
+ T.set(p);gesture(x,y,0,0);assert.equal(T.get().selected.kind,kind);assert.equal(T.get().selected.id,id);
+ T.toggleDrawingTool('delete');const list=kind==='wall'?p.walls:kind==='opening'?p.openings:p.elements;
+ assert(!list.some(o=>o.id===id));assert.equal(T.get().tool,'delete');assert.equal(T.get().undoStack.length,1);
+}
+const full=make();T.set(full,'select','groups');gesture(0,0,0,0);assert.equal(T.get().selected.kind,'group');
+T.toggleDrawingTool('delete');assert.equal(full.walls.length,4);gesture(0,2,0,0);assert.equal(full.walls.length,3);
+// The shared touch dispatcher must not throw for any non-opening tool.
+for(const mode of ['wall','partition','trace','template','element','delete','addpoint','calibrate','calibrate-wall','jamb-fit']){
+ const p=make(),old=JSON.stringify(p);T.set(p,mode);
+ T.onDown(event(0,0));T.onUp(event(0,0,'pointercancel'));assert.equal(JSON.stringify(p),old,mode);
+}
+console.log('PASS select-then-erase, no implicit group destruction, shared touch dispatcher safe across drawing tools.');
