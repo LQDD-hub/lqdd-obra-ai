@@ -2224,6 +2224,13 @@ function clearPaintTargetForView(){
  if(realisticEye&&realisticEdit==='paint'&&realisticWall){realisticWall='';realisticEditMessage='Toca la pared que quieras pintar.'}
 }
 const humanPlacementMode=mode=>mode==='add'||mode==='move';
+// Back from a human walkthrough is a local 3D navigation step, not a drawer close.
+function returnToModelOverview(){
+ if(!realisticEye||modelMode!=='realistic')return false;
+ stopEyeWalk();modelGesture=null;realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticEye=false;modelView={zoom:1,x:0,y:0};
+ drawModel();const body=$('#pcEditorDrawer .pc-drawer-body',root);if(body)body.scrollTop=0;return true;
+}
+
 function realisticAction(action){
  const o=elements(current).find(x=>x.id===realisticSelected),canvas=$('#pcRealisticCanvas',root);
  if(!realisticEye||!realisticModule||!canvas)return;
@@ -2235,7 +2242,7 @@ function realisticAction(action){
   clearPaintTargetForView();realisticEditControls();drawModel();return;
  }
  stopEyeWalk();realisticEditMessage='';
- if(action==='camera-exit'){stopEyeWalk();realisticCameraOpen=false;realisticSelected='';realisticWall='';realisticEdit='';realisticPaintReady=false;realisticEye=false;modelView={zoom:1,x:0,y:0};drawModel();return}
+ if(action==='camera-exit')return returnToModelOverview();
  if(action==='add'||action==='paint'||action==='floor'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';if(realisticEdit==='add'){const menu=$('#pcRealisticCatalogMenu',root);if(menu){menu.open=true;for(const group of menu.querySelectorAll?.('.pc-real-catalog-group')||[])group.open=false}}realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticPaintReady=false;realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='undo'){
@@ -2266,6 +2273,7 @@ function syncRealisticControls(active){
  if(!canvas)return;
  const model=$('#pcModelPanel',root);model?.classList.toggle('pc-human-tour',active&&realisticEye);if(!active||!realisticEye)realisticCameraOpen=false;model?.classList.toggle('pc-human-camera-open',active&&realisticEye&&realisticCameraOpen);
  normal.hidden=active;canvas.hidden=!active;
+ const close=$('[data-pc-drawer-close]',root),drawer=$('#pcEditorDrawer',root);if(close&&drawer?.dataset?.panel==='model'){close.textContent=active&&realisticEye?'← Atrás':'Cerrar ×';close.setAttribute('aria-label',active&&realisticEye?'Volver a la maqueta 3D':'Cerrar vista 3D')}
  if(eye){eye.hidden=!active;eye.setAttribute('aria-pressed',String(realisticEye));eye.textContent=realisticEye?'Volver a maqueta':'Vista humana · 1,58 m'}
  const walk=$('#pcEyeWalk',root);if(walk&&(!active||!realisticEye)){walk.hidden=true;stopEyeWalk()}
  if(hint&&!active)hint.textContent='';realisticEditControls(active);
@@ -3840,6 +3848,7 @@ function openEditorDrawer(kind){
  if(kind==='properties'&&!selected){status('Selecciona una pieza para ver sus medidas.');return}
  if(!drawer.hidden&&drawer.dataset.panel===kind){closeEditorDrawer();return}
  drawer.dataset.panel=kind;drawer.hidden=false;
+ const close=$('[data-pc-drawer-close]',drawer);if(close){close.textContent='Cerrar ×';close.setAttribute('aria-label','Cerrar panel')}
  $('#pcDrawerTitle',root).textContent=drawerNames[kind];
  $$('[data-pc-panel]',drawer).forEach(p=>p.hidden=p.dataset.pcPanel!==kind);
  $$('[data-pc-drawer]',root).forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.pcDrawer===kind)));
@@ -3857,7 +3866,7 @@ window.LQDDPlanBack=()=>{
  const panel=$('#planCreatorPanel');
  if(!root?.isConnected||!current||!panel?.open||projectId!==window.LQDDPlanCreatorProjectId?.())return false;
  const drawer=$('#pcEditorDrawer',root);
- if(drawer&&!drawer.hidden){modelGesture=null;closeEditorDrawer();draw();return true}
+ if(drawer&&!drawer.hidden){if(drawer.dataset.panel==='model'&&returnToModelOverview())return true;modelGesture=null;closeEditorDrawer();draw();return true}
  if(!checkpoint(true)){status('No se pudo proteger el borrador. Guarda el plano antes de salir.',true);return true}
  drag=null;pending=null;modelGesture=null;setTool('select');
  root.classList.remove('pc-expanded');updateFullscreenButton();panel.open=false;
@@ -4144,7 +4153,7 @@ function onClick(e){
  if(b.hasAttribute('data-pc-scan-review'))return reviewScan();
  if(b.hasAttribute('data-pc-background-toggle'))return toggleOriginalReference();
 
- if(b.hasAttribute('data-pc-drawer-close'))return closeEditorDrawer();
+ if(b.hasAttribute('data-pc-drawer-close')){if($('#pcEditorDrawer',root)?.dataset?.panel==='model'&&returnToModelOverview())return;return closeEditorDrawer()}
  if(b.hasAttribute('data-pc-room-overlay'))return setRoomOverlay(!roomOverlay);
  if(b.matches('[data-pc-template],[data-pc-place-element],[data-pc-trace-kind],[data-pc-trace],[data-pc-detect],[data-pc-tool]'))closeEditorDrawer();
  if(b.hasAttribute('data-pc-tech-image')||b.hasAttribute('data-pc-tech-print')){return exportTechnical(b.hasAttribute('data-pc-tech-print'))}
@@ -4170,7 +4179,7 @@ function onClick(e){
  if(b.dataset.pcRealCatalog)return chooseRealisticCatalog(b.dataset.pcRealCatalog);
  if(b.dataset.pcWallColor&&realisticEdit==='paint'){setWallBrush(b.dataset.pcWallColor);return applyWallBrush()}
   if(b.dataset.pcRealEdit)return realisticAction(b.dataset.pcRealEdit);
-  if(b.hasAttribute('data-pc-realistic-eye')){stopEyeWalk();realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticEye=!realisticEye;modelView={zoom:1,x:0,y:0};drawModel();return}
+  if(b.hasAttribute('data-pc-realistic-eye')){if(returnToModelOverview())return;stopEyeWalk();realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticEye=true;modelView={zoom:1,x:0,y:0};drawModel();return}
  if(b.dataset.pcModelMode){realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticEye=false;realisticRequest++;modelMode=b.dataset.pcModelMode;modelView={zoom:1,x:0,y:0};modelYaw=modelMode==='top'?0:45;modelPitch=52;refreshModelControls();drawModel();return}
  if(b.dataset.pcModelZoom){const action=b.dataset.pcModelZoom;modelView=action==='reset'?{zoom:1,x:0,y:0}:modelZoomAt(modelView,modelView.zoom*(action==='in'?1.3:1/1.3));drawModel();return}
  if(b.dataset.pcModelTurn!==undefined){modelYaw=(modelYaw+Number(b.dataset.pcModelTurn)+360)%360;drawModel();return}
