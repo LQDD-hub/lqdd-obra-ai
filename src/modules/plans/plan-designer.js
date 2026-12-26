@@ -3,7 +3,46 @@
 'use strict';
 const kinds={livingKitchen:['Salón-cocina','#e5d7c0'],living:['Salón','#e6dac5'],kitchen:['Cocina','#d3e6de'],bathroom:['Cuarto de baño','#d6e8f4'],bedroom:['Dormitorio','#e3dcf4'],storage:['Trastero','#eadfd1'],laundry:['Lavadero','#d9e3df'],hall:['Pasillo / recibidor','#e8e8e3'],office:['Despacho','#dce9e7'],dining:['Comedor','#f0dfc8'],terrace:['Terraza / patio','#f1e4cb'],other:['Sin definir','#e8ebee']};
 const styles=[{id:'comfort',name:'Cómoda',info:'Muebles principales y zona libre para circular.'},{id:'space',name:'Espaciosa',info:'Piezas más compactas y menos muebles.'},{id:'storage',name:'Más almacenamiento',info:'Prioriza armarios y almacenamiento si caben.'},{id:'family',name:'Familiar',info:'Zona de estar, comedor y equipamiento más completo cuando hay espacio.'}];
+// Independent finish themes: the functional layout profiles remain unchanged.
+const themes={
+ modern:{name:'Moderno',floor:'oak',wet:'porcelainGrey',wall:'#f4f1ed',accent:'woodLight',accentColor:'#cfb48c',wood:'#b38b62',fabric:'#c1bcb3',extras:['nightstand','floorLamp','plant']},
+ minimal:{name:'Minimalista',floor:'microcement',wet:'microcementGrey',wall:'#f7f6f2',accent:'matte',accentColor:'#d6d1c9',wood:'#c9b9a2',fabric:'#dedbd4',extras:['nightstand']},
+ industrial:{name:'Industrial',floor:'microcementGrey',wet:'slate',wall:'#e3ded7',accent:'brick',accentColor:'#a96d56',wood:'#795d42',fabric:'#626971',extras:['floorLamp','nightstand','plant']},
+ nordic:{name:'Nórdico',floor:'oakWhite',wet:'porcelainCream',wall:'#faf8f3',accent:'woodWhite',accentColor:'#dfd2bd',wood:'#d0b38b',fabric:'#c8c0b3',extras:['nightstand','floorLamp','plant']},
+ luxury:{name:'Lujo contemporáneo',floor:'herringbone',wet:'marbleWhite',wall:'#ede5db',accent:'fabric',accentColor:'#a9957d',wood:'#77563e',fabric:'#b6a18b',extras:['nightstand','floorLamp','plant']}
+};
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function parseRoomDimensions(text){
+ const words={cero:0,uno:1,una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veinticinco:25,cincuenta:50,setenta:70};
+ let t=norm(text).replace(/(\d),(\d)/g,'$1.$2').replace(/\b(cincuenta|veinticinco|setenta y cinco)\s+centimetros?\b/g,(_,v)=>v==='cincuenta'?'0.50':v==='veinticinco'?'0.25':'0.75');
+ t=t.replace(new RegExp('\\b('+Object.keys(words).join('|')+')\\b','g'),m=>String(words[m]));
+ t=t.replace(/(\d+)\s*(?:metros?\s*)?y\s*(?:medio|media)\b/g,'$1.5').replace(/(\d+)\s*(?:metros?\s*)?y\s*(?:cuarto)\b/g,'$1.25')
+ .replace(/(\d+)\s*(?:coma|punto|con)\s*(\d+)\b/g,'$1.$2');
+ const labels=[['right','derecha'],['left','izquierda'],['front','enfrente|frente|delantera|ancho'],['back','atras|trasera|fondo'],['height','altura|alto']];
+ const combined=new RegExp('\\b('+labels.map(x=>x[1]).join('|')+')\\b','g'),matches=[...t.matchAll(combined)],result={};
+ const numeric=/\b(\d+(?:\.\d+)?)\b/;
+ for(let i=0;i<matches.length;i++){const m=matches[i],key=labels.find(x=>new RegExp('^('+x[1]+')$').test(m[0]))[0],end=matches[i+1]?.index??t.length;
+  const after=t.slice(m.index+m[0].length,end).split(/[;,]/)[0],before=t.slice(i?matches[i-1].index+matches[i-1][0].length:0,m.index).split(/[;,.](?!\d)/).at(-1);
+  const a=after.match(numeric),b=before.match(numeric);if(a||b)result[key]=Number((a||b)[1]);
+ }
+ return result;
+}
+function rectangularRoomSpec(input){
+ const {right,left,front,back,height,thickness}=input;
+ if(![right,left,front,back,height,thickness].every(Number.isFinite)||[right,left,front,back].some(v=>v<.6||v>30)||height<1.5||height>8||thickness<.05||thickness>.6)throw Error('Comprueba las medidas: paredes de 0,60 a 30 m, altura de 1,50 a 8 m y grosor de 0,05 a 0,60 m.');
+ if(Math.abs(right-left)>.005||Math.abs(front-back)>.005)throw Error('Las paredes opuestas no coinciden. Para un recinto irregular usa el editor de trazado y comprueba sus ángulos.');
+ const w=(front+back)/2,d=(right+left)/2,t=thickness,points=[[-t/2,-t/2],[w+t/2,-t/2],[w+t/2,d+t/2],[-t/2,d+t/2]];
+ const walls=points.map((a,i)=>{const b=points[(i+1)%4];return {id:'room-wall-'+i,kind:'wall',x1:a[0],y1:a[1],x2:b[0],y2:b[1],thickness:t,height}});
+ const sideIndex={front:0,right:1,back:2,left:3},openings=[];
+ for(const raw of input.openings||[]){if(!raw.side)continue;const i=sideIndex[raw.side],wall=walls[i],length=i%2?d:w;
+  const {type,width,height:oh,sill=0}=raw,offset=raw.offset==null?length/2:raw.offset;
+  if(!wall||!['door','window'].includes(type)||![width,oh,sill,offset].every(Number.isFinite)||width<.3||oh<.3||sill<0||oh+sill>height+.00001||offset-width/2<.05||offset+width/2>length-.05)throw Error('Revisa la posición y medidas de '+(type==='door'?'la puerta':'la ventana')+'.');
+  const o={wallId:wall.id,type,t:(offset+t/2)/(length+t),width,height:oh,sill:type==='door'?0:sill,right:false,outside:false,swingAngle:90};
+  if(openings.some(q=>q.wallId===o.wallId&&Math.abs(q.t-o.t)*(length+t)<(q.width+width)/2+.05))throw Error('La puerta y la ventana se solapan.');
+  openings.push(o);
+ }
+ return {walls,openings,width:w,depth:d,height,area:w*d};
+}
 function labelType(s){s=norm(s);const kitchen=/\b(cocina|kitchen)\b/.test(s),living=/\b(salon|estar|living|sala|comedor|dining)\b/.test(s);if(kitchen&&living)return 'livingKitchen';if(kitchen)return 'kitchen';if(/\b(bano|aseo|wc|bathroom|toilet)\b/.test(s))return 'bathroom';if(/\b(dormitorio|habitacion|bedroom|dorm\.?|hab\.?)\b/.test(s))return 'bedroom';if(/\b(salon|estar|living|sala)\b/.test(s))return 'living';if(/\b(lavadero|lavanderia|laundry)\b/.test(s))return 'laundry';if(/\b(trastero|almacen|despensa|vestidor|storage)\b/.test(s))return 'storage';if(/\b(pasillo|recibidor|hall|distribuidor|entrada|corredor)\b/.test(s))return 'hall';if(/\b(despacho|estudio|office)\b/.test(s))return 'office';if(/\b(comedor|dining)\b/.test(s))return 'dining';if(/\b(terraza|balcon|patio|terrace|balcony)\b/.test(s))return 'terrace';return null}
 function inside(p,pts){let hit=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)hit=!hit}return hit}
 function bounds(pts){const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);return{left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}}
@@ -66,6 +105,7 @@ function relationshipCost(o,items){
  if(o.type==='sofa'){const tv=nearest(['tv']);if(tv){const a=facing(o,tv),b=facing(tv,o);if(a<.68||b<.68)return Infinity;return Math.abs(d(tv)-2.5)*.8+(2-a-b)*4}}
  if(o.type==='armchair'){const tv=nearest(['tv']),sofa=nearest(['sofa']);if(tv&&facing(o,tv)<.50)return Infinity;if(sofa)return Math.abs(d(sofa)-1.65)*1.5+(tv?(1-facing(o,tv))*2:0)}
  if(o.type==='coffeeTable'){const sofa=nearest(['sofa']),tv=nearest(['tv']);if(!sofa)return Infinity;const face=facing(sofa,o);if(face<.75||tv&&d(tv)>Math.hypot(tv.x-sofa.x,tv.y-sofa.y))return Infinity;return Math.abs(d(sofa)-(sofa.depth/2+o.depth/2+.38))*5+(1-face)*3}
+ if(o.type==='nightstand'){const bed=nearest(['bed','singleBed']);if(!bed)return Infinity;const a=(bed.angle||0)*Math.PI/180,dx=o.x-bed.x,dy=o.y-bed.y,x=dx*Math.cos(a)+dy*Math.sin(a),y=-dx*Math.sin(a)+dy*Math.cos(a);return Math.abs(Math.abs(x)-(bed.width+o.width)/2-.12)*8+Math.abs(y+bed.depth*.34)*6}
  if(o.type==='chair'){const table=nearest(['table','roundTable']);if(!table)return Infinity;const face=facing(o,table);if(face<.82)return Infinity;const a=(table.angle||0)*Math.PI/180,dx=o.x-table.x,dy=o.y-table.y,x=Math.abs(dx*Math.cos(a)+dy*Math.sin(a)),y=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a));const gap=Math.hypot(Math.max(0,x-table.width/2),Math.max(0,y-table.depth/2));if(gap>o.depth/2+.40)return Infinity;return Math.abs(gap-(o.depth/2+.10))*7+(1-face)*3}
  if(kitchenTypes.includes(o.type)){const unit=nearest(kitchenTypes);if(unit){const a=frontOf(o),b=frontOf(unit),parallel=a.x*b.x+a.y*b.y;return Math.abs(d(unit)-(o.width+unit.width)/2-.06)*5+(parallel<.8?.6:0)}}
  return 0;
@@ -82,6 +122,10 @@ function candidatePositions(room,o,profile,index){
 }
 function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements||[]).filter(o=>!o.designerGenerated),wallObstacles=plan.walls.map(wallBox),doors=openingBoxes(plan),furniture=[],unplaced=[],count={};
  for(const room of rooms){const type=room.type,recipe=[...(recipes[type]?.[profile.id]||[])],b=bounds(room.points);const inRoom=existing.filter(o=>inside(o,room.points)&&!catalog[o.type]?.[6]);
+ if(profile.theme&&themes[profile.theme]){
+  const extras=themes[profile.theme].extras.filter(t=>t==='nightstand'?type==='bedroom':['bedroom','living','livingKitchen','dining','office'].includes(type));
+  recipe.push(...extras.filter(t=>!recipe.includes(t)));
+ }
  if(type==='living'&&/comedor|dining/.test(norm(room.name)))recipe.push('table','chair','chair',...(profile.id==='family'?['chair','chair']:[]));
  const nearby=o=>{const radius=Math.hypot(o.width,o.depth)/2+.2;return o.x+radius>=b.left&&o.x-radius<=b.right&&o.y+radius>=b.top&&o.y-radius<=b.bottom};
  const localWalls=wallObstacles.filter(nearby),localExisting=existing.filter(o=>!catalog[o.type]?.[6]&&nearby(o));
@@ -186,8 +230,8 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
 function generate(plan,rooms,catalog){return styles.map(s=>makeProposal(plan,rooms,catalog,s))}
 // A direct layout changes only the chosen rooms. Other generated furnishings
 // are retained as obstacles, just like manually placed items.
-function furnish(plan,rooms,catalog,styleId,roomKey=''){
- const profile=styles.find(s=>s.id===styleId);if(!profile)return null;
+function furnish(plan,rooms,catalog,styleId,roomKey='',theme=''){
+ const base=styles.find(s=>s.id===styleId),profile=base&&{...base,theme:themes[theme]?theme:''};if(!profile)return null;
  const chosen=rooms.filter(r=>(!roomKey||r.key===roomKey)&&r.type!=='other'&&r.type!=='hall');
  const scoped=rooms.filter(r=>!roomKey||r.key===roomKey),keys=new Set(scoped.map(r=>r.key));
  const belongs=o=>scoped.some(r=>inside(o,r.points))||keys.has(o.designerRoom)&&!rooms.some(r=>!keys.has(r.key)&&inside(o,r.points));
@@ -197,6 +241,6 @@ function furnish(plan,rooms,catalog,styleId,roomKey=''){
  for(const o of plan.elements||[])if(o.designerGenerated&&belongs(o)&&!kept.includes(o)&&!chosen.some(r=>proposal.count[r.key]&&(inside(o,r.points)||r.key===o.designerRoom))&&chosen.some(r=>(inside(o,r.points)||r.key===o.designerRoom)&&(recipes[r.type]?.[profile.id]||[]).includes(o.type)))kept.push(o);
  return {...proposal,kept,skippedRooms:rooms.filter(r=>(!roomKey||r.key===roomKey)&&r.type==='other')};
 }
-const api={kinds,styles,labelType,inside,roomLabelAt,identify:recognize,generate,furnish,overlaps,polygonFits,openingBoxes,getCorners};
+const api={kinds,styles,themes,parseRoomDimensions,rectangularRoomSpec,labelType,inside,roomLabelAt,identify:recognize,generate,furnish,overlaps,polygonFits,openingBoxes,getCorners};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else host.LQDDPlanDesigner=api;
 })(typeof window!=='undefined'?window:{});

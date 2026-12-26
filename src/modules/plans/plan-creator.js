@@ -6,7 +6,7 @@ let panX=0,panY=0,pinch=null,toolTap=null;
 let roomOverlay=false;
 let controlZoom=1;
 let scanPlanId='',scanActiveId='',scanZoom=false;
-let modelViewPlanId='',modelView={zoom:1,x:0,y:0},modelMode='interior',modelRoomKey='',modelFurnishStyle='comfort';
+let modelViewPlanId='',modelView={zoom:1,x:0,y:0},modelMode='interior',modelRoomKey='',modelFurnishStyle='comfort',modelTheme='';
 let root=null,projectId='',plans=[],current=null,pending=null,tool='select',scale=64,drag=null,selected=null,undoStack=[],redoStack=[],snapEnabled=true,snapStep=.1,recognition=null,doorSliderActive=false;
 const uid=()=> 'pc-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -800,7 +800,14 @@ function visualElementFaces(o,detail=true){
  if(['island','vanity','rectangularShower','bidet'].includes(o.type))return visualElementFaces({...o,type:({island:'counter',vanity:'basin',rectangularShower:'shower',bidet:'basin'})[o.type]},detail);
  const w=o.width,d=o.depth,h=o.height,out=[],N=detail?20:12;
  const v=(x,y,z)=>({...elementPoint(o,x,y),z});
- const face=(points,color,material='matte',alpha=1)=>out.push({points,color,material,alpha});
+ const theme=window.LQDDPlanDesigner?.themes?.[o.designTheme];
+ const face=(points,color,material='matte',alpha=1)=>{
+  const tone=theme?.[material];if(tone&&/^#[a-f0-9]{6}$/i.test(color)&&['wood','fabric'].includes(material)){
+   const n=parseInt(color.slice(1),16),l=.2126*(n>>16)+.7152*((n>>8)&255)+.0722*(n&255);
+   if(l<235&&l>65){const base=parseInt(tone.slice(1),16),factor=Math.max(.56,Math.min(1.34,l/165));color='#'+[base>>16,(base>>8)&255,base&255].map(v=>Math.min(255,Math.round(v*factor)).toString(16).padStart(2,'0')).join('')}
+  }
+  out.push({points,color,material,alpha});
+ };
  // Aro con esquinas redondeadas, con el mismo número de vértices que una elipse.
  function ring(cx,cy,width,depth,z,round=1){
   const pts=[],n=N/4,r=Math.min(width,depth)*Math.max(0,Math.min(1,round))/2;
@@ -1988,10 +1995,11 @@ function initialModelMode(plan){return elements(plan).some(o=>!elementInfo(o)[6]
 function refreshModelControls(){
  if(!root||!current)return;
  const rooms=enclosures(current.walls),select=$('#pcModelRoom',root);
- if(modelViewPlanId!==current.id){realisticOverviewEdit=false;overviewCamera=null;realisticEye=false;modelViewPlanId=current.id;modelView={zoom:1,x:0,y:0};modelRoomKey='';modelFurnishStyle='comfort';modelMode=initialModelMode(current);modelYaw=45;modelPitch=52}
+ if(modelViewPlanId!==current.id){realisticOverviewEdit=false;overviewCamera=null;realisticEye=false;modelViewPlanId=current.id;modelView={zoom:1,x:0,y:0};modelRoomKey='';modelFurnishStyle='comfort';modelTheme=current.roomThemes?.['']||'';modelMode=initialModelMode(current);modelYaw=45;modelPitch=52}
  if(!rooms.some(r=>r.key===modelRoomKey))modelRoomKey='';
  if(select){select.innerHTML='<option value="">Toda la planta</option>'+rooms.map((r,i)=>'<option value="'+safe(r.key)+'">'+safe(roomName(r,i))+'</option>').join('');select.value=modelRoomKey;select.disabled=!rooms.length}
  const style=$('#pcModelFurnishStyle',root);if(style){style.value=current.roomFurnishStyles?.[modelRoomKey]||modelFurnishStyle;modelFurnishStyle=style.value||'comfort'}
+ const theme=$('#pcModelTheme',root);if(theme){theme.value=modelTheme;modelTheme=theme.value}
  const action=$('[data-pc-model-furnish]',root);if(action){action.disabled=!rooms.length;action.textContent=modelRoomKey?'Amueblar estancia':'Amueblar toda la planta'}
  for(const b of $$('[data-pc-model-mode]',root))b.setAttribute('aria-pressed',String(b.dataset.pcModelMode===modelMode));
 }
@@ -3726,11 +3734,79 @@ function generateDesigner(){
  const button=$('[data-pc-design-generate]',root),signature=designerKey(),plan=structuredCopy(physicalPlan(current));button.disabled=true;button.textContent='Calculando…';
  setTimeout(()=>{if(!root?.isConnected)return;if(signature!==designerKey()){renderDesigner();return}try{designProposals=api.generate(plan,rooms,elementCatalog);designSignature=signature;renderDesigner();status('Cuatro modelos amueblados calculados. Elige el que más te guste.')}catch{button.disabled=false;button.textContent='Generar 4 modelos amueblados';status('No se pudieron calcular las propuestas. Revisa las estancias.',true)}},20);
 }
+function applyRoomTheme(plan,rooms,themeId){
+ const theme=window.LQDDPlanDesigner?.themes?.[themeId];if(!theme)return;
+ const chosen=new Set(rooms.map(r=>r.key)),all=enclosures(plan.walls),wallPieces=realisticWallPieces(modelGeometry(plan).boxes,all,plan);
+ plan.roomThemes??={};plan.roomFinishes??={};plan.wallDecorFaces??={};
+ for(const room of rooms){
+  if(!chosen.has(room.key)||!all.some(r=>r.key===room.key))continue;
+  const wet=['kitchen','bathroom','laundry'].includes(room.type),faces=wallPieces.flatMap(box=>Object.values(box.wallFaces||{}).filter(f=>f.roomKey===room.key).map(f=>({...f,length:Math.hypot(box.b.x-box.a.x,box.b.y-box.a.y)})));
+  const lengths=new Map();for(const f of faces)lengths.set(f.wallId,(lengths.get(f.wallId)||0)+f.length);
+  const accent=[...lengths].sort((a,b)=>b[1]-a[1])[0]?.[0];
+  plan.roomThemes[room.key]=themeId;plan.roomFinishes[room.key]=room.type==='terrace'?'deck':wet?theme.wet:theme.floor;
+  for(const f of faces)plan.wallDecorFaces[f.key]={color:f.wallId===accent?theme.accentColor:theme.wall,material:wet?'largeTile':f.wallId===accent?theme.accent:'matte'};
+ }
+}
+function createMetricRoom(input){
+ const api=window.LQDDPlanDesigner,spec=api.rectangularRoomSpec(input),type=api.kinds[input.type]?input.type:'other';
+ const plan=fresh(String(input.name||api.kinds[type][0]).trim().slice(0,70)||'Estancia');
+ plan.walls=spec.walls.map(w=>({...w,id:uid()}));plan.openings=spec.openings.map(o=>({...o,id:uid(),wallId:plan.walls[spec.walls.findIndex(w=>w.id===o.wallId)].id}));
+ const r=enclosures(plan.walls)[0],inner=r&&roomInterior(r,plan.walls);if(!inner||Math.abs(inner.area-spec.area)>.001)throw Error('No se pudo comprobar la superficie interior. Revisa las medidas.');
+ plan.floorInside=true;plan.roomNames={[r.key]:plan.name};plan.roomUses={[r.key]:type};plan.roomUseOverrides={[r.key]:type};plan.layers={objects:true};
+ plan.drawingSettings={pcThickness:input.thickness,pcDefaultHeight:input.height};plan.roomFurnishStyles={[r.key]:'comfort','':'comfort'};
+ let omitted=[];
+ if(input.furnish&&type!=='other'&&type!=='hall'){
+  const rooms=api.identify(plan,[r]),proposal=api.furnish(physicalPlan(plan),rooms,elementCatalog,'comfort',r.key,input.theme);
+  if(proposal){plan.elements=proposal.items.map(o=>({...o,id:uid(),designTheme:input.theme||''}));omitted=proposal.unplaced}
+ }
+ if(input.theme&&api.themes[input.theme]){applyRoomTheme(plan,[{...r,type}],input.theme);plan.roomThemes['']=input.theme}
+ return {plan,area:inner.area,omitted};
+}
+function roomBuilderPanel(){
+ const api=window.LQDDPlanDesigner;if(!api?.themes)return '<p>Actualiza la aplicación para utilizar el creador de estancias.</p>';
+ const sides='<option value="">Sin hueco</option><option value="front">Enfrente</option><option value="right">Derecha</option><option value="back">Atrás</option><option value="left">Izquierda</option>';
+ const measurement=(id,label,placeholder)=>'<label>'+label+' (m)<input id="'+id+'" type="number" step=".01" min=".05" inputmode="decimal" placeholder="'+placeholder+'"></label>';
+ const opening=(key,label,width,h,sill)=>'<details class="pc-room-opening"><summary>'+label+'</summary><label>Pared<select id="pcRoom'+key+'Side">'+sides+'</select></label><div class="pc-room-measures"><label>Ancho (m)<input id="pcRoom'+key+'Width" type="number" step=".01" value="'+width+'"></label><label>Alto (m)<input id="pcRoom'+key+'Height" type="number" step=".01" value="'+h+'"></label><label>Centro del hueco desde esquina inicial (m)<input id="pcRoom'+key+'Offset" type="number" step=".01" placeholder="Centrado"></label>'+(sill!==null?'<label>Alféizar (m)<input id="pcRoom'+key+'Sill" type="number" step=".01" value="'+sill+'"></label>':'')+'</div></details>';
+ return '<section class="pc-room-builder"><label>Nombre de la estancia<input id="pcRoomBuildName" placeholder="Mi dormitorio" maxlength="70"></label><label>Uso<select id="pcRoomBuildType">'+Object.entries(api.kinds).map(([k,v])=>'<option value="'+k+'" '+(k==='bedroom'?'selected':'')+'>'+safe(v[0])+'</option>').join('')+'</select></label><label>Dicta o escribe las medidas<textarea id="pcRoomBuildText" rows="3" placeholder="Derecha 2,50, enfrente 3,50, izquierda 2,50, atrás 3,50, alto 2,50"></textarea></label><div class="pc-menu-pair"><button type="button" class="small-button" data-pc-room-voice>🎙 Dictar</button><button type="button" class="small-button" data-pc-room-parse>Leer medidas</button></div><p class="field-help">Revisa las medidas interiores antes de crear el plano.</p><div class="pc-room-measures">'+measurement('pcRoomRight','Derecha','2,50')+measurement('pcRoomFront','Enfrente','3,50')+measurement('pcRoomLeft','Izquierda','2,50')+measurement('pcRoomBack','Atrás','3,50')+measurement('pcRoomHeight','Altura','2,50')+'<label>Grosor muro (m)<input id="pcRoomThickness" type="number" step=".01" value=".15"></label></div><small class="field-help">Rectangular: las paredes opuestas deben coincidir. Huecos opcionales; mide el centro desde la esquina siguiendo el sentido enfrente → derecha → atrás → izquierda.</small>'+opening('Door','Puerta',.82,2.1,null)+opening('Window','Ventana',1.2,1.1,.9)+'<label>Estilo<select id="pcRoomBuildTheme"><option value="">Sin decoración automática</option>'+Object.entries(api.themes).map(([k,t])=>'<option value="'+k+'" '+(k==='modern'?'selected':'')+'>'+safe(t.name)+'</option>').join('')+'</select></label><label class="pc-snap-toggle"><input id="pcRoomBuildFurnish" type="checkbox" checked> Amueblar automáticamente</label><p class="field-help">Se crea un plano independiente y editable. Puedes añadir más huecos, materiales y muebles después.</p><button type="button" class="primary-button" data-pc-room-create>Crear estancia y ver 3D</button><p id="pcRoomBuildStatus" role="status"></p></section>';
+}
+function roomBuildMessage(t,error=false){const n=$('#pcRoomBuildStatus',root);if(n){n.textContent=t;n.style.color=error?'#ff9b86':''}}
+function readRoomBuildText(){
+ const api=window.LQDDPlanDesigner,v=api.parseRoomDimensions($('#pcRoomBuildText',root).value),fields={right:'Right',front:'Front',left:'Left',back:'Back',height:'Height'};
+ for(const [k,id] of Object.entries(fields))if(Number.isFinite(v[k]))$('#pcRoom'+id,root).value=v[k];
+ roomBuildMessage(Object.keys(v).length?'Medidas leídas: '+Object.keys(v).length+' de 5. Confirma los campos.':'No se encontraron medidas claras. Escribe o dicta cada pared y la altura.',!Object.keys(v).length);
+}
+function startRoomVoice(button){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech)return roomBuildMessage('Dictado no disponible. Escribe las medidas o rellena los campos.',true);
+ if(recognition){recognition.stop();recognition=null;if(button.textContent==='Parar'){button.textContent='🎙 Dictar';return}}
+ const input=$('#pcRoomBuildText',root),r=new Speech();recognition=r;r.lang='es-ES';r.continuous=true;r.interimResults=true;let final='';
+ r.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const text=e.results[i][0].transcript;if(e.results[i].isFinal)final+=' '+text;else interim+=text}input.value=(final+' '+interim).trim()};
+ r.onerror=e=>roomBuildMessage('Micrófono: '+(e.error||'no disponible')+'. Puedes escribir las medidas.',true);
+ r.onend=()=>{if(recognition===r)recognition=null;if(button.isConnected){button.textContent='🎙 Dictar';if(input.value.trim())readRoomBuildText()}};
+ try{r.start();button.textContent='Parar';roomBuildMessage('Te escucho. Dicta cada pared y la altura.')}catch{recognition=null;roomBuildMessage('No se pudo abrir el micrófono.',true)}
+}
+function submitRoomBuilder(button){
+ const n=id=>{const value=$('#pcRoom'+id,root).value.trim();return value===''?NaN:Number(value)},value=id=>$('#pcRoom'+id,root).value;
+ const opening=(key,type)=>({type,side:value(key+'Side'),width:n(key+'Width'),height:n(key+'Height'),offset:value(key+'Offset')===''?null:n(key+'Offset'),sill:type==='door'?0:n(key+'Sill')});
+ const input={name:value('BuildName'),type:value('BuildType'),theme:value('BuildTheme'),furnish:$('#pcRoomBuildFurnish',root).checked,right:n('Right'),left:n('Left'),front:n('Front'),back:n('Back'),height:n('Height'),thickness:n('Thickness'),openings:[opening('Door','door'),opening('Window','window')]};
+ try{window.LQDDPlanDesigner.rectangularRoomSpec(input)}catch(e){return roomBuildMessage(e.message,true)}
+ if(!keepBeforeSwitch())return;
+ const initial=current,project=projectId;button.disabled=true;roomBuildMessage('Creando estancia y comprobando encaje…');
+ setTimeout(()=>{
+  if(!button.isConnected||current!==initial||projectId!==project)return;
+  try{
+   const result=createMetricRoom(input);current=result.plan;
+   if(!persist()){current=initial;return roomBuildMessage('No se pudo guardar la estancia.',true)}
+   undoStack=[];redoStack=[];selected=null;roomOverlay=true;pickFilter='all';render();fitPlan();refreshModelControls();modelMode='realistic';openEditorDrawer('model');
+   furnishNotice('Estancia guardada · '+fmt(result.area)+' m² útiles · '+current.elements.length+' elementos.'+(result.omitted.length?' '+result.omitted.length+' piezas no cabían y se omitieron.':''));
+  }catch(e){current=initial;roomBuildMessage(e.message||'No se pudo crear la estancia.',true)}
+  finally{if(button.isConnected)button.disabled=false}
+ },25);
+}
 function furnishNotice(message,error=false){const n=$('#pcModelFurnishStatus',root);if(n){n.textContent=message;n.style.color=error?'#ff9b86':''}status(message,error)}
 function furnishModel(button){
  if(!ensureCalibrated()){showScanReview();return}
  if(pending)finishPiece();
- const api=window.LQDDPlanDesigner,rooms=designerRooms(),scope=modelRoomKey,style=modelFurnishStyle;
+ const api=window.LQDDPlanDesigner,rooms=designerRooms(),scope=modelRoomKey,style=modelFurnishStyle,theme=modelTheme;
  if(!api?.furnish||!rooms.length)return furnishNotice('Cierra al menos una estancia.',true);
  if(current.scanReview?.pending){showScanReview();return furnishNotice('Confirma primero los muros y huecos del reconocimiento.',true)}
  if(rooms.length>35||current.walls.length>1000)return furnishNotice('Plano grande: divide el trabajo por zonas.',true);
@@ -3740,19 +3816,20 @@ function furnishModel(button){
  button.disabled=true;button.textContent='Amueblando…';furnishNotice('Colocando los muebles de '+(scope?chosen[0].name:'toda la planta')+'…');
  setTimeout(()=>{
   try{
-   if(!root?.isConnected||current?.id!==active||projectId!==project||designerKey()!==signature||scope!==modelRoomKey||style!==modelFurnishStyle)return;
-   const proposal=api.furnish(physicalPlan(current),rooms,elementCatalog,style,scope);
-   if(!proposal||!proposal.items.length)return furnishNotice('No se han encontrado muebles nuevos que encajen. Se conserva lo que ya hay.',true);
+   if(!root?.isConnected||current?.id!==active||projectId!==project||designerKey()!==signature||scope!==modelRoomKey||style!==modelFurnishStyle||theme!==modelTheme)return;
+   const proposal=api.furnish(physicalPlan(current),rooms,elementCatalog,style,scope,theme);
+   if(!proposal||(!proposal.items.length&&!theme))return furnishNotice('No se han encontrado muebles nuevos que encajen. Se conserva lo que ya hay.',true);
    const previous=current,previousUndo=undoStack.slice(),previousRedo=redoStack.slice();
    snapshot();current=structuredCopy(previous);
-   current.elements=[...proposal.kept,...proposal.items.map(o=>({...o,id:uid()}))];
+   current.elements=proposal.items.length?[...proposal.kept,...proposal.items.map(o=>({...o,id:uid(),designTheme:theme||''}))]:elements(previous);
+   if(theme){applyRoomTheme(current,chosen.filter(r=>!['other','hall'].includes(r.type)),theme);if(!scope)current.roomThemes['']=theme}
    current.roomNames??={};current.roomUses??={};current.roomFurnishStyles??={};
    for(const r of proposal.rooms){if(r.confirmed){current.roomNames[r.key]=r.name;current.roomUses[r.key]=r.type}current.roomFurnishStyles[r.key]=style}
    if(!scope)current.roomFurnishStyles['']=style;
    current.designColors=true;current.layers??={};current.layers.objects=true;current.modelCutaway=true;
    selected=null;designProposals=[];
    if(!persist()){current=previous;undoStack=previousUndo;redoStack=previousRedo;updateHistoryButtons();return}
-   const keepRealistic=modelMode==='realistic';modelMode='interior';modelYaw=45;modelPitch=52;if(keepRealistic)modelMode='realistic';modelView={zoom:1,x:0,y:0};
+   const keepRealistic=!!theme||modelMode==='realistic';modelMode='interior';modelYaw=45;modelPitch=52;if(keepRealistic)modelMode='realistic';modelView={zoom:1,x:0,y:0};
    refreshModelControls();renderSelection();draw();
    const omitted=proposal.unplaced.length,unknown=proposal.skippedRooms.length;
    furnishNotice('Amueblado y guardado · '+proposal.items.length+' muebles.'+(omitted?' Sin colocar: '+[...new Set(proposal.unplaced.map(o=>elementCatalog[o.type]?.[0]||o.type))].slice(0,5).join(', ')+(omitted>5?'…':'.'):'')+(unknown?' '+unknown+' estancias sin uso identificado.':'')+(chosen.some(r=>!r.confirmed&&r.type!=='other'&&r.type!=='hall')?' Revisa los usos sugeridos.':''));
@@ -3856,7 +3933,7 @@ function locateDiagnosticRoom(key){
  scale=Math.max(1,Math.min(150,(g.w-60)/Math.max(.15,right-left),(g.h-60)/Math.max(.15,bottom-top)));
  panX=-(left+right)*scale/2;panY=-(top+bottom)*scale/2;renderSelection();setRoomOverlay(true);status('Estancia localizada. Si falta una puerta, elige Puerta y toca su hueco.');
 }
-const drawerNames={checks:'Revisar plano',model:'Vista 3D · interiorismo',design:'Diseñador inteligente',review:'Revisar reconocimiento',templates:'Plantillas y trazado',furniture:'Mobiliario y elementos',pieces:'Seleccionar pieza',properties:'Medidas y propiedades',more:'Plano y exportación'};
+const drawerNames={checks:'Revisar plano',model:'Vista 3D · interiorismo',design:'Diseñador inteligente',review:'Revisar reconocimiento',templates:'Plantillas y trazado',roomBuilder:'Crear estancia por medidas',furniture:'Mobiliario y elementos',pieces:'Seleccionar pieza',properties:'Medidas y propiedades',more:'Plano y exportación'};
 function updateFullscreenButton(){
  const b=$('[data-pc-full]',root);if(!b)return;
  const expanded=root.classList.contains('pc-expanded');
@@ -3869,12 +3946,14 @@ function setEditorExpanded(on){
 function closeEditorDrawer(){
  releaseRealistic();realisticEye=false;
  const drawer=$('#pcEditorDrawer',root);if(!drawer)return;
+ if(drawer.dataset.panel==='roomBuilder'&&recognition){recognition.stop();recognition=null}
  drawer.hidden=true;$$('[data-pc-drawer]',root).forEach(b=>b.setAttribute('aria-expanded','false'));
 }
 function openEditorDrawer(kind){
  const drawer=$('#pcEditorDrawer',root);if(!drawer||!drawerNames[kind])return;
  if(kind==='properties'&&!selected){status('Selecciona una pieza para ver sus medidas.');return}
  if(!drawer.hidden&&drawer.dataset.panel===kind){closeEditorDrawer();return}
+ if(drawer.dataset.panel==='roomBuilder'&&recognition){recognition.stop();recognition=null}
  drawer.dataset.panel=kind;drawer.hidden=false;
  const close=$('[data-pc-drawer-close]',drawer);if(close){close.textContent='Cerrar ×';close.setAttribute('aria-label','Cerrar panel')}
  $('#pcDrawerTitle',root).textContent=drawerNames[kind];
@@ -4068,13 +4147,13 @@ function organizeWorkspace(){
  const picker=document.createElement('div');picker.className='pc-piece-picker';
  picker.append($('label[for="pcElementSelect"]',root),$('#pcElementSelect',root));panel('pieces').append(picker);
  move('pieces','.pc-pick-bar');
- move('templates','.pc-template-strip');
+ move('templates','.pc-template-strip');panel('templates').insertAdjacentHTML('afterbegin','<button type="button" class="primary-button" data-pc-drawer="roomBuilder">Crear estancia por medidas o voz</button>');panel('roomBuilder').innerHTML=roomBuilderPanel();
  const templateGrid=$('.pc-template-strip>div',panel('templates'));templateGrid.insertAdjacentHTML('beforeend','<button type="button" class="small-button" data-pc-template="circle"><span>○</span>Círculo</button><button type="button" class="small-button" data-pc-template="ellipse"><span>⬭</span>Óvalo</button><button type="button" class="small-button" data-pc-template="arc"><span>◠</span>Semicurva</button>');templateGrid.insertAdjacentHTML('afterend','<small class="field-help">Las figuras pueden compartir un muro: al encajar sus ejes, se dibuja y mide una sola vez. Las curvas son conjuntos de tramos cortos: ajusta ancho y fondo desde Medidas (diámetro para el círculo). Las cotas son aproximadas.</small>');move('templates','.pc-precision-tools');move('templates','.pc-session-tools');
  move('furniture','.pc-catalog-bar');panel('furniture').insertAdjacentHTML('beforeend','<button type="button" class="small-button" data-pc-drawer="design">Diseñar y amueblar</button>');panel('checks').innerHTML='<div id="pcPlanChecks"></div>';panel('furniture').insertAdjacentHTML('beforeend',customLibraryPanel());
  move('properties','#pcDoorQuick');move('properties','#pcInspector');move('model','#pcModelPanel');
  const modelPanel=panel('model');
  const oldCutaway=$('#pcModelCutaway',modelPanel);oldCutaway?.closest('label')?.remove();
- $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small></div>');
+ $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><label>Estilo decorativo<select id="pcModelTheme"><option value="">Conservar acabados</option>'+Object.entries(window.LQDDPlanDesigner?.themes||{}).map(([k,t])=>'<option value="'+safe(k)+'">'+safe(t.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small><button type="button" class="small-button pc-model-measure-all" data-pc-model-measure-all>Enviar mediciones del plano</button></div>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<button type="button" class="small-button pc-overview-edit-toggle" data-pc-overview-edit aria-pressed="false">Editar interiorismo</button><button type="button" class="small-button pc-realistic-eye" data-pc-realistic-eye hidden aria-pressed="false">Vista humana · 1,58 m</button><small id="pcRealisticNotice" class="field-help" role="status"></small>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<div id="pcRealisticStage"><canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-joystick-wrap"><button type="button" id="pcEyeJoystick" aria-label="Joystick de movimiento; también funciona con las teclas de flecha"><span class="pc-joy-arrow pc-joy-up" aria-hidden="true">▲</span><span class="pc-joy-arrow pc-joy-left" aria-hidden="true">◀</span><span class="pc-joy-arrow pc-joy-right" aria-hidden="true">▶</span><span class="pc-joy-arrow pc-joy-down" aria-hidden="true">▼</span><span class="pc-joystick-knob" aria-hidden="true"></span></button><span id="pcEyeJoystickLabel">Caminar</span></div><div class="pc-joystick-wrap"><button type="button" id="pcEyeLookJoystick" aria-label="Joystick para mirar y girar; también funciona con las teclas de flecha"><span class="pc-joy-arrow pc-joy-up" aria-hidden="true">▲</span><span class="pc-joy-arrow pc-joy-left" aria-hidden="true">◀</span><span class="pc-joy-arrow pc-joy-right" aria-hidden="true">▶</span><span class="pc-joy-arrow pc-joy-down" aria-hidden="true">▼</span><span class="pc-joystick-knob" aria-hidden="true"></span></button><span id="pcEyeLookLabel">Mirar</span></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div></div>');
  $('#pcRealisticStage',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><div class="pc-human-camera-basic" role="group" aria-label="Girar y ampliar vista 360 grados"><button type="button" class="small-button" data-pc-real-edit="camera-left" aria-label="Girar vista a la izquierda">↶</button><button type="button" class="small-button" data-pc-real-edit="camera-out" aria-label="Alejar vista">−</button><button type="button" class="small-button" data-pc-real-edit="camera-reset" aria-label="Ajustar vista"><span id="pcRealisticZoomLevel">100%</span></button><button type="button" class="small-button" data-pc-real-edit="camera-in" aria-label="Acercar vista">+</button><button type="button" class="small-button" data-pc-real-edit="camera-right" aria-label="Girar vista a la derecha">↷</button></div><div id="pcRealisticCatalogWrap" hidden><input type="hidden" id="pcRealisticCatalog" value=""><details id="pcRealisticCatalogMenu"><summary><span id="pcRealisticCatalogLabel">Elige un mueble</span></summary><div class="pc-real-catalog-scroll">'+realisticCatalogOptions()+'</div></details></div><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div><div class="pc-real-edit-size"><button type="button" class="small-button" data-pc-real-edit="size-down" aria-label="Reducir tamaño del mueble">− Tamaño</button><small id="pcRealisticSize" aria-label="Ancho, fondo y alto en metros"></small><button type="button" class="small-button" data-pc-real-edit="size-up" aria-label="Ampliar tamaño del mueble">+ Tamaño</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><div id="pcRealisticCameraPanel" hidden aria-label="Más opciones de vista"><button type="button" class="small-button" data-pc-model-image>Guardar imagen</button><button type="button" class="small-button pc-camera-exit" data-pc-real-edit="camera-exit">Volver a maqueta</button></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
@@ -4094,7 +4173,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v273</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v290</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -4124,8 +4203,9 @@ function onChange(e){
  if(['pcLintelRef','pcLintelSupport','pcLintelLength'].includes(id)){updateLintelFields(id==='pcLintelRef');return}
  if(id==='pcFloorFinish3D'){realisticEditMessage='Toca el suelo que quieras cambiar.';return realisticEditControls()}
  if(id==='pcRealisticCatalog'){realisticEditMessage='';realisticEditControls();return}
-  if(id==='pcModelRoom'){realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();if(modelMode!=='realistic')realisticEye=false;const notice=$('#pcModelFurnishStatus',root);if(notice)notice.textContent='';modelRoomKey=e.target.value;modelView={zoom:1,x:0,y:0};refreshModelControls();drawModel();return}
+  if(id==='pcModelRoom'){realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();if(modelMode!=='realistic')realisticEye=false;const notice=$('#pcModelFurnishStatus',root);if(notice)notice.textContent='';modelRoomKey=e.target.value;modelTheme=current.roomThemes?.[modelRoomKey]||'';modelView={zoom:1,x:0,y:0};refreshModelControls();drawModel();return}
  if(id==='pcModelFurnishStyle'){modelFurnishStyle=e.target.value;return}
+ if(id==='pcModelTheme'){modelTheme=e.target.value;return}
  if(id==='pcScanSelect'){selectScanGap(e.target.value);draw();return}
  if(e.target.dataset.pcDesignType){const r=e.target.dataset.pcDesignType;const kind=e.target.value;if(!window.LQDDPlanDesigner?.kinds[kind])return;snapshot();current.roomUses??={};current.roomUses[r]=kind;current.roomUseOverrides??={};current.roomUseOverrides[r]=kind;current.roomNames??={};current.roomNames[r]=window.LQDDPlanDesigner.kinds[kind][0];designProposals=[];renderDesigner();draw();return}
  if(e.target.dataset.pcDesignName){const r=e.target.dataset.pcDesignName;snapshot();current.roomNames??={};current.roomNames[r]=e.target.value.trim();current.roomUseOverrides??={};const use=window.LQDDPlanDesigner?.labelType(current.roomNames[r]);if(use)current.roomUseOverrides[r]=use;else delete current.roomUseOverrides[r];designProposals=[];renderDesigner();draw();return}
@@ -4166,6 +4246,14 @@ function onClick(e){
  if(b.dataset.pcCheckRoom)return locateDiagnosticRoom(b.dataset.pcCheckRoom);
  if(b.dataset.pcCheckId){closeEditorDrawer();selectElement(b.dataset.pcCheckKind,b.dataset.pcCheckId);return}
  if(b.dataset.pcDrawer)return openEditorDrawer(b.dataset.pcDrawer);
+ if(b.hasAttribute('data-pc-room-parse'))return readRoomBuildText();
+ if(b.hasAttribute('data-pc-room-voice'))return startRoomVoice(b);
+ if(b.hasAttribute('data-pc-room-create'))return submitRoomBuilder(b);
+ if(b.hasAttribute('data-pc-model-measure-all')){
+  if(!reviewScan()||!ensureCalibrated()||!current.walls.length)return;
+  const items=planMeasurements(current);if(!items.length)return;
+  if(confirm('Enviar muros, suelos, huecos y muebles de todo el plano a Mediciones. Revisa las cantidades y añade los precios en los módulos de materiales y presupuesto. ¿Continuar?')&&persist())alert(window.LQDDImportPlanMeasurements(items,current.name).message);return;
+ }
  if(b.hasAttribute('data-pc-model-furnish'))return furnishModel(b);
  if(b.hasAttribute('data-pc-design-generate'))return generateDesigner();
  if(b.dataset.pcDesignApply)return applyDesigner(b.dataset.pcDesignApply,false);

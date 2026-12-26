@@ -200,3 +200,20 @@
 #planCreatorMount #pcModelPanel.pc-overview-edit:has(#pcRealisticActions:not([hidden]),#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden]),#pcRealisticCatalogWrap:not([hidden]) #pcRealisticCatalogMenu[open]) #pcRealisticCanvas{height:clamp(170px,calc(100dvh - 485px),700px);min-height:170px}
 #planCreatorMount .pc-overview-edit #pcRealisticCameraPanel{grid-template-columns:1fr}
 @media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(160px,calc(100dvh - 90px),450px);min-height:160px}}
+
+/* Metric room wizard and independent decorative themes. */
+#planCreatorMount .pc-room-builder{display:grid;gap:12px}
+#planCreatorMount .pc-room-builder label{display:grid;gap:5px;min-width:0;font-size:.88rem}
+#planCreatorMount .pc-room-builder input:not([type=checkbox]),#planCreatorMount .pc-room-builder select,#planCreatorMount .pc-room-builder textarea{width:100%;min-width:0;box-sizing:border-box;min-height:44px}
+#planCreatorMount .pc-room-builder textarea{resize:vertical;min-height:88px}
+#planCreatorMount .pc-room-builder .pc-snap-toggle{display:flex;align-items:center}
+#planCreatorMount .pc-room-builder .pc-menu-pair{margin:0}
+#planCreatorMount .pc-room-measures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#planCreatorMount .pc-room-opening{border:1px solid #40596b;border-radius:10px;padding:12px}
+#planCreatorMount .pc-room-opening summary{cursor:pointer;font-weight:600;min-height:28px}
+#planCreatorMount .pc-room-opening[open] summary{margin-bottom:10px}
+#planCreatorMount .pc-room-opening label{margin-bottom:8px}
+#planCreatorMount #pcRoomBuildStatus:empty{display:none}
+#planCreatorMount .pc-model-furnishing{grid-template-columns:repeat(2,minmax(0,1fr))}
+#planCreatorMount .pc-model-furnishing [data-pc-model-furnish],#planCreatorMount .pc-model-furnishing #pcModelFurnishStatus,#planCreatorMount .pc-model-measure-all{grid-column:1/-1}
+#planCreatorMount [data-pc-panel="templates"] [data-pc-drawer="roomBuilder"]{width:100%;margin-bottom:10px;min-height:44px}
