@@ -546,9 +546,20 @@ window.LQDDMarkPlanChanges=(projectId,planId,items,sourceName)=>{
  return {count};
 };
 // Delete by stable plan identity, not by its editable name.
+window.LQDDSyncPlanLintels=(projectId,planId,rows)=>{
+ const d=dataFor(projectId);if(!d||!window.LQDDLintels)return {error:true};
+ const result=window.LQDDLintels.reconcile(d,planId,rows,activeZone(d)||'Varios');
+ return !result.changed||applyLinkedRemoval(d,result)?{ok:true}:{error:true};
+};
 window.LQDDDeletePlanMeasurements=(projectId,planId)=>{
  const d=dataFor(projectId);if(!d)return false;
- return removePlanMeasurementIds(d,projectId,globalThis.LQDDDeletion.planMeasurementIds(d,planId));
+ const ids=globalThis.LQDDDeletion.planMeasurementIds(d,planId);
+ const linked=window.LQDDLintels?.reconcile(d,planId,[])||{next:d,changed:false,removed:[]};
+ if(!ids.length&&!linked.changed)return true;
+ const result=ids.length?globalThis.LQDDDeletion.cascadeRemoval(linked.next,{kind:'measurement',ids},materialsUI.genericMaterialName):{next:linked.next,measurementIds:[],groupIds:[],labourIds:[]};
+ if(result.error){alert(result.error);return false}
+ if(!applyLinkedRemoval(d,result))return false;
+ clearRemovedRecordState(projectId,{...result,groupIds:[...result.groupIds,...linked.removed]});return true;
 };
 function removePlanMeasurementIds(d,id,ids){
  if(!ids.length)return true;
@@ -1509,15 +1520,15 @@ if('serviceWorker'in navigator)window.addEventListener('load',async()=>{
  try{
   const stale=!document.querySelector('script[src$="app.js?v=276"]')||!window.LQDDImportDrawing;
   const refresh=()=>{
-   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v276')return;
+   if(!stale||sessionStorage.getItem('lqdd-sw-reloaded')==='v277')return;
    if(document.querySelector('#projectWorkspace:not([hidden]),dialog[open]'))return;
-   sessionStorage.setItem('lqdd-sw-reloaded','v276');
+   sessionStorage.setItem('lqdd-sw-reloaded','v277');
    window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange',refresh);
-  const registration=await navigator.serviceWorker.register('./sw.js?v=276',{updateViaCache:'none'});
+  const registration=await navigator.serviceWorker.register('./sw.js?v=277',{updateViaCache:'none'});
   await registration.update();
-  if(registration.active?.scriptURL.endsWith('sw.js?v=276'))refresh();
+  if(registration.active?.scriptURL.endsWith('sw.js?v=277'))refresh();
  }catch(error){console.warn('No se pudo actualizar la aplicación:',error)}
 });
 window.LQDDAccountBridge={get client(){return cloudClient},get user(){return hasAccount()?cloudUser:null},refresh:refreshProfileIdentity,openLogin:openCloudDialog};

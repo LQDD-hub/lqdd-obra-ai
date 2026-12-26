@@ -777,6 +777,7 @@ const ceil=n=>Math.ceil(n-1e-9);
 const number=value=>/^\d+(?:[.,]\d+)?$/.test(String(value??'').trim())?num(value):NaN;
 function initial(){
  return {job:'brick',mode:'direct',area:'',length:'',height:'',open:0,measurement:'',waste:5,title:'',installFamily:'',installProduct:'',installAmount:'',installRepeat:1,installPack:1,installWaste:5,installRows:[],installEditing:'',installFromMeasure:false,installName:null,installUnitPrice:null,installDimA:null,installDimB:null,
+  lintelRef:'',lintelCount:1,lintelRequired:'',lintelCustomName:'',lintelCustomLength:'',lintelCustomGross:'',
   JointH:10,JointV:10,Bond:'normal',Module:'real',Binder:'mix',Mix:'1:4',Sand:'small',SandDensity:1600,Override:'',Litres:'',BinderRate:1.75,
   Format:'10455564',family:'Hueco sencillo',PieceName:'',PieceL:24,PieceH:11.5,PieceT:4,query:'',
   sides:1,profile:48,profileLength:3,spacing:60,board:'normal',insulate:false,ceilingDrop:20,ceilingDirection:'length',ceilingInsulate:true,texture:'30x60',tw:30,th:60,tileDimensionUnit:'cm',pack:'',glue:'C2',glueRate:4,grout:.5,
@@ -935,6 +936,12 @@ function compute(s){
   if(!items?.length)throw new RangeError('format');
   note=items[0].basis;
   if(s.Binder!=='none'&&items.length===1)throw new RangeError('joints');
+  if(s.lintelRef){
+   const L=globalThis.LQDDLintels,p=L?.find(s.lintelRef),required=s.lintelRequired===''?0:L?.decimal(s.lintelRequired);
+   const v=L?.normalize({ref:s.lintelRef,name:s.lintelCustomName,length:s.lintelCustomLength,count:s.lintelCount,gross:p?.gross??s.lintelCustomGross},required);
+   if(!v)throw new RangeError('lintel');
+   items.push({name:v.name,quantity:v.count,materialUnit:'ud',calculated:v.count,referencePrice:v.net,ref:v.ref==='custom'?'lintel-custom:'+v.name:v.ref,waste:0,packInfo:L.warning,lintelSource:v.url});
+  }
  }else if(s.job==='ceiling'){
   note=ceilingBill(s,read,gross,push,items);
  }else if(s.job==='drywall'){
@@ -1276,6 +1283,13 @@ function fields(s,d){
   }
   body+=select('Binder','Agarre',[['mix','Cemento y arena'],...Object.entries(masonryProducts).filter(([,p])=>p.length>3).map(([k,p])=>[k,p[0]]),['none','Solo piezas']]);
   if(s.Binder==='mix')body+=select('Sand','Arena',[['small','Sacos de 25 kg'],['big','Sacas de 1.000 kg'],['bulk','Granel (m³)']]);
+  if(globalThis.LQDDLintels){
+   const L=globalThis.LQDDLintels;
+   body+='<details class="wide mc-tile-catalog" '+(s.lintelRef?'open':'')+'><summary>Dintel / viga (opcional)</summary><div class="mc-grid">'+
+    select('lintelRef','Pieza',[['','Sin dintel'],...L.catalog.map(p=>[p.ref,L.label(p)+' · '+p.gross.toFixed(2).replace('.',',')+' € IVA']),['custom','Otro cargadero / viga']])+
+    (s.lintelRef?input('lintelCount','Unidades')+input('lintelRequired','Longitud total necesaria (m)','Incluye apoyos',true)+(s.lintelRef==='custom'?input('lintelCustomName','Nombre','Ej. perfil metálico',true,'text')+input('lintelCustomLength','Longitud de la pieza (m)')+input('lintelCustomGross','Precio por pieza con IVA (€)'):''):'')+
+    '<small class="wide">Solo añade aquí los dinteles que no estén ya incluidos desde Planos. '+esc(L.warning)+'</small></div></details>';
+  }
   more=select('Bond','Colocación',[['normal','Como se indica'],['rotate','Intercambiar alto y espesor'],['header','A tizón · girar largo y espesor']])+
    select('Module','Medidas',[['real','Reales · sumar juntas'],['nominal','Modulares · junta incluida']])+
    input('JointH','Junta horizontal (mm)')+input('JointV','Junta vertical (mm)');
@@ -1373,8 +1387,8 @@ function quote(s,d,result){
   const k=moneyKey(s,x);
   const old=d.materials.slice().reverse().find(m=>neutralPriceKey(m.priceKey||keyFor(m))===k&&Number.isFinite(number(m.unitPrice)));
   const price=s.prices[k]??d.materialPriceDefaults?.[k]??neutralPrices(d.materialPriceDefaults)[k]??old?.unitPrice??d.materialPriceDefaults?.[x.name]??x.referencePrice;
-  const verified=checkedPrices[x.ref];
-  x.priceLink='';
+  const lintel=globalThis.LQDDLintels?.find(x.ref),verified=lintel?[lintel.net,lintel.url,lintel.checked]:checkedPrices[x.ref];
+  x.priceLink=lintel?.url||'';
   x.checkedPrice=verified?.[0];x.checkedPriceDate=verified?.[2]||'21/12/2026';
   x.unitPrice=price==null?'':price;x.priceKey=k;applyPurchaseQuantity(s,x);
  }
@@ -1390,11 +1404,12 @@ function detail(x,i,edit=false){
  (x.packInfo?'<small style="display:block">'+esc(x.packInfo)+'</small>':'')+
  (x.tileBoxArea?'<small data-tile-rate="'+i+'">'+(priceOK(x)?euros(num(x.unitPrice)/x.tileBoxArea)+' / m² de cerámica comprada · sin IVA':'')+'</small>':'')+
  (x.insulationPackArea?'<small>'+fmt(x.insulationArea,3)+' m² netos · '+'<span data-insulation-quantity="'+i+'">'+fmt(qty(x)*x.insulationPackArea,3)+'</span> m² comprados en paquetes completos (incluida merma). Precio por paquete de '+fmt(x.insulationPackArea,3)+' m².</small>':'')+
+ (globalThis.LQDDLintels?.find(x.ref)?'<small><a href="'+esc(globalThis.LQDDLintels.find(x.ref).url)+'" target="_blank" rel="noopener noreferrer">Ficha de Obramat</a></small>':'')+
  (x.checkedPrice!=null?'<small>Precio orientativo · '+euros(x.checkedPrice)+' sin IVA · '+esc(x.checkedPriceDate||'21/12/2026')+'</small>':'<small>Estimación editable</small>')+
  '<div class="mc-line">'+(edit?'<label>€ / '+unit+'<input autocomplete="off" type="text" inputmode="decimal" maxlength="12" data-price="'+i+'" aria-label="Precio de '+esc(installationDisplayName(x))+'" placeholder="Indica precio" value="'+esc(String(x.unitPrice).replace('.',','))+'"></label>':'<small>'+fmt(x.unitPrice,5)+' € / '+unit+'</small>')+
  '<b data-cost="'+i+'">'+(priceOK(x)?euros(cost(x)):'Pendiente')+'</b></div></div>';
 }
-const messages={installCustom:'Revisa el nombre, las dimensiones y el precio de compra. Indica un precio válido (puede ser 0).',installEmpty:'Añade al menos un material a la lista para calcular su coste.',installQuantity:'Revisa cantidad, tramos, formato y merma. Para piezas, introduce unidades enteras.',aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
+const messages={lintel:'Revisa las unidades, la longitud total, la pieza y el precio del dintel.',installCustom:'Revisa el nombre, las dimensiones y el precio de compra. Indica un precio válido (puede ser 0).',installEmpty:'Añade al menos un material a la lista para calcular su coste.',installQuantity:'Revisa cantidad, tramos, formato y merma. Para piezas, introduce unidades enteras.',aggregateFormat:'Selecciona una granulometría y formato de compra válidos.',renderMix:'Selecciona una proporción de cemento y arena válida.',renderDryFactor:'El factor de volumen seco debe estar entre 1 y 2.',gypsumFinishDepth:'Revisa el espesor de la capa fina en centímetros.',concreteDryRate:'Introduce el consumo de la mezcla seca en kg por m³ según la ficha técnica.',tileFormat:'Elige el formato de la cerámica para calcular los materiales.',ceilingDrop:'Indica un descuelgue entre 5 y 90 cm. Para descuelgues mayores, consulta otro sistema.',ceilingWidth:'Revisa las dimensiones rectangulares (entre 0,20 y 100 m).',ceilingSaved:'Elige una medición de superficie de una sola estancia rectangular, sin huecos descontados, o calcula por largo y ancho.',area:'Indica los m² de trabajo.',open:'Revisa el descuento. Debe ser inferior a la superficie.',waste:'La merma debe estar entre 0 y 30 %.',length:'Introduce la longitud en metros.',height:'Revisa la segunda medida.',pack:'Indica las piezas enteras de cada caja o deja el campo vacío.',tileDimensions:'El tamaño de la baldosa no es válido. Comprueba si lo has introducido en metros o centímetros. Corrige las medidas antes de calcular o presupuestar.',tileManualCoverage:'Para usar los m² reales por caja, indica también las piezas enteras por caja.',tileWorkArea:'Los m² trabajados simultáneamente deben ser inferiores o iguales a la superficie total.',tileSkirtingPack:'Indica el número entero de piezas de rodapié de cada pack.',joints:'Falta consumo. Indica las juntas o elige solo piezas.',JointH:'Junta horizontal entre 0 y 50 mm.',JointV:'Junta vertical entre 0 y 50 mm.',SandDensity:'Densidad de arena entre 500 y 2.500 kg/m³.'};
 function previewActions(s,bill,editing,compare){
  const label=compare?'Cambiar referencia':s.job==='tileFloor'?'Comparar otra solería':s.job==='tileWall'?'Comparar otro alicatado':'Comparar';
  return '<div class="mc-actions">'+(bill.installation?'':btn('compare',label))+'<button type="button" class="mc-main" id="mcSave" data-mc="save" style="grid-column:1/-1">Guardar y enviar a presupuesto</button><button type="button" data-mc="saveLabour" style="grid-column:1/-1">Guardar e ir a mano de obra</button></div>';

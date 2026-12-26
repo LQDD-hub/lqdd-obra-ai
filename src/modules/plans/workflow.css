@@ -126,3 +126,9 @@
 #planCreatorMount #pcRealisticEdit #pcWallPaint{padding:2px}
 #planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticWallActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 350px),780px)}
 @media(max-width:350px){#planCreatorMount #pcRealisticEdit .pc-wall-palette{grid-template-columns:repeat(10,minmax(0,1fr))}}
+#planCreatorMount .pc-lintel{margin-top:12px;padding:10px;border:1px solid #536a7b;border-radius:10px}
+#planCreatorMount .pc-lintel summary{font-weight:700;cursor:pointer;padding:7px 0}
+#planCreatorMount .pc-lintel [hidden]{display:none!important}
+#planCreatorMount .pc-lintel label{min-width:0}
+#planCreatorMount .pc-lintel select{width:100%;min-width:0}
+#planCreatorMount .pc-lintel :is(button,a){display:block;margin-top:8px;white-space:normal}

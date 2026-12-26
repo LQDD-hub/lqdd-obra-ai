@@ -1070,11 +1070,17 @@ function read(){
  }
 }
 const structuredCopy=p=>JSON.parse(JSON.stringify(p));
+function planLintelRows(plan){
+ const L=window.LQDDLintels,rows=[],counts={};let invalid=0;if(!L)return {rows,invalid};
+ for(const o of plan.openings){const i=counts[o.type]=(counts[o.type]||0)+1;if(!o.lintel)continue;const selection=L.openingSelection(o,plan.walls.find(w=>w.id===o.wallId));if(!selection){invalid++;continue}rows.push({openingId:o.id,name:o.name||(o.type==='door'?'Puerta ':'Ventana ')+i,selection})}
+ return {rows,invalid};
+}
 function persist(){
  const previous=current.updatedAt;current.updatedAt=new Date().toISOString();
  try{const next=[...plans],i=next.findIndex(p=>p.id===current.id);if(i<0)next.unshift(structuredCopy(current));else next[i]=structuredCopy(current);localStorage.setItem(STORE+projectId,JSON.stringify(next));plans=next}catch{current.updatedAt=previous;status('No se pudo guardar. Comprueba el espacio disponible.',true);return false}
  window.LQDDPlanSavedInProject?.(projectId);checkpoint(true);renderSaved();const review=window.LQDDMarkPlanChanges?.(projectId,current.id,calibrated(current)?planMeasurements(current):null,current.name);
- status(review?.error?'Plano guardado, pero no se pudo registrar la revisión de las mediciones. Comprueba el espacio y vuelve a guardar.':review?.count?'Plano guardado · '+review.count+' medición(es) pendientes de revisar.':'Plano guardado. Se enviará a tu cuenta cuando haya conexión.',!!review?.error);return true;
+ const lintels=calibrated(current)?planLintelRows(current):null,linked=lintels?window.LQDDSyncPlanLintels?.(projectId,current.id,lintels.rows):null;
+ status(review?.error||linked?.error?'Plano guardado, pero hay cambios vinculados pendientes. Comprueba el espacio y vuelve a guardar.':lintels?.invalid?'Plano guardado · '+lintels.invalid+' dintel(es) sin presupuesto por medidas no válidas. Revísalos en Propiedades.':review?.count?'Plano guardado · '+review.count+' medición(es) pendientes de revisar.':'Plano guardado. Se enviará a tu cuenta cuando haya conexión.',!!(review?.error||linked?.error||lintels?.invalid));return !linked?.error;
 }
 function keepBeforeSwitch(){
  const saved=plans.find(p=>p.id===current.id);
@@ -2958,6 +2964,37 @@ function wallFits(w,len,height=w.height||2.5){
  return current.openings.filter(o=>o.wallId===w.id).every(o=>fits(o,len)&&(o.height||(o.type==='door'?2.1:1.2))+(o.sill||0)<=height+1e-7);
 }
 function selectElement(kind,id){if(kind==='group'||kind==='wall'&&current.walls.find(w=>w.id===id)?.groupId!==linkedWallGroup)linkedWallGroup='';selected={kind,id};renderSelection();draw()}
+function lintelPanel(o,w){
+ const L=window.LQDDLintels;if(!L)return '';
+ const saved=o.lintel,ref=saved?.ref||'',required=o.width+2*(Number.isFinite(L.decimal(saved?.support))?L.decimal(saved.support):0);
+ const option=(value,label,disabled=false)=>'<option value="'+safe(value)+'" '+(value===ref?'selected':'')+(disabled&&value!==ref?' disabled':'')+'>'+safe(label)+'</option>';
+ const price=p=>p.gross.toFixed(2).replace('.',',')+' € IVA';
+ const products=L.catalog.map(p=>option(p.ref,L.label(p)+' · '+price(p)+(p.length+1e-8<required?' · corto':''),p.length+1e-8<required)).join('');
+ const custom=ref==='custom',p=L.find(ref);
+ return '<details class="pc-lintel" '+(saved?'open':'')+'><summary>'+(saved?'Dintel incluido · '+fmt(saved.count)+' ud':'Añadir dintel / viga (opcional)')+'</summary><div class="pc-fields"><label class="pc-field-wide">Viga o cargadero<select id="pcLintelRef">'+option('','Sin dintel')+products+option('custom','Otro perfil / cargadero · a medida')+'</select></label><div id="pcLintelFields" class="pc-field-wide" '+(!ref?'hidden':'')+'><div class="pc-fields"><label>Apoyo por cada lado (m)<input id="pcLintelSupport" type="number" inputmode="decimal" min="0" step=".01" placeholder="Según proyecto" value="'+safe(saved?.support??'')+'"></label><label>Unidades<input id="pcLintelCount" type="number" inputmode="numeric" min="1" max="999" step="1" value="'+safe(saved?.count??1)+'"></label></div><div id="pcLintelCustom" class="pc-fields" '+(!custom?'hidden':'')+'><label>Nombre<input id="pcLintelName" maxlength="120" value="'+safe(custom?saved?.name||'':'')+'"></label><label>Longitud total (m)<input id="pcLintelLength" type="number" inputmode="decimal" min=".01" step=".01" value="'+safe(custom?saved?.length||'':'')+'"></label></div><label>Precio por unidad (€ IVA incl.)<input id="pcLintelGross" type="number" inputmode="decimal" min="0" step=".01" value="'+safe(saved?.gross??'')+'"></label><small id="pcLintelHint" class="field-help"></small><a id="pcLintelSource" '+(p?'href="'+safe(p.url)+'"':'hidden')+' target="_blank" rel="noopener noreferrer">Ficha de Obramat · precio orientativo '+L.checked+'</a><button type="button" class="small-button" data-pc-lintel-save>Guardar dintel y presupuesto</button></div></div>'+(saved?'<button type="button" class="small-button" data-pc-lintel-remove>Quitar dintel</button>':'')+'<p class="field-help">'+safe(L.warning)+'</p>'+(saved&&!L.openingSelection(o,w)?'<p class="field-help">Revisa la longitud y los apoyos: este hueco ha cambiado.</p>':'')+'</details>';
+}
+function updateLintelFields(changeProduct=false){
+ const L=window.LQDDLintels,o=current?.openings.find(x=>x.id===selected?.id),ref=$('#pcLintelRef',root);if(!L||!o||!ref)return;
+ const p=L.find(ref.value),custom=ref.value==='custom',support=L.decimal($('#pcLintelSupport',root).value),required=o.width+2*(Number.isFinite(support)?support:0);
+ $('#pcLintelFields',root).hidden=!ref.value;$('#pcLintelCustom',root).hidden=!custom;
+ if(changeProduct){$('#pcLintelGross',root).value=p?p.gross:''}
+ const source=$('#pcLintelSource',root);source.hidden=!p;if(p)source.href=p.url;else source.removeAttribute('href');
+ for(const opt of ref.options){const item=L.find(opt.value);if(item){opt.disabled=item.length+1e-8<required&&opt.value!==ref.value;opt.textContent=L.label(item)+' · '+item.gross.toFixed(2).replace('.',',')+' € IVA'+(item.length+1e-8<required?' · corto':'')}}
+ const length=p?.length||(custom?L.decimal($('#pcLintelLength',root).value):0);
+ $('#pcLintelHint',root).textContent=Number.isFinite(support)?'Longitud total indicada: '+fmt(required)+' m'+(length&&length<required?' · La pieza es corta.':''):'Introduce el apoyo previsto en el proyecto para filtrar por longitud.';
+}
+function applyLintel(remove=false){
+ const L=window.LQDDLintels,o=current?.openings.find(x=>x.id===selected?.id),w=o&&current.walls.find(x=>x.id===o.wallId);if(!L||!o||!w||!ensureCalibrated())return;
+ if(remove){if(!o.lintel||!confirm('¿Quitar este dintel y las partidas vinculadas en Materiales y Presupuesto?'))return;snapshot();delete o.lintel;}
+ else{
+  const ref=$('#pcLintelRef',root).value;if(!ref)return o.lintel?applyLintel(true):inspectorStatus('Elige una viga o cargadero.',true);
+  const input={ref,name:$('#pcLintelName',root).value,length:$('#pcLintelLength',root).value,support:$('#pcLintelSupport',root).value,count:$('#pcLintelCount',root).value,gross:$('#pcLintelGross',root).value,revision:uid()};
+  const fit=L.openingSelection({...o,lintel:input},w);
+  if(!fit)return inspectorStatus('Revisa la longitud total, apoyos indicados, unidades y precio. La pieza debe caber geométricamente en el tramo.',true);
+  snapshot();o.lintel={...input,...fit};
+ }
+ renderSelection();draw();const ok=persist();if(ok)inspectorStatus(remove?'Dintel retirado del plano y presupuesto.':'Dintel guardado en Materiales y Presupuesto. Verifica su idoneidad técnica.');
+}
 function renderSelection(){
  const box=$('#pcSelection',root),inspector=$('#pcInspector',root);if(!box)return;
  if(inspector)inspector.hidden=!selected;
@@ -2984,7 +3021,7 @@ function renderSelection(){
   if(!o||!w){selected=null;return renderSelection()}
   const len=Math.hypot(w.x2-w.x1,w.y2-w.y1),door=o.type==='door';
   const doorFields=door?'<label>Tipo de puerta<select id="pcDoorMode"><option value="swing">Abatible</option><option value="sliding" '+(o.doorMode==='sliding'?'selected':'')+'>Corredera</option></select></label><label>Bisagra<select id="pcHinge"><option>Izquierda</option><option '+(o.right?'selected':'')+'>Derecha</option></select></label><label>Sentido de apertura<select id="pcSide"><option>Interior</option><option '+(o.outside?'selected':'')+'>Exterior</option></select></label>'+input('pcDoorAngle','Apertura (°)',doorAngle(o.swingAngle),0,180,'1'):input('pcSill','Alféizar (m)',o.sill||0,0);
-  box.innerHTML=header(door?'Puerta':'Ventana')+'<div class="pc-fields">'+nameField(o.name)+input('pcOpeningSelectedWidth','Anchura (m)',num(o.width,1.2),.01)+input('pcOH','Altura (m)',o.height||(door?2.1:1.2),.01)+doorFields+input('pcOpeningOffset','Eje desde el inicio (m)',metric(o.t*len),0,metric(len))+'</div><p class="field-help">Muro: '+safe(w.name||'sin nombre')+' · '+fmt(len)+' m de longitud · '+fmt(w.height||2.5)+' m de altura</p><button type="button" class="small-button" data-pc-apply-opening>Aplicar medidas</button>';
+  box.innerHTML=header(door?'Puerta':'Ventana')+'<div class="pc-fields">'+nameField(o.name)+input('pcOpeningSelectedWidth','Anchura (m)',num(o.width,1.2),.01)+input('pcOH','Altura (m)',o.height||(door?2.1:1.2),.01)+doorFields+input('pcOpeningOffset','Eje desde el inicio (m)',metric(o.t*len),0,metric(len))+'</div><p class="field-help">Muro: '+safe(w.name||'sin nombre')+' · '+fmt(len)+' m de longitud · '+fmt(w.height||2.5)+' m de altura</p><button type="button" class="small-button" data-pc-apply-opening>Aplicar medidas</button>'+lintelPanel(o,w);updateLintelFields();
  }
 }
 function inspectorStatus(message,error=false){status(message,error);const n=$('#pcInspectorStatus',root);if(n){n.textContent=message;n.hidden=false;n.dataset.error=String(error)}}
@@ -3105,7 +3142,7 @@ function onDown(e,committedTap=false){
   if(!(o.width>0&&height>0&&sill>=0)||!fits(o,hit.len)||height+sill>(hit.w.height||2.5)+1e-7){status('El hueco no cabe o se solapa. Revisa las medidas iniciales en Ajustes de dibujo.',true);return}
   snapshot();
   current.openings.push(o);if(fit){commitOpeningGap(current,o,fit);renderScanReview()}pending=null;selectElement('opening',o.id);
-  status(fit?'Hueco encajado · '+fmt(o.width)+' m.':'Hueco colocado. Toca otro muro para colocar otro o pulsa Mover para ajustarlo.');return
+  status(fit?'Hueco encajado · '+fmt(o.width)+' m.':'Hueco colocado. Puedes añadir un dintel opcional en Propiedades.');return
  }
 
 }
@@ -3845,6 +3882,7 @@ function onChange(e){
   const hex=color.startsWith('#')?color:'#'+color;if(!/^#[0-9a-f]{6}$/i.test(hex)){realisticEditMessage='Introduce un color HEX de seis caracteres.';return realisticEditControls()}
   setWallBrush(hex);return applyWallBrush();
  }
+ if(['pcLintelRef','pcLintelSupport','pcLintelLength'].includes(id)){updateLintelFields(id==='pcLintelRef');return}
  if(id==='pcRealisticCatalog'){realisticEditMessage='';realisticEditControls();return}
   if(id==='pcModelRoom'){realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();if(modelMode!=='realistic')realisticEye=false;const notice=$('#pcModelFurnishStatus',root);if(notice)notice.textContent='';modelRoomKey=e.target.value;modelView={zoom:1,x:0,y:0};refreshModelControls();drawModel();return}
  if(id==='pcModelFurnishStyle'){modelFurnishStyle=e.target.value;return}
@@ -3919,7 +3957,9 @@ function onClick(e){
  if(b.hasAttribute('data-pc-wall-links'))return toggleWallLinks();
  if(b.hasAttribute('data-pc-align-element'))return alignFurniture();
  if(b.hasAttribute('data-pc-place-element')){if(pending)finishPiece();catalogKind=$('#pcCatalog',root).value;return toggleDrawingTool('element')}
- if(b.hasAttribute('data-pc-apply-element')){applyElement();return}
+ if(b.hasAttribute('data-pc-lintel-save'))return applyLintel();
+  if(b.hasAttribute('data-pc-lintel-remove'))return applyLintel(true);
+  if(b.hasAttribute('data-pc-apply-element')){applyElement();return}
  if(b.hasAttribute('data-pc-duplicate-element')){duplicateElement();return}
  if(b.hasAttribute('data-pc-rotate-element'))return rotateFurniture(Number(b.dataset.pcRotateElement)||90);
  if(b.hasAttribute('data-pc-image')){if(!ensureCalibrated())return;if(!current.walls.length&&!elements(current).length)return status('Añade piezas antes de exportar.',true);if(pending)finishPiece();const old=[scale,panX,panY,selected];selected=null;fitPlan(false);draw({clean:true});const a=document.createElement('a');a.href=$('#pcCanvas',root).toDataURL('image/png');a.download=current.name+'_2D.png';a.click();[scale,panX,panY,selected]=old;draw();return}
