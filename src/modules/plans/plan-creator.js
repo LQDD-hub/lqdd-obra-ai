@@ -2551,7 +2551,9 @@ function walkHuman(forward,strafe,distance=.30){
 }
 function joystickLookAt(yaw,pitch,v,elapsed){
  const dt=Math.min(.075,Math.max(0,elapsed/1000))*v.speed;
- return {yaw:(yaw+v.strafe*110*dt+360)%360,pitch:Math.max(22,Math.min(78,pitch+v.forward*65*dt))};
+ // The eye camera faces +Z at heading zero, so screen-right is -X.
+ // Decreasing heading turns to the viewer's right (same as walk strafe).
+ return {yaw:(yaw-v.strafe*110*dt+360)%360,pitch:Math.max(22,Math.min(78,pitch+v.forward*65*dt))};
 }
 function lookHuman(v,elapsed){
  if(!eyeWalkContext())return;const next=joystickLookAt(modelYaw,modelPitch,v,elapsed);
@@ -2608,7 +2610,7 @@ function bindModelCanvasGesture(cv){
   if(!pointers.has(e.pointerId)||!modelGesture)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const [a,b]=pair(),g=modelGesture;
   if(g.kind==='pinch'&&b){clearPaintTargetForView();modelView=modelZoomAt(g.view,g.view.zoom*Math.hypot(b.x-a.x,b.y-a.y)/g.distance,g.center,position(a,b))}
   else if(g.kind==='placement'){if(g.grab&&Math.hypot(a.x-g.x,a.y-g.y)>5){g.moved=true;if(!dragPreviewFrame)dragPreviewFrame=requestAnimationFrame(()=>{dragPreviewFrame=0;if(modelGesture===g&&pointers.size===1)liveDrag(g,pair()[0])})}return;}
-   else if(g.kind==='orbit'){if(!g.moved&&Math.hypot(a.x-g.x,a.y-g.y)<8)return;g.moved=true;clearPaintTargetForView();modelYaw=(g.yaw+(a.x-g.x)*.55+3600)%360;modelPitch=Math.max(22,Math.min(realisticEye?78:89,g.pitch+(a.y-g.y)*.20))}
+   else if(g.kind==='orbit'){if(!g.moved&&Math.hypot(a.x-g.x,a.y-g.y)<8)return;g.moved=true;clearPaintTargetForView();modelYaw=(g.yaw+(a.x-g.x)*.55*(realisticEye?-1:1)+3600)%360;modelPitch=Math.max(22,Math.min(realisticEye?78:89,g.pitch+(a.y-g.y)*.20*(realisticEye?-1:1)))}
   schedule()
  });
  const end=e=>{if(!pointers.delete(e.pointerId))return;const g=modelGesture;const tap=e.type==='pointerup'&&pointers.size===0&&g&&!g.multitouch&&g.kind==='orbit'&&!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8;const placement=e.type==='pointerup'&&pointers.size===0&&g?.kind==='placement';let dragTarget=null;if(g?.grab){if(placement&&g.moved){liveDrag(g,{x:e.clientX,y:e.clientY});dragTarget=g.preview}clearLiveDrag(g)}restart();if(!pointers.size&&cv.isConnected){if(cv.id==='pcRealisticCanvas'&&(realisticEye||overviewEditing())&&(tap||placement)&&!eyeJoystick&&!eyeLookJoystick&&!(g?.grab&&!g.moved))realisticTap(cv,e.clientX,e.clientY,dragTarget);else drawModel()}};
@@ -4247,7 +4249,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v294</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v295</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');

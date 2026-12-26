@@ -176,8 +176,36 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  paint.action('camera');assert.equal(paint.state().eye,false);assert.equal(paint.state().mode,'floor');
  // The joystick is analogue and diagonal movement has unit direction length.
  const stick=ctx.test3d.joystickVector,lookStick=ctx.test3d.joystickLookAt;
- assert(lookStick(359,52,stick(100,0,32),75).yaw<10);
- assert(lookStick(1,52,stick(-100,0,32),75).yaw>350);
+ assert(lookStick(1,52,stick(100,0,32),75).yaw>350);
+ assert(lookStick(359,52,stick(-100,0,32),75).yaw<10);
+ // Assert the real camera turns in screen space, not just numeric yaw.
+ // At several headings, right/left must agree with camera local +X/-X.
+ const controlScene=renderer.createSceneGraph({rooms:[rect('Control',0,8)],boxes:[],panels:[],objects:[]});
+ for(const heading of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+  const start={eye:true,yaw:45,pitch:52,zoom:1};
+  controlScene.eyeAnchor={eye:{x:4,y:2},heading,yaw:Math.PI/4,pitch:52,roomName:'Control'};
+  renderer.updateView(controlScene,start,390,680);
+  const camera=controlScene.camera,origin=camera.position.clone(),V=camera.position.constructor;
+  const right=new V(1,0,0).applyQuaternion(camera.quaternion),up=new V(0,1,0).applyQuaternion(camera.quaternion);
+  const forward=camera.getWorldDirection(new V());
+  for(const [x,y,axis,sign] of [[100,0,right,1],[-100,0,right,-1],[0,-100,up,1],[0,100,up,-1]]){
+   const next=lookStick(start.yaw,start.pitch,stick(x,y,32),75);
+   renderer.updateView(controlScene,{...start,...next},390,680);
+   const direction=camera.getWorldDirection(new V());
+   assert(direction.clone().sub(forward).dot(axis)*sign>0,'Expected direction relative to the camera');
+   assert(camera.position.distanceTo(origin)<1e-8);
+  }
+  renderer.updateView(controlScene,start,390,680);
+  const beforeWalk={...controlScene.eyeAnchor.eye};
+  assert(renderer.walkEye(controlScene,start,0,1,.3).moved);
+  const delta=new V(controlScene.eyeAnchor.eye.x-beforeWalk.x,0,controlScene.eyeAnchor.eye.y-beforeWalk.y);
+  assert(delta.dot(right)>.25,'Walking right must still follow camera right');
+ }
+ // Touch drag in human mode follows the same direction as the joystick.
+ const humanControl=ctx.test3d.moveFixture({...item});humanControl.human();
+ const initialYaw=humanControl.state().yaw;
+ humanControl.pointer('pointerdown',100,100);humanControl.pointer('pointermove',140,100);humanControl.pointer('pointerup',140,100);
+ assert((initialYaw-humanControl.state().yaw+360)%360>0&&(initialYaw-humanControl.state().yaw+360)%360<90);
  assert.equal(lookStick(0,77,stick(0,-100,32),75).pitch,78);
  assert.equal(lookStick(0,23,stick(0,100,32),75).pitch,22);
  assert.equal(stick(0,0,32).speed,0);assert.equal(stick(2,2,32).speed,0);
