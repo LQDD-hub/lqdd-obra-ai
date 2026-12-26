@@ -1700,3 +1700,25 @@ dialog.ops{margin:auto}
  body.printing-quote #budgetQuoteSheet .quote-grand-total-line strong{font-size:16pt}
  body.printing-quote #budgetQuoteSheet .quote-table thead{display:table-header-group}
 }
+
+
+/* Compact budget print layout: reclaim whitespace, keep natural pagination. */
+@media print{
+ @page{size:A4;margin:10mm}
+ body.printing-quote #budgetQuoteSheet .quote-paper-header{padding-bottom:8px;margin-bottom:8px}
+ body.printing-quote #budgetQuoteSheet .quote-parties{margin:8px 0;gap:12px}
+ body.printing-quote #budgetQuoteSheet .quote-parties section{padding:8px 10px}
+ body.printing-quote #budgetQuoteSheet .quote-parties h4{margin-bottom:5px}
+ body.printing-quote #budgetQuoteSheet .quote-work-info{margin:8px 0;padding:7px 10px}
+ body.printing-quote #budgetQuoteSheet .quote-table-title{margin:12px 0 6px}
+ body.printing-quote #budgetQuoteSheet .quote-table,
+ body.printing-quote #budgetQuoteSheet .quote-table th{font-size:10.5pt}
+ body.printing-quote #budgetQuoteSheet .quote-table th,
+ body.printing-quote #budgetQuoteSheet .quote-table td{padding:5px 5px}
+ body.printing-quote #budgetQuoteSheet .quote-totals{margin:8px 0 8px auto}
+ body.printing-quote #budgetQuoteSheet .quote-totals>div{padding:4px 8px}
+ body.printing-quote #budgetQuoteSheet .quote-totals .quote-grand-total-line{padding:9px 8px}
+ body.printing-quote #budgetQuoteSheet .quote-conditions{margin-top:8px;padding-top:6px;break-after:avoid}
+ body.printing-quote #budgetQuoteSheet .quote-signatures{margin:16px 0 4px;gap:24px}
+ body.printing-quote #budgetQuoteSheet .quote-paper-footer{margin:4px 0 0;padding-top:4px}
+}
