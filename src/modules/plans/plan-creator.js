@@ -2345,7 +2345,7 @@ function realisticAction(action){
  if(action==='camera'){realisticCameraOpen=!realisticCameraOpen;$('#pcModelPanel',root)?.classList.toggle('pc-human-camera-open',realisticCameraOpen);realisticEditControls();drawModel();return}
  if(['camera-left','camera-right','camera-in','camera-out','camera-reset'].includes(action)){
   if(action==='camera-left'||action==='camera-right')modelYaw=(modelYaw+(action==='camera-left'?-15:15)+360)%360;
-  else modelView=action==='camera-reset'?{zoom:1,x:0,y:0}:modelZoomAt(modelView,modelView.zoom*(action==='camera-in'?1.3:1/1.3));
+  else modelView=action==='camera-reset'?{zoom:1,x:0,y:0}:modelZoomAt({zoom:modelView.zoom,x:0,y:0},modelView.zoom*(action==='camera-in'?1.3:1/1.3));
   clearPaintTargetForView();realisticEditControls();drawModel();return;
  }
  stopEyeWalk();realisticEditMessage='';
@@ -2399,7 +2399,7 @@ async function drawRealisticModel(){
  const eye=realisticEye;
  if(!realisticModule&&notice)notice.textContent='Preparando vista realista…';
  try{
-  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=291');realisticModule=await realisticLoad}
+  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=298');realisticModule=await realisticLoad}
   if(token!==realisticRequest||current!==plan||modelMode!=='realistic'||!canvas.isConnected||canvas.hidden)return;
   if(plan.walls.length>1000||elements(plan).length>300)throw new Error('Plano demasiado grande para vista realista en móvil');
   const key=JSON.stringify([plan.id,plan.walls,plan.openings,elements(plan),plan.roomFinishes,plan.roomUses,plan.roomNames,plan.layers,plan.wallDecor,plan.wallDecorFaces,modelRoomKey,eye]);
@@ -2555,9 +2555,9 @@ function modelPreviewPlan(kind='bathroom'){
 window.LQDDModelPreview={create:modelPreviewPlan,draw:(canvas,plan,options={})=>drawModel(canvas,{...options,plan,preview:true})};
 
 function modelZoomAt(base,zoom,anchor={x:0,y:0},at=anchor){
- const z=Math.max(realisticEye&&modelMode==='realistic'?.40:.65,Math.min(realisticEye&&modelMode==='realistic'?2.2:5,zoom)),r=z/base.zoom,limit=Math.max(.04,z*.48);
+ const z=Math.max(realisticEye&&modelMode==='realistic'?.40:.65,Math.min(realisticEye&&modelMode==='realistic'?2.2:5,zoom)),limit=Math.max(.15,z*.36);
  const clamp=v=>Math.max(-limit,Math.min(limit,v));
- return {zoom:z,x:z<=1&&at.x===anchor.x?0:clamp((base.x-anchor.x)*r+at.x),y:z<=1&&at.y===anchor.y?0:clamp((base.y-anchor.y)*r+at.y)}
+ return {zoom:z,x:clamp(base.x+at.x-anchor.x),y:clamp(base.y+at.y-anchor.y)}
 }
 // A radial, proportional control. The dead zone prevents accidental movement;
  // distance is based on elapsed time, not the device's refresh rate.
@@ -4299,7 +4299,7 @@ function organizeWorkspace(){
   badge.innerHTML='<span>Escala sin calibrar</span><button type="button" class="small-button" data-pc-calibrate-wall>Calibrar con muro</button>'+(current.background.graphicalScale?'<button type="button" class="small-button" data-pc-confirm-scale>Usar escala detectada</button>':'');
   $('#pcDraftState',root).replaceWith(badge);badge.id='pcDraftState';badge.dataset.calibration='true';
  }
- head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v297</small>');
+ head.append($('[data-pc-full]',root));head.insertAdjacentHTML('beforeend','<small class="pc-version" title="Versión del editor">v298</small>');
  const labels={'[data-pc-undo]':'↶','[data-pc-redo]':'↷','[data-pc-fit]':'Ajustar','[data-pc-zoom="in"]':'+','[data-pc-zoom="out"]':'−','[data-pc-tool="pan"]':'✋'};
  for(const [selector,label] of Object.entries(labels)){const b=$(selector,root);if(b){const name=b.textContent.trim();b.title=name;b.setAttribute('aria-label',name);b.textContent=label}}
  dock.insertAdjacentHTML('beforeend','<div class="pc-quick-menu"><button type="button" class="small-button" data-pc-drawer="templates" aria-expanded="false">Construcción</button><button type="button" class="small-button" data-pc-drawer="furniture" aria-expanded="false">Elementos</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="checks" aria-expanded="false">Revisar</button><button type="button" class="small-button" data-pc-drawer="pieces" aria-expanded="false">Piezas</button><button type="button" class="small-button" data-pc-drawer="properties" aria-expanded="false">Medidas</button><button type="button" class="small-button" data-pc-room-overlay aria-pressed="'+roomOverlay+'" title="Mostrar u ocultar superficies">m²</button><button type="button" class="small-button pc-designer-btn" data-pc-drawer="model" aria-expanded="false">3D</button><button type="button" class="small-button" data-pc-drawer="more" aria-expanded="false">Más</button></div>');
@@ -4427,7 +4427,7 @@ function onClick(e){
   if(b.hasAttribute('data-pc-overview-edit')){toggleOverviewEdit();return}
  if(b.hasAttribute('data-pc-realistic-eye')){if(returnToModelOverview())return;stopEyeWalk();overviewCamera={mode:modelMode,preset:modelPreset,yaw:modelYaw,pitch:modelPitch,view:{...modelView}};realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';realisticPaintReady=false;realisticCameraOpen=false;modelMode='realistic';realisticEye=true;modelYaw=45;modelPitch=52;modelView={zoom:1,x:0,y:0};drawModel();return}
  if(b.dataset.pcModelMode){if(realisticEye)return;clearPaintTargetForView();modelPreset=b.dataset.pcModelMode;modelMode='realistic';modelView={zoom:1,x:0,y:0};modelYaw=modelPreset==='top'?0:45;modelPitch=modelPreset==='top'?88:modelPreset==='construction'?72:52;refreshModelControls();drawModel();return}
- if(b.dataset.pcModelZoom){const action=b.dataset.pcModelZoom;modelView=action==='reset'?{zoom:1,x:0,y:0}:modelZoomAt(modelView,modelView.zoom*(action==='in'?1.3:1/1.3));drawModel();return}
+ if(b.dataset.pcModelZoom){const action=b.dataset.pcModelZoom;modelView=action==='reset'?{zoom:1,x:0,y:0}:modelZoomAt({zoom:modelView.zoom,x:0,y:0},modelView.zoom*(action==='in'?1.3:1/1.3));drawModel();return}
  if(b.dataset.pcModelTurn!==undefined){modelYaw=(modelYaw+Number(b.dataset.pcModelTurn)+360)%360;drawModel();return}
  if(b.hasAttribute('data-pc-model-image')){if(!ensureCalibrated())return;if(!current.walls.length&&!elements(current).some(o=>!elementInfo(o)[6]))return status('Añade piezas antes de guardar una imagen.',true);if(modelMode==='realistic'){const url=realisticModule?.capture($('#pcRealisticCanvas',root));if(!url)return status('Espera a que termine de cargar la vista realista.',true);const link=document.createElement('a');link.href=url;link.download=current.name+'_realista.png';link.click();return}const exportCanvas=document.createElement('canvas');drawModel(exportCanvas);const a=document.createElement('a');a.href=exportCanvas.toDataURL('image/png');a.download=current.name+'_3D.png';a.click();return}
  if(b.dataset.pcTraceKind){if(pending)finishPiece();const kind=b.dataset.pcTraceKind;if(tool==='trace'&&traceKind!==kind){traceKind=kind;setTool('trace');draw();return}traceKind=kind;return toggleDrawingTool('trace')}

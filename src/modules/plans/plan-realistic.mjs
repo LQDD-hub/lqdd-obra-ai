@@ -245,8 +245,14 @@ function portalCoordinates(p,d){const x=p.x-d.c.x,y=p.y-d.c.y;return {along:x*d.
 function closedDoorEnd(p){if(p.kind!=='door'||p.sliding||!p.jambA||!p.jambB)return p.b;return Math.hypot(p.a.x-p.jambA.x,p.a.y-p.jambA.y)<Math.hypot(p.a.x-p.jambB.x,p.a.y-p.jambB.y)?p.jambB:p.jambA}
 function walkClear(data,p,opened=new Set()){
  const rooms=data.rooms.filter(r=>r.points.length>=3&&(!r.height||r.height>=1.82));
- const room=rooms.find(r=>inside(p,r.points));if(!room)return null;
- for(let i=0;i<8;i++){const t=i*Math.PI/4,q={x:p.x+WALK_RADIUS*Math.cos(t),y:p.y+WALK_RADIUS*Math.sin(t)};if(!rooms.some(r=>inside(q,r.points)))return null}
+ // Room polygons may stop at opposite wall faces, or an exterior door may
+ // lead outside the recognised floor. A real open doorway supplies a small
+ // walkable threshold/landing, not permission to walk through other walls.
+ const portals=[...opened].map(portal).filter(Boolean);
+ const inPortal=q=>portals.some(d=>{const c=portalCoordinates(q,d);return Math.abs(c.along)<=d.width/2+1e-6&&Math.abs(c.normal)<=1.15});
+ const room=rooms.find(r=>inside(p,r.points))||(inPortal(p)?{name:'Acceso'}:null);if(!room)return null;
+ const onFloor=q=>rooms.some(r=>inside(q,r.points))||inPortal(q);
+ for(let i=0;i<8;i++){const t=i*Math.PI/4,q={x:p.x+WALK_RADIUS*Math.cos(t),y:p.y+WALK_RADIUS*Math.sin(t)};if(!onFloor(q))return null}
  if(data.boxes.some(w=>w.z0<1.82&&w.z1>.02&&wallDistance(p,w)<WALK_RADIUS))return null;
  if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&!opened.has(w)&&distanceToSegment(p,w.a,closedDoorEnd(w))<WALK_RADIUS+.02))return null;
  if(data.objects.some(o=>solidObject(o)&&objectDistance(p,o)<WALK_RADIUS))return null;
@@ -353,7 +359,9 @@ export function updateView(state,view,width,height){const b=state.b;
  }else{
   // Fit every corner of the actual scene bounds in the portrait/landscape
   // camera frustum rather than estimating from an unprojected diagonal.
-  const target=new T.Vector3((view.x||0)*b.size*.5,b.height*.46,(view.y||0)*b.size*.5);
+  // Fit about the model itself. Pan belongs to the screen plane rather
+  // than the global X/Z axes, which rotate underneath the camera.
+  const target=new T.Vector3(0,b.height*.5,0);
   const forward=new T.Vector3(dx*Math.cos(pitch),Math.sin(pitch),dz*Math.cos(pitch));
   const right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),up=new T.Vector3(-dx*Math.sin(pitch),Math.cos(pitch),-dz*Math.sin(pitch));
   const tan=Math.tan(radians(21))*.88,aspect=Math.max(.1,width/height);let distance=0;
@@ -366,6 +374,19 @@ export function updateView(state,view,width,height){const b=state.b;
  updateDoorMeshes(state,!!eye);
  if(state.ceilings)state.ceilings.visible=!!eye;
  state.camera.aspect=width/height;state.camera.far=Math.max(300,b.size*12);state.camera.near=Math.max(.025,b.size*.001);state.camera.updateProjectionMatrix();
+ if(!eye){
+  state.camera.updateMatrixWorld(true);
+  // Center the projected bounding box (perspective makes its near side
+  // larger), keeping its center fixed at any zoom.
+  let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+  for(const x of [-b.width/2,b.width/2])for(const y of [0,b.height])for(const z of [-b.depth/2,b.depth/2]){
+   const p=new T.Vector3(x,y,z).project(state.camera);left=Math.min(left,p.x);right=Math.max(right,p.x);bottom=Math.min(bottom,p.y);top=Math.max(top,p.y);
+  }
+  const m=state.camera.projectionMatrix.elements;
+  m[8]+=(left+right)/2-2*(view.x||0);
+  m[9]+=(bottom+top)/2+2*(view.y||0);
+  state.camera.projectionMatrixInverse.copy(state.camera.projectionMatrix).invert();
+ }
  for(const w of state.walls){const rear=(w.mid.x-b.x)*dx+(w.mid.y-b.y)*dz<-.12;const full=!!eye||view.preset==='construction'||(view.preset!=='top'&&rear&&w.exterior);w.full.visible=full;w.cut.visible=!full}
  return {eye:!!eye,roomName:eye?.roomName||''};
 }

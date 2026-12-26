@@ -62,6 +62,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const b=multi.b,V=multi.camera.position.constructor;
  for(const x of [-b.width/2,b.width/2])for(const y of [0,b.height])for(const z of [-b.depth/2,b.depth/2]){const p=new V(x,y,z).project(multi.camera);assert(Math.abs(p.x)<1&&Math.abs(p.y)<1,'portrait fit')}
 
+ // Portrait overview keeps the projected scene centered at all zoom levels.
+ for(const yaw of [0,45,115,270])for(const zoom of [.98,2.45,4]){
+  for(const [panX,panY] of [[0,0],[.12,-.08]]){
+   renderer.updateView(multi,{yaw,pitch:52,zoom,eye:false,x:panX,y:panY},390,680);
+   const pts=[];for(const x of [-b.width/2,b.width/2])for(const y of [0,b.height])for(const z of [-b.depth/2,b.depth/2])pts.push(new V(x,y,z).project(multi.camera));
+   for(const [axis,expected] of [['x',2*panX],['y',-2*panY]]){
+    const vals=pts.map(p=>p[axis]);assert(Math.abs((Math.min(...vals)+Math.max(...vals))/2-expected)<1e-8,'centered projection '+axis);
+   }
+  }
+ }
+ const pureZoom=ctx.test3d.modelZoomAt({zoom:1,x:0,y:0},2.45,{x:-.3,y:.1});assert.equal(pureZoom.x,0);assert.equal(pureZoom.y,0);
+ const movedZoom=ctx.test3d.modelZoomAt({zoom:1,x:.12,y:-.09},2.45);assert.equal(movedZoom.x,.12);assert.equal(movedZoom.y,-.09);
+ console.log('PASS centered portrait zoom and independent screen-space pan.');
  // Wide room with two tall cabinets near a corner: eye must be clear
  // of the furniture and look down an unobstructed ray into the usable room.
  const blocked={rooms:[{name:'Salón',area:25,height:2.5,points:[{x:0,y:0},{x:5,y:0},{x:5,y:5},{x:0,y:5}]}],boxes:[],panels:[],objects:[{type:'wardrobe',x:3.8,y:4.2,width:1.4,depth:.6,height:2.1,angle:0,faces:[]},{type:'wardrobe',x:4.4,y:3.5,width:1.4,depth:.6,height:2.1,angle:90,faces:[]}]};
@@ -98,6 +111,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  assert.equal(renderer.toggleDoorState(narrow,leaf).opened,true);
  narrow.eyeAnchor={eye:{x:4.34,y:1.88},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Pasillo'};
  const escape=renderer.walkEye(narrow,v,1,0,.50);assert(escape.moved&&!escape.blocked);assert(narrow.eyeAnchor.eye.x>4.8);
+ // An imported gap between room polygons does not block a real open doorway.
+ const separated=renderer.createSceneGraph({...narrowData,rooms:[rect('Salón',0,3.8),rect('Pasillo',4.2,8)]});
+ separated.eyeAnchor={eye:{x:3.4,y:2},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Salón'};
+ assert(renderer.walkEye(separated,v,1,0,1.1).moved);assert(separated.eyeAnchor.eye.x>4.4);assert.equal(separated.eyeAnchor.roomName,'Pasillo');
+ const exterior=renderer.createSceneGraph({...narrowData,rooms:[rect('Salón',0,4)]});
+ exterior.eyeAnchor={eye:{x:3.4,y:2},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Salón'};
+ assert(renderer.walkEye(exterior,v,1,0,1).moved);assert(exterior.eyeAnchor.eye.x>4.3);assert.equal(exterior.eyeAnchor.roomName,'Acceso');
+ assert(renderer.walkEye(exterior,v,1,0,2).blocked);assert(exterior.eyeAnchor.eye.x<5.15);
+ assert(renderer.walkEye(exterior,v,-1,0,1.4).moved);assert.equal(exterior.eyeAnchor.roomName,'Salón');
+ console.log('PASS real doorway threshold across separated room polygons and bounded exterior access.');
  // A diagonal collision against the wall must still allow tangential movement.
  place(3.74,.65);const sliding=renderer.walkEye(tour,v,1,1,.65);assert(sliding.moved);assert(tour.eyeAnchor.eye.x<4&&tour.eyeAnchor.eye.y>.95);
 
