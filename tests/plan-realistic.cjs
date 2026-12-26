@@ -2,13 +2,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 (async()=>{
  // A tiny CanvasTexture test double: actual Three scene, geometry/materials,
  // no hardware WebGL dependency in the normal test suite.
- const ctx2d={fillRect(){},strokeRect(){},beginPath(){},moveTo(){},bezierCurveTo(){},stroke(){}};
+ const ctx2d={fillRect(){},strokeRect(){},beginPath(){},moveTo(){},bezierCurveTo(){},stroke(){},lineTo(){},closePath(){},fill(){},save(){},restore(){},translate(){},rotate(){}};
  global.document={createElement:()=>({width:0,height:0,getContext:()=>ctx2d})};
  const renderer=await import('../src/modules/plans/plan-realistic.mjs');
  const ctx={console,document:{addEventListener(){}},addEventListener(){},MutationObserver:class{}};
  ctx.window=ctx;vm.createContext(ctx);
  vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-designer.js'),'utf8'),ctx);
- vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWall:(canvas,x)=>x===1?\"w1\":\"w2\"};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecor,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
+ vm.runInContext(fs.readFileSync(require.resolve('../src/modules/plans/plan-creator.js'),'utf8').replace(/\}\)\(\);\s*$/,"window.test3d={enclosures,elementCatalog,realisticData,newElement,visualElementFaces,wallPalette,wallMaterials,floorFinishes,setRoomFinish,modelZoomAt,moveFixture(item){\n const nodes=new Map(),node=key=>{if(!nodes.has(key))nodes.set(key,{value:\"\",textContent:\"\",hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v},classList:{toggle(){}},querySelector:node});return nodes.get(key)};\n root={querySelector:node};current=fresh();current.elements=[item];current.layers={};realisticEye=true;modelMode=\"realistic\";realisticSelected=item.id;realisticEdit=\"\";undoStack=[];redoStack=[];\n realisticModule={floorPoint:(canvas,x,y)=>({x,y}),validatePlacement:(canvas,data,o)=>o.x<0?\"Posición no válida\":\"\",pick:()=>item.id,pickWall:(canvas,x)=>x===1?\"w1\":\"w2\"};\n draw=()=>{};drawModel=()=>{};renderSelection=()=>{};persist=()=>true;updateHistoryButtons=()=>{};\n return {action:realisticAction,brush:(color)=>{setWallBrush(color,\"matte\");applyWallBrush()},decor:()=>current.wallDecor,tap:(x,y)=>realisticTap(node(\"#pcRealisticCanvas\"),x,y),state:()=>({mode:realisticEdit,item:current.elements[0],pressed:node('[data-pc-real-edit=\"move\"]').attrs[\"aria-pressed\"]})};\n}};})();"),ctx);
  const plan=ctx.LQDDModelPreview.create('living'),[room]=ctx.test3d.enclosures(plan.walls);
  plan.elements=[];plan.roomUses[room.key]='livingKitchen';plan.roomNames[room.key]='Salón-cocina';
  const rooms=ctx.LQDDPlanDesigner.identify(plan,[room]);
@@ -44,7 +44,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  for(const o of blocked.objects){const d=a.eye.x-o.x,e=a.eye.y-o.y,t=o.angle*Math.PI/180;assert(Math.hypot(Math.max(0,Math.abs(d*Math.cos(t)+e*Math.sin(t))-o.width/2),Math.max(0,Math.abs(-d*Math.sin(t)+e*Math.cos(t))-o.depth/2))>=.35)}
  assert(Math.hypot(a.target.x-a.eye.x,a.target.y-a.eye.y)>=1.15);
  // A two-room walkthrough passes the real doorway, not the solid wall.
- const rect=(name,x1,x2)=>({name,height:2.5,points:[{x:x1,y:0},{x:x2,y:0},{x:x2,y:4},{x:x1,y:4}]});
+ const rect=(name,x1,x2)=>({key:name,name,height:2.5,points:[{x:x1,y:0},{x:x2,y:0},{x:x2,y:4},{x:x1,y:4}]});
  const wall=(y1,y2,z0=0)=>({a:{x:4,y:y1},b:{x:4,y:y2},z0,z1:2.5,thickness:.15});
  const tourData={rooms:[rect('Salón',0,4),rect('Pasillo',4,8)],boxes:[wall(0,1.5),wall(2.5,4),wall(1.5,2.5,2.1)],panels:[],objects:[{type:'wardrobe',x:6.5,y:2,width:1,depth:1,height:2,angle:0,faces:[]}]};
  const tour=renderer.createSceneGraph(tourData),v={eye:true,yaw:0,pitch:52,zoom:1};
@@ -122,6 +122,30 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  move.action('undo');assert.equal(move.state().item.angle,0);assert.equal(move.state().mode,'move');
  move.action('move');assert.equal(move.state().mode,'');assert.equal(move.state().pressed,'false');
  move.tap(2,2);assert.equal(move.state().item.x,3);
+ // Wider horizontal field, bounded perspective and unchanged camera position.
+ const cam=wallScene.camera.position.clone();
+ renderer.updateView(wallScene,{eye:true,yaw:0,pitch:52,zoom:1},390,680);
+ const fov1=wallScene.camera.fov;assert(fov1>110);
+ renderer.updateView(wallScene,{eye:true,yaw:0,pitch:52,zoom:.4},390,680);
+ assert(wallScene.camera.fov>fov1&&wallScene.camera.fov<=145);
+ assert(wallScene.camera.position.distanceTo(cam)<1e-8);
+ renderer.updateView(wallScene,{eye:true,yaw:0,pitch:52,zoom:1},390,480);
+ assert.equal(renderer.wallAt(wallScene,viewRect,195,240),'divider');
+ assert.equal(renderer.floorRoomAt(wallScene,viewRect,195,450),slideData.rooms[0].key);
+ const newTypes=['wallClock','wallArt','wallMirrorRound','wallShelf','wallSconce','wallPanel','readingChair','glassTable','mediaUnit','displayCabinet','shoeCabinet','coatStand','wardrobeWhite','vanityDesk','crib','laundryTower','dishwasher','ovenTower','kitchenCart','bathCabinet','towelRack','freestandingTub','outdoorSet','patioTable','tallPlanter'];
+ for(const type of newTypes){const o=ctx.test3d.newElement(type,{x:2,y:2}),faces=ctx.test3d.visualElementFaces(o);assert(faces.length>=1,type);assert(faces.every(f=>f.points.every(p=>[p.x,p.y,p.z].every(Number.isFinite))),type);const d={...slideData,objects:[{...o,faces}]};assert(renderer.createSceneGraph(d).objectGroups.has(o.id),type);}
+ const testPlan=ctx.LQDDModelPreview.create('living'),testRoom=ctx.test3d.enclosures(testPlan.walls)[0];
+ assert(Object.keys(ctx.test3d.floorFinishes).length>=25);assert(Object.keys(ctx.test3d.wallMaterials).length>=16);
+ for(const [finish,[,color,kind]] of Object.entries(ctx.test3d.floorFinishes)){
+  if(finish==='none')continue;ctx.test3d.setRoomFinish(testPlan,testRoom.key,finish);
+  const d=ctx.test3d.realisticData(testPlan,null);assert(d.rooms.some(r=>r.finish===kind&&r.color===color),finish);
+  const scene=renderer.createSceneGraph(d);assert(scene.materials.has(kind+'|'+color+'|1'),finish);
+ }
+ for(const [material,[,tint]] of Object.entries(ctx.test3d.wallMaterials)){
+  const color=tint||'#f3eee6';testPlan.wallDecor={[testPlan.walls[0].id]:{color,material}};
+  assert(renderer.createSceneGraph(ctx.test3d.realisticData(testPlan,null)).materials.has(material+'|'+color+'|1'),material);
+ }
+ console.log('PASS wide portrait lens, floor picking, 25 new mesh objects, all floor and wall finish presets.');
  console.log('PASS wall sliding, real ray wall and door selection, open/close independent of original swing, palette and repeated paint with undo.');
  console.log('PASS latched move: repeated placement, rejection, rotation, undo, explicit deactivation.');
  console.log('PASS new interior catalog, metric placement, wall decoration, object selection IDs.');

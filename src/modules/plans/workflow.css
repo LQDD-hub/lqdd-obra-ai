@@ -132,3 +132,10 @@
 #planCreatorMount .pc-lintel label{min-width:0}
 #planCreatorMount .pc-lintel select{width:100%;min-width:0}
 #planCreatorMount .pc-lintel :is(button,a){display:block;margin-top:8px;white-space:normal}
+
+/* Más acabados, controles de interiorismo compactos en móvil. */
+#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top{grid-template-columns:repeat(5,minmax(0,1fr))}
+#planCreatorMount #pcModelPanel.pc-human-tour .pc-real-edit-top:has([data-pc-real-edit="cancel"]:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr)) 30px}
+#planCreatorMount #pcRealisticFloorActions label{display:grid;gap:4px}
+#planCreatorMount #pcModelPanel.pc-human-tour:has(#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(210px,calc(100dvh - 340px),780px)}
+#planCreatorMount #pcRealisticEdit [hidden]{display:none!important}

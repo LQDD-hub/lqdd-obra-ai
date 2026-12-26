@@ -548,6 +548,31 @@ function propose(){
 
 // Biblioteca de elementos en unidades reales. Las instalaciones son símbolos, no un proyecto de redes.
 const elementCatalog={
+ wallClock:['Reloj de pared','Decoración de pared',.48,.055,.48,'#a78e6a'],
+ wallArt:['Tríptico abstracto','Decoración de pared',1.25,.04,.65,'#c7aa91'],
+ wallMirrorRound:['Espejo redondo','Decoración de pared',.72,.05,.72,'#afc7cc'],
+ wallShelf:['Balda decorada','Decoración de pared',.90,.20,.38,'#b18c65'],
+ wallSconce:['Aplique de pared','Decoración de pared',.26,.15,.45,'#c1ad85'],
+ wallPanel:['Panel decorativo de listones','Decoración de pared',.90,.06,1.65,'#b28b60'],
+ readingChair:['Butaca de lectura','Salón moderno',.85,.94,.98,'#8a9b91'],
+ glassTable:['Mesa de centro de cristal','Salón moderno',1.05,.65,.43,'#a7c3c4'],
+ mediaUnit:['Mueble bajo multimedia','Salón moderno',1.85,.43,.46,'#aa8c70'],
+ displayCabinet:['Vitrina de cristal','Salón moderno',.86,.42,1.85,'#ae906d'],
+ shoeCabinet:['Zapatero de recibidor','Recibidor',.94,.27,1.08,'#b5a48c'],
+ coatStand:['Perchero de pie','Recibidor',.48,.48,1.75,'#8c775f'],
+ wardrobeWhite:['Armario blanco lacado','Dormitorio y despacho',1.80,.60,2.14,'#ebe6df'],
+ vanityDesk:['Tocador con espejo','Dormitorio y despacho',1.12,.47,1.43,'#c2a789'],
+ crib:['Cuna infantil','Dormitorio y despacho',.76,1.38,.95,'#dcd3bd'],
+ laundryTower:['Torre lavadora y secadora','Lavadero',.65,.68,1.76,'#e1e6e5'],
+ dishwasher:['Lavavajillas','Cocina',.60,.60,.85,'#bac5c7'],
+ ovenTower:['Columna de horno','Cocina',.60,.62,2.12,'#bca98e'],
+ kitchenCart:['Carrito auxiliar de cocina','Cocina',.76,.45,.90,'#ac9476'],
+ bathCabinet:['Columna de baño','Baño',.38,.34,1.68,'#b6b3a5'],
+ towelRack:['Toallero independiente','Baño',.52,.33,.94,'#9bacae'],
+ freestandingTub:['Bañera exenta','Baño',.80,1.65,.60,'#f3f0e9'],
+ outdoorSet:['Sofá de exterior','Terraza y jardín',1.95,.83,.80,'#b6a48b'],
+ patioTable:['Mesa de jardín','Terraza y jardín',1.18,1.18,.75,'#ac916c'],
+ tallPlanter:['Macetero alto','Terraza y jardín',.46,.46,1.22,'#85916d'],
  custom:['Elemento propio','Personalizado',1,1,.75,'#9bafb4'],
  pillar:['Pilar','Construcción',.30,.30,2.50,'#64748b'],
  beam:['Viga (representación en planta)','Construcción',2.50,.25,.30,'#64748b'],
@@ -717,7 +742,7 @@ function elementParts(o){
  if(o.type==='custom'&&o.customShape==='pool')return [{corners:elementCorners(o),z0:0,z1:o.height,color:'#cdd8dd'},{corners:elementCorners(o,o.width*.90,o.depth*.90),z0:o.height,z1:o.height+.005,color:'#83cbdc'}];
  if(o.type==='custom'&&o.customShape==='desk')return elementParts({...o,type:'table'});
  if(o.type==='custom'&&o.customShape==='round')return [{corners:Array.from({length:24},(_,i)=>elementPoint(o,o.width/2*Math.cos(i*Math.PI/12),o.depth/2*Math.sin(i*Math.PI/12))),z0:0,z1:o.height,color:elementInfo(o)[5]}];
- if(['picture','mirror'].includes(o.type))return [{corners:elementCorners(o),z0:1.55-o.height/2,z1:1.55+o.height/2,color:elementInfo(o)[5],elementId:o.id}];
+ if(isWallDecor(o.type))return [{corners:elementCorners(o),z0:1.55-o.height/2,z1:1.55+o.height/2,color:elementInfo(o)[5],elementId:o.id}];
  if(o.type==='upperCabinet'||o.type==='airConditioner'||o.type==='beam'){const z=o.type==='beam'?2.15:o.type==='upperCabinet'?1.45:2.05;return [{corners:elementCorners(o),z0:z,z1:z+o.height,color:elementInfo(o)[5],elementId:o.id}]}
  if(o.type==='roundTable'){const parts=[];const ring=Array.from({length:24},(_,i)=>elementPoint(o,o.width/2*Math.cos(i*Math.PI/12),o.depth/2*Math.sin(i*Math.PI/12)));parts.push({corners:elementCorners(o,o.width*.15,o.depth*.15),z0:0,z1:o.height*.9,color:'#715745'},{corners:ring,z0:o.height*.9,z1:o.height,color:elementInfo(o)[5]});return parts}
  if(o.type==='bidet')return elementParts({...o,type:'basin'});
@@ -767,7 +792,9 @@ function elementParts(o){
  return parts;
 }
 // Mallas de presentación en coordenadas reales. No alteran las piezas técnicas ni sus mediciones.
-const modernBase={chaise:'sofa',sectional:'sofa',bouclé:'armchair',ottoman:'armchair',nestingTable:'coffeeTable',sideboard:'wardrobe',bookcase:'wardrobe',console:'table',fireplace:'tv',floorLamp:'plant',oliveTree:'tree',vase:'plant',designerRug:'rug',desk:'table',officeChair:'chair',nightstand:'wardrobe',dresser:'wardrobe',upholsteredBed:'bed',diningOval:'roundTable',diningChair:'chair',barStool:'chair',outdoorChair:'armchair',outdoorLounger:'bench'};
+const wallDecorTypes=['picture','mirror','wallClock','wallArt','wallMirrorRound','wallShelf','wallSconce','wallPanel'];
+const isWallDecor=type=>wallDecorTypes.includes(type);
+const modernBase={readingChair:'armchair',glassTable:'coffeeTable',mediaUnit:'wardrobe',displayCabinet:'wardrobe',shoeCabinet:'wardrobe',coatStand:'plant',wardrobeWhite:'wardrobe',vanityDesk:'table',crib:'bed',laundryTower:'washer',dishwasher:'washer',ovenTower:'wardrobe',kitchenCart:'table',bathCabinet:'wardrobe',towelRack:'chair',freestandingTub:'bath',outdoorSet:'sofa',patioTable:'roundTable',tallPlanter:'plant',chaise:'sofa',sectional:'sofa',bouclé:'armchair',ottoman:'armchair',nestingTable:'coffeeTable',sideboard:'wardrobe',bookcase:'wardrobe',console:'table',fireplace:'tv',floorLamp:'plant',oliveTree:'tree',vase:'plant',designerRug:'rug',desk:'table',officeChair:'chair',nightstand:'wardrobe',dresser:'wardrobe',upholsteredBed:'bed',diningOval:'roundTable',diningChair:'chair',barStool:'chair',outdoorChair:'armchair',outdoorLounger:'bench'};
 function visualElementFaces(o,detail=true){
  if(elementInfo(o)[6])return [];
  if(['island','vanity','rectangularShower','bidet'].includes(o.type))return visualElementFaces({...o,type:({island:'counter',vanity:'basin',rectangularShower:'shower',bidet:'basin'})[o.type]},detail);
@@ -807,6 +834,80 @@ function visualElementFaces(o,detail=true){
  }
  const porcelain='#f6f7f3',metal='#9eafb5',wood='#b18b67',dark='#343b3c';
  switch(o.type){
+  case 'wallClock':case 'wallMirrorRound':{
+   const z=1.55,front=d*.5;
+   const disk=(rad,tone,offset)=>face(Array.from({length:28},(_,i)=>v(w*rad*Math.cos(i*Math.PI/14),front+offset,z+h*rad*Math.sin(i*Math.PI/14))),tone,o.type==='wallMirrorRound'?'screen':'matte');
+   disk(.5,'#836c50',0);disk(.45,o.type==='wallClock'?'#f0eadc':'#bad0d4',.002);
+   if(o.type==='wallClock'){for(let i=0;i<12;i++){const a=i*Math.PI/6,x=w*.38*Math.cos(a),q=z+h*.38*Math.sin(a);face([v(x-w*.012,front+.004,q-h*.012),v(x+w*.012,front+.004,q-h*.012),v(x+w*.012,front+.004,q+h*.012),v(x-w*.012,front+.004,q+h*.012)],dark)}
+    face([v(-w*.015,front+.005,z),v(w*.015,front+.005,z),v(w*.015,front+.005,z+h*.26),v(-w*.015,front+.005,z+h*.26)],dark);
+    face([v(0,front+.006,z-h*.015),v(w*.26,front+.006,z-h*.09),v(w*.27,front+.006,z-h*.06),v(0,front+.006,z+h*.015)],dark);}
+   break;
+  }
+  case 'wallArt':{
+   for(let i=0;i<3;i++){const x=w*((i+.5)/3-.5),z=1.55-h/2;box(x,0,w*.30,d,z,z+h,'#8b745c','wood');
+    face([v(x-w*.135,d*.51,z+h*.04),v(x+w*.135,d*.51,z+h*.04),v(x+w*.135,d*.51,z+h*.96),v(x-w*.135,d*.51,z+h*.96)],['#d8cbb7','#e8d8c6','#b6c0b4'][i]);
+    face([v(x-w*.135,d*.52,z+h*.12),v(x+w*.135,d*.52,z+h*.72),v(x+w*.135,d*.52,z+h*.12)],['#797f69','#9e6754','#667f84'][i]);}break;
+  }
+  case 'wallShelf':{
+   const z=1.55-h/2;box(0,0,w,d,z,z+.045,'#c2a17a','wood');
+   for(let i=0;i<4;i++){const x=w*(-.36+i*.13);box(x,-d*.05,w*.085,d*.68,z+.045,z+h*(.62+i%2*.18),['#788b83','#d6c3a2','#778287','#b58c78'][i]);}
+   profile(w*.30,0,[[w*.16,d*.66,z+.045],[w*.20,d*.82,z+h*.38],[w*.12,d*.55,z+h*.72]],'#e3d8c5','ceramic');break;
+  }
+  case 'wallSconce':{
+   const z=1.55-h/2;box(0,-d*.35,w*.32,d*.25,z+h*.15,z+h*.85,'#75664e','metal');
+   profile(0,d*.12,[[w*.62,d*.63,z+h*.06],[w*.94,d*.87,z+h*.28],[w*.80,d*.78,z+h*.92]],'#f6e5c4','fabric');break;
+  }
+  case 'wallPanel':{
+   const z=Math.max(.08,1.35-h/2);box(0,-d*.22,w,d*.52,z,z+h,'#53504a');for(let i=0;i<18;i++)box(w*((i+.5)/18-.5),d*.20,w*.035,d*.55,z,z+h,'#b99268','wood');break;
+  }
+  case 'readingChair':out.push(...visualElementFaces({...o,type:'bouclé'},detail));break;
+  case 'outdoorSet':out.push(...visualElementFaces({...o,type:'sofa'},detail));break;
+  case 'patioTable':out.push(...visualElementFaces({...o,type:'roundTable'},detail));break;
+  case 'tallPlanter':out.push(...visualElementFaces({...o,type:'plant'},detail));break;
+  case 'glassTable':{
+   for(const x of [-.40,.40])for(const y of [-.35,.35])box(w*x,d*y,w*.04,d*.06,0,h*.93,'#494c4a','metal');
+   const a=ring(0,0,w,d,h,.25);face(a,'#b6d2d3','glass',.53);break;}
+  case 'mediaUnit':case 'shoeCabinet':case 'bathCabinet':case 'wardrobeWhite':case 'ovenTower':{
+   const tint=o.type==='wardrobeWhite'?'#e4e0d9':o.type==='mediaUnit'?'#9b7756':'#b89f80',mat=o.type==='wardrobeWhite'?'matte':'wood';
+   rounded(0,0,w,d,0,h,tint,mat,.08);const n=o.type==='mediaUnit'?3:o.type==='wardrobeWhite'?3:1;
+   for(let i=0;i<n;i++){const x=w*((i+.5)/n-.5);box(x,d*.48,w*.94/n,d*.035,h*.035,h*.97,tint,mat);box(x+w*.26/n,d*.50,w*.035,d*.024,h*.44,h*.61,'#777773','metal');}
+   if(o.type==='shoeCabinet'||o.type==='bathCabinet')for(const z of [.33,.66])box(0,d*.504,w*.95,d*.008,h*z,h*(z+.012),'#6b6258');
+   if(o.type==='ovenTower'){box(0,d*.505,w*.90,d*.012,h*.43,h*.69,'#292f34','screen');box(0,d*.51,w*.68,d*.014,h*.65,h*.68,'#b0b2ad','metal');}break;
+  }
+  case 'displayCabinet':{
+   box(0,-d*.44,w,d*.08,0,h,'#987752','wood');for(const x of [-.46,.46])box(w*x,0,w*.08,d,0,h,'#987752','wood');
+   for(let i=0;i<5;i++){const z=h*i*.245;box(0,0,w,d,z,z+h*.02,'#c6a987','wood');}
+   face([v(-w*.45,d*.49,h*.04),v(w*.45,d*.49,h*.04),v(w*.45,d*.49,h*.96),v(-w*.45,d*.49,h*.96)],'#c6dde0','glass',.3);break;
+  }
+  case 'coatStand':{
+   profile(0,0,[[w*.92,d*.92,0],[w*.92,d*.92,.045]],'#54544c','metal');
+   profile(0,0,[[w*.12,d*.12,.04],[w*.12,d*.12,h]],'#b39670','wood');
+   for(let i=0;i<4;i++)box(i%2?w*.25:0,i%2?0:d*.25,w*(i%2?.44:.09),d*(i%2?.09:.44),h*(.72+i*.06),h*(.75+i*.06),'#9d805e','wood');break;
+  }
+  case 'vanityDesk':{
+   out.push(...visualElementFaces({...o,type:'desk',height:.77},detail));const z=.8;
+   box(0,-d*.39,w*.65,d*.09,z,h,'#a28463','wood');face([v(-w*.30,-d*.33,z+.03),v(w*.30,-d*.33,z+.03),v(w*.30,-d*.33,h-.03),v(-w*.30,-d*.33,h-.03)],'#b9cdd0','screen');break;
+  }
+  case 'crib':{
+   rounded(0,0,w*.88,d*.9,h*.20,h*.39,'#eee8df','fabric',.12);
+   for(const x of [-.46,.46]){box(w*x,0,w*.07,d,h*.92,h,'#bca585','wood');for(let i=0;i<12;i++)box(w*x,d*((i+.5)/12-.5),w*.045,d*.028,h*.19,h*.93,'#d6c5a6','wood');}
+   for(const y of [-.46,.46])box(0,d*y,w,d*.085,0,h,'#c0aa8a','wood');break;
+  }
+  case 'laundryTower':{
+   for(let i=0;i<2;i++){const z=h*i/2;for(const f of visualElementFaces({...o,type:'washer',height:h/2},detail))out.push({...f,points:f.points.map(p=>({...p,z:p.z+z}))});}break;
+  }
+  case 'dishwasher':{
+   rounded(0,0,w,d,0,h,'#c6caca','metal',.09);box(0,d*.49,w*.92,d*.02,h*.10,h*.91,'#b9bfc1','metal');box(0,d*.51,w*.56,d*.025,h*.82,h*.86,dark,'metal');break;
+  }
+  case 'kitchenCart':{
+   for(const x of [-.42,.42])for(const y of [-.38,.38]){box(w*x,d*y,w*.06,d*.08,0,h,'#6d665c','metal');profile(w*x,d*y,[[w*.11,d*.14,0],[w*.11,d*.14,.065]],dark,'metal');}
+   for(const z of [.2,.55,.95])box(0,0,w,d,h*z,h*(z+.04),'#c4a781','wood');break;
+  }
+  case 'towelRack':{
+   for(const x of [-.43,.43])box(w*x,0,w*.055,d,0,h,'#9daead','metal');
+   for(const z of [.46,.72,.95])box(0,0,w,d*.12,h*z,h*(z+.035),'#a6b5b5','metal');box(w*.12,0,w*.48,d*.11,h*.31,h*.91,'#dcd8cb','fabric');break;
+  }
+  case 'freestandingTub':bowl(0,0,w,d,0,h,w*.85,d*.86,h*.20,porcelain,.80);break;
   case 'chaise':case 'sectional':{
    const mainDepth=Math.min(.91,d*.58),main={...o,type:'sofa',depth:mainDepth,...elementPoint(o,0,-(d-mainDepth)/2)};
    out.push(...visualElementFaces(main,detail));
@@ -1781,7 +1882,9 @@ function roomInterior(room,walls){
  area/=2;if(area<=.001||area>room.area+1e-6||!Number.isFinite(perimeter))return null;
  return {area,perimeter,points:inner};
 }
-const floorFinishes={none:['Sin definir','#d7c6ab'],ceramic:['Cerámica clara','#e5e3d9'],wood:['Madera','#b98b58'],stone:['Piedra','#aab0b3'],concrete:['Hormigón','#b8bec3'],dark:['Pavimento oscuro','#687580']};
+const floorFinishes={none:['Sin definir','#d7c6ab','matte'],ceramic:['Cerámica clara','#e5e3d9','tile'],wood:['Madera','#b98b58','wood'],stone:['Piedra','#aab0b3','stone'],concrete:['Hormigón','#b8bec3','concrete'],dark:['Pavimento oscuro','#687580','stone'],
+ oak:['Roble natural','#d2aa78','wood'],oakWhite:['Roble blanqueado','#e1d3bd','wood'],walnut:['Nogal oscuro','#8d6245','wood'],ash:['Fresno gris','#b6b2a7','wood'],herringbone:['Parqué espiga','#bd976c','herringbone'],woodPorcelain:['Porcelánico efecto madera','#bc9a79','wood'],
+ marbleWhite:['Mármol blanco veteado','#f2f1e9','marble'],marbleBlack:['Mármol negro','#55565c','marble'],travertine:['Travertino beige','#d7c5a8','stone'],slate:['Pizarra antracita','#627078','slate'],porcelainGrey:['Porcelánico gran formato gris','#a6afb1','largeTile'],porcelainCream:['Porcelánico gran formato crema','#e7d8bd','largeTile'],terracotta:['Barro cocido','#bd8264','tile'],checker:['Baldosa damero','#e1dbd0','checker'],terrazzo:['Terrazo','#e4d9c8','terrazzo'],hydraulic:['Baldosa hidráulica','#c4c8bd','hydraulic'],microcement:['Microcemento cálido','#b9ac9c','concrete'],microcementGrey:['Microcemento gris','#a2a9ab','concrete'],carpet:['Moqueta beige','#bfae98','fabric'],carpetGrey:['Moqueta gris','#a3a6a7','fabric'],deck:['Tarima exterior','#9d7956','deck']};
 const floorFinish=r=>floorFinishes[current.roomFinishes?.[r.key]]||floorFinishes.none;
 function floorFinishOptions(value='none'){
  return Object.entries(floorFinishes).map(([k,f])=>'<option value="'+k+'" '+(value===k?'selected':'')+'>'+safe(f[0])+'</option>').join('');
@@ -1967,7 +2070,7 @@ function realisticData(plan,room){
  const objects=elements(plan).filter(o=>elementVisible(o,plan)&&!elementInfo(o)[6]&&(!room||containsPoint(o,room.points)));
  const textured=rooms.map(r=>{
   const use=plan.roomUses?.[r.key]||window.LQDDPlanDesigner?.labelType(roomNameFor(plan,r,0)),finish=plan.roomFinishes?.[r.key];
-  const type=finish&&finish!=='none'?({wood:'wood',ceramic:'tile',stone:'stone',concrete:'matte',dark:'stone'}[finish]||'matte'):['kitchen','bathroom','terrace'].includes(use)?'tile':'wood';
+  const type=finish&&finish!=='none'?(floorFinishes[finish]?.[2]||'matte'):['kitchen','bathroom','terrace'].includes(use)?'tile':'wood';
   const tone=finish&&finish!=='none'?floorFinishes[finish]?.[1]:type==='wood'?'#d4ae83':'#e6e2d9';
   const heights=plan.walls.filter(w=>r.points.some((a,i)=>{const b=r.points[(i+1)%r.points.length],edge={x1:a.x,y1:a.y,x2:b.x,y2:b.y};return distPointSegment({x:(w.x1+w.x2)/2,y:(w.y1+w.y2)/2},edge).d<.025})).map(w=>w.height||2.5);
   const height=heights.length?Math.max(...heights):2.5;
@@ -1989,6 +2092,8 @@ const wallPalette=(()=>{
  return [...neutral.map(color=>({color,name:'Neutro '+color})),...[[24,94],[35,85],[39,74],[49,62],[54,48],[58,35],[35,23]].flatMap(([s,l])=>hues.map((name,i)=>({color:hsl(i*30,s,l),name:name+' '+l+'%'})))];
 })();
 function wallPaletteHTML(){return wallPalette.map(({color,name})=>'<button type="button" class="pc-wall-swatch" data-pc-wall-color="'+color+'" style="--swatch:'+color+'" aria-label="'+safe(name)+'" title="'+safe(name)+'" aria-pressed="false"></button>').join('')}
+const wallMaterials={matte:['Pintura mate',null],satin:['Pintura satinada',null],wood:['Madera natural','#c7a576'],woodLight:['Listones roble claro','#d6bd94'],woodDark:['Listones nogal','#896647'],woodWhite:['Madera blanqueada','#e0d8c9'],tile:['Azulejo cuadrado','#e6e7dc'],subway:['Azulejo metro','#e8e9df'],largeTile:['Porcelánico gran formato','#d4d0c7'],marble:['Mármol veteado','#eee9e1'],stone:['Piedra natural','#d0bfa5'],slate:['Pizarra','#6d7980'],brick:['Ladrillo visto','#b77b64'],concrete:['Microcemento','#afaaa1'],terrazzo:['Terrazo','#e1d6c5'],wallpaper:['Papel pintado geométrico','#d3c7b5'],fabric:['Panel textil','#bcae9c']};
+function wallFinishOptions(){return Object.entries(wallMaterials).map(([k,[name]])=>'<option value="'+k+'">'+safe(name)+'</option>').join('')}
 function setWallBrush(color,material){
  const picker=$('#pcWallPaint',root),hex=$('#pcWallHex',root),finish=$('#pcWallFinish',root);
  if(/^#[0-9a-f]{6}$/i.test(color)){picker.value=color.toLowerCase();hex.value=picker.value}
@@ -1996,7 +2101,7 @@ function setWallBrush(color,material){
 }
 function applyWallBrush(){
  const color=$('#pcWallPaint',root).value.toLowerCase(),material=$('#pcWallFinish',root).value;
- if(!/^#[0-9a-f]{6}$/i.test(color)||!['matte','wood','stone','tile'].includes(material))return;
+ if(!/^#[0-9a-f]{6}$/i.test(color)||!Object.hasOwn(wallMaterials,material))return;
  realisticPaintReady=true;
  if(!realisticWall){realisticEditMessage='Color elegido. Toca una pared para pintarla.';return realisticEditControls()}
  const prev=current.wallDecor?.[realisticWall];if(prev?.color===color&&prev?.material===material){realisticEditMessage='Acabado aplicado. Toca otra pared o cambia el color.';return realisticEditControls()}
@@ -2010,34 +2115,42 @@ function realisticEditControls(active=true){
  $('#pcRealisticCatalogWrap',panel).hidden=realisticEdit!=='add';
  $('#pcRealisticActions',panel).hidden=!realisticSelected;
  $('#pcRealisticWallActions',panel).hidden=realisticEdit!=='paint';
+ const floorPanel=$('#pcRealisticFloorActions',panel);if(floorPanel)floorPanel.hidden=realisticEdit!=='floor';
  const brush=$('#pcWallPaint',panel)?.value;for(const swatch of panel.querySelectorAll?.('[data-pc-wall-color]')||[])swatch.setAttribute('aria-pressed',String(swatch.dataset.pcWallColor===brush));
  $('#pcRealisticSelected',panel).textContent=realisticSelected?elementName(o)+' · '+Math.round(o.angle||0)+'°':'';
  const camera=$('[data-pc-real-edit="camera"]',panel);if(camera){camera.setAttribute('aria-expanded',String(realisticCameraOpen));camera.textContent=realisticCameraOpen?'Vista −':'Vista +'}
- for(const key of ['add','move','paint'])$('[data-pc-real-edit="'+key+'"]',panel).setAttribute('aria-pressed',String(realisticEdit===key));
+ for(const key of ['add','move','paint','floor'])$('[data-pc-real-edit="'+key+'"]',panel).setAttribute('aria-pressed',String(realisticEdit===key));
  $('[data-pc-real-edit="move"]',panel).textContent=realisticEdit==='move'?'Mover ✓':'Mover';
  $('[data-pc-real-edit="cancel"]',panel).hidden=!realisticEdit&&!realisticSelected&&!realisticWall;
  $('[data-pc-real-edit="undo"]',panel).disabled=!undoStack.length;
- $('[data-pc-real-edit="left"]',panel).disabled=['picture','mirror'].includes(o?.type);
- $('[data-pc-real-edit="right"]',panel).disabled=['picture','mirror'].includes(o?.type);
- $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca un punto libre del suelo.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':'Toca un mueble para editarlo o una puerta para abrirla/cerrarla.');
+ $('[data-pc-real-edit="left"]',panel).disabled=isWallDecor(o?.type);
+ $('[data-pc-real-edit="right"]',panel).disabled=isWallDecor(o?.type);
+ $('#pcRealisticEditStatus',panel).textContent=realisticEditMessage||(realisticEdit==='add'?'Elige una pieza y toca el suelo libre o la pared para decoración.':realisticEdit==='move'?'Toca o arrastra hasta la nueva posición.':realisticEdit==='paint'?'Elige un color y toca una pared, o toca la pared primero.':realisticEdit==='floor'?'Elige un pavimento y toca el suelo de la estancia.':'Toca un mueble para editarlo o una puerta para abrirla/cerrarla.');
 }
 function realisticCommit(message){
  // Moving is a latched tool: successful moves, rotations and undo keep it active.
  const keepMove=realisticEdit==='move'&&realisticEditable(elements(current).find(o=>o.id===realisticSelected));
- realisticEdit=keepMove?'move':realisticEdit==='paint'?'paint':'';realisticEditMessage=message+(keepMove?' · Mover activo.':'');selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
+ realisticEdit=keepMove?'move':['paint','floor'].includes(realisticEdit)?realisticEdit:'';realisticEditMessage=message+(keepMove?' · Mover activo.':'');selected=realisticSelected?{kind:'element',id:realisticSelected}:null;
  renderSelection();draw();const saved=persist();if(!saved)realisticEditMessage='Cambio en borrador. Pulsa Guardar para conservarlo.';realisticEditControls();
 }
 function realisticPlace(o,canvas,limit=.65){
- if(['picture','mirror'].includes(o.type)){
-  const fit=furnitureFit(o,current.walls,current.openings,.7,true);if(!fit)return 'Toca el suelo cerca de un muro libre.';
+ if(isWallDecor(o.type)){
+  const fit=furnitureFit(o,current.walls,current.openings,.7,true);if(!fit)return 'Toca una pared libre de puertas y ventanas.';
   Object.assign(o,{x:fit.x,y:fit.y,angle:fit.angle});
  }
  const data=realisticData({...current,layers:{...current.layers,objects:true}},null),error=realisticModule.validatePlacement(canvas,data,o);
- if(error&&!['picture','mirror'].includes(o.type)&&realisticModule.resolvePlacement){const fit=realisticModule.resolvePlacement(canvas,data,o,limit);if(fit){Object.assign(o,fit);return ''}}
+ if(error&&!isWallDecor(o.type)&&realisticModule.resolvePlacement){const fit=realisticModule.resolvePlacement(canvas,data,o,limit);if(fit){Object.assign(o,fit);return ''}}
  return error;
 }
 function realisticTap(canvas,x,y,dragTarget=null){
  if(!realisticModule||!realisticEye||modelMode!=='realistic')return;
+ if(realisticEdit==='floor'){
+  const key=realisticModule.pickFloor?.(canvas,x,y),value=$('#pcFloorFinish3D',root).value;
+  if(!key){realisticEditMessage='Toca directamente el suelo de la estancia.';return realisticEditControls()}
+  if(!Object.hasOwn(floorFinishes,value)||!enclosures(current.walls).some(r=>r.key===key))return;
+  if((current.roomFinishes?.[key]||'none')===value){realisticEditMessage='Este suelo ya tiene ese acabado.';return realisticEditControls()}
+  snapshot();setRoomFinish(current,key,value);return realisticCommit('Pavimento actualizado y guardado.');
+ }
  if(realisticEdit==='paint'){
   const id=realisticModule.pickWall(canvas,x,y);if(!id){realisticEditMessage='Toca directamente una pared.';return realisticEditControls()}
   realisticWall=id;realisticSelected='';if(realisticPaintReady)return applyWallBrush();const decor=current.wallDecor?.[id];setWallBrush(decor?.color||'#f3eee6',decor?.material||'matte');realisticEditMessage='Pared seleccionada. Elige un color para pintarla.';return realisticEditControls();
@@ -2048,10 +2161,10 @@ function realisticTap(canvas,x,y,dragTarget=null){
   if(realisticEdit==='add'&&elements(current).length>=300){realisticEditMessage='Límite de 300 piezas en la vista realista móvil.';return realisticEditControls()}
   const point=dragTarget||realisticModule.floorPoint(canvas,x,y,realisticEdit==='move'?existing?.id:undefined);
   if(!point){realisticEditMessage='Toca una zona visible y libre del suelo.';return realisticEditControls()}
-  const moving=realisticEdit==='move'&&existing,p=moving?point:snapPoint(point),type=$('#pcRealisticCatalog',root).value;
+  const moving=realisticEdit==='move'&&existing,type=$('#pcRealisticCatalog',root).value,p=moving||isWallDecor(type)?point:snapPoint(point);
   const item=realisticEdit==='move'&&existing?{...existing,...p}:realisticEdit==='add'&&type?newElement(type,p):null;
   if(!item){realisticEditMessage='Elige una pieza del catálogo.';return realisticEditControls()}
-  if(moving&&realisticModule.movePlacement&&!['picture','mirror'].includes(existing.type)){
+  if(moving&&realisticModule.movePlacement&&!isWallDecor(existing.type)){
    const data=realisticData({...current,layers:{...current.layers,objects:true}},null),next=dragTarget?item:realisticModule.movePlacement(canvas,data,existing,item);Object.assign(item,next);
    if(Math.hypot(item.x-existing.x,item.y-existing.y)<.002){realisticEditMessage='Mueble junto al obstáculo. Deslízalo hacia otro lado.';return realisticEditControls()}
   }
@@ -2070,7 +2183,7 @@ function realisticAction(action){
  if(!realisticEye||!realisticModule||!canvas)return;
  realisticEditMessage='';
  if(action==='camera'){realisticCameraOpen=!realisticCameraOpen;$('#pcModelPanel',root)?.classList.toggle('pc-human-camera-open',realisticCameraOpen);realisticEditControls();drawModel();return}
- if(action==='add'||action==='paint'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
+ if(action==='add'||action==='paint'||action==='floor'){realisticEdit=realisticEdit===action?'':action;realisticPaintReady=false;realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='cancel'){realisticPaintReady=false;realisticEdit='';realisticSelected='';realisticWall='';realisticEditControls();drawModel();return}
  if(action==='undo'){
   const previous=undoStack.pop();if(!previous)return;
@@ -2103,7 +2216,7 @@ async function drawRealisticModel(){
  const eye=realisticEye;
  if(!realisticModule&&notice)notice.textContent='Preparando vista realista…';
  try{
-  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=276');realisticModule=await realisticLoad}
+  if(!realisticModule){realisticLoad??=import('./plan-realistic.mjs?v=278');realisticModule=await realisticLoad}
   if(token!==realisticRequest||current!==plan||modelMode!=='realistic'||!canvas.isConnected||canvas.hidden)return;
   if(plan.walls.length>1000||elements(plan).length>300)throw new Error('Plano demasiado grande para vista realista en móvil');
   const key=JSON.stringify([plan.id,plan.walls,plan.openings,elements(plan),plan.roomFinishes,plan.roomUses,plan.roomNames,plan.layers,plan.wallDecor,modelRoomKey,eye]);
@@ -2259,7 +2372,7 @@ function modelPreviewPlan(kind='bathroom'){
 window.LQDDModelPreview={create:modelPreviewPlan,draw:(canvas,plan,options={})=>drawModel(canvas,{...options,plan,preview:true})};
 
 function modelZoomAt(base,zoom,anchor={x:0,y:0},at=anchor){
- const z=Math.max(.65,Math.min(5,zoom)),r=z/base.zoom,limit=Math.max(.04,z*.48);
+ const z=Math.max(realisticEye&&modelMode==='realistic'?.40:.65,Math.min(realisticEye&&modelMode==='realistic'?2.2:5,zoom)),r=z/base.zoom,limit=Math.max(.04,z*.48);
  const clamp=v=>Math.max(-limit,Math.min(limit,v));
  return {zoom:z,x:z<=1&&at.x===anchor.x?0:clamp((base.x-anchor.x)*r+at.x),y:z<=1&&at.y===anchor.y?0:clamp((base.y-anchor.y)*r+at.y)}
 }
@@ -2303,7 +2416,7 @@ function bindModelCanvasGesture(cv){
   const [a,b]=pair();
   const wasMulti=!!modelGesture&&(modelGesture.kind==='pinch'||modelGesture.multitouch);modelGesture=b?{kind:'pinch',distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),center:position(a,b),view:{...modelView}}:{kind:cv.id==='pcRealisticCanvas'&&realisticEye&&realisticEdit&&!wasMulti?'placement':'orbit',x:a.x,y:a.y,yaw:modelYaw,pitch:modelPitch,multitouch:wasMulti};
  }
- cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0||pointers.size>=2)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture?.(e.pointerId);if(pointers.size>1)clearLiveDrag(modelGesture);restart();if(pointers.size===1&&modelGesture?.kind==='placement'&&realisticEdit==='move'){const o=elements(current).find(o=>o.id===realisticSelected);if(o&&!['picture','mirror'].includes(o.type)){modelGesture.grab=realisticModule?.beginFurnitureDrag?.(cv,e.clientX,e.clientY,o.id);if(modelGesture.grab)modelGesture.preview={...o}}}});
+ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0||pointers.size>=2)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture?.(e.pointerId);if(pointers.size>1)clearLiveDrag(modelGesture);restart();if(pointers.size===1&&modelGesture?.kind==='placement'&&realisticEdit==='move'){const o=elements(current).find(o=>o.id===realisticSelected);if(o&&!isWallDecor(o.type)){modelGesture.grab=realisticModule?.beginFurnitureDrag?.(cv,e.clientX,e.clientY,o.id);if(modelGesture.grab)modelGesture.preview={...o}}}});
  cv.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId)||!modelGesture)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const [a,b]=pair(),g=modelGesture;
   if(g.kind==='pinch'&&b)modelView=modelZoomAt(g.view,g.view.zoom*Math.hypot(b.x-a.x,b.y-a.y)/g.distance,g.center,position(a,b));
@@ -3096,7 +3209,7 @@ function onDown(e,committedTap=false){
  if(tool==='template')return templateTap(p);
  if(tool==='element'){
   const o=newElement(catalogKind,snapPoint(p));if(!o)return;
-  const hanging=['picture','mirror'].includes(o.type),fit=(hanging||snapEnabled)&&!(o.type==='custom'&&o.customShape==='pool')&&furnitureFit(o,current.walls,current.openings,hanging?.7:joinRadius(),hanging);if(hanging&&!fit)return status('Toca cerca de la cara de un muro libre de puertas y ventanas.',true);if(fit){o.x=fit.x;o.y=fit.y;o.angle=fit.angle;}
+  const hanging=isWallDecor(o.type),fit=(hanging||snapEnabled)&&!(o.type==='custom'&&o.customShape==='pool')&&furnitureFit(o,current.walls,current.openings,hanging?.7:joinRadius(),hanging);if(hanging&&!fit)return status('Toca cerca de la cara de un muro libre de puertas y ventanas.',true);if(fit){o.x=fit.x;o.y=fit.y;o.angle=fit.angle;}
   snapshot();current.elements??=[];current.elements.push(o);current.layers??={};current.layers[layerOf(o)]=true;pickFilter='all';$('#pcPickFilter',root).value='all';$('#pcLayerObjects',root).checked=current.layers.objects!==false;$('#pcLayerInstallations',root).checked=current.layers.installations!==false;selectElement('element',o.id);status('Elemento colocado. Toca otra posición para añadir otro o pulsa Mover para ajustarlo.');return
  }
  if(tool==='addpoint'){const hit=nearestWall(p);if(!hit||hit.d>.32){status('Toca cerca de un muro para añadir un punto.',true);return}const w=hit.w,t=hit.t,len=hit.len; if(t<.08||t>.92){status('El punto debe quedar dentro del muro, no en sus extremos.',true);return}const blocked=(current.openings||[]).some(o=>o.wallId===w.id&&Math.abs(o.t-t)*len<(o.width/2+.08));if(blocked){status('No se puede añadir un punto encima de una puerta o ventana.',true);return}snapshot();const oldId=w.id,second={...w,id:uid(),x1:w.x1+(w.x2-w.x1)*t,y1:w.y1+(w.y2-w.y1)*t,x2:w.x2,y2:w.y2};w.x2=second.x1;w.y2=second.y1;current.walls.push(second);(current.openings||[]).filter(o=>o.wallId===oldId).forEach(o=>{if(o.t>t){o.wallId=second.id;o.t=(o.t-t)/(1-t)}else{o.t=o.t/t}});selectElement('wall',w.id);status('Punto añadido. Toca otro muro para dividirlo o pulsa Mover para ajustar.');return}
@@ -3169,7 +3282,7 @@ function onMove(e){
   if(!drag.moved&&Math.hypot(sx,sy)<3)return;
   if(!drag.moved){snapshot();drag.moved=true}
   const next={...o,x:snap(drag.original.x+sx/scale),y:snap(drag.original.y+sy/scale)};
-  const hanging=['picture','mirror'].includes(o.type),fitted=(hanging||snapEnabled)&&furnitureFit(next,current.walls,current.openings,hanging?.7:joinRadius(),hanging);if(hanging&&!fitted)return;o.x=fitted?fitted.x:next.x;o.y=fitted?fitted.y:next.y;if(hanging&&fitted)o.angle=fitted.angle;joinGuide=fitted?.guide||null;draw();return
+  const hanging=isWallDecor(o.type),fitted=(hanging||snapEnabled)&&furnitureFit(next,current.walls,current.openings,hanging?.7:joinRadius(),hanging);if(hanging&&!fitted)return;o.x=fitted?fitted.x:next.x;o.y=fitted?fitted.y:next.y;if(hanging&&fitted)o.angle=fitted.angle;joinGuide=fitted?.guide||null;draw();return
  }
  if(drag.kind==='opening'){
   const o=current.openings.find(x=>x.id===drag.id),w=o&&current.walls.find(x=>x.id===o.wallId);
@@ -3839,7 +3952,7 @@ function organizeWorkspace(){
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<div class="pc-model-modes" role="group" aria-label="Tipo de vista"><button type="button" class="small-button" data-pc-model-mode="top">Superior</button><button type="button" class="small-button" data-pc-model-mode="interior">Amueblada</button><button type="button" class="small-button" data-pc-model-mode="construction">Muros</button><button type="button" class="small-button" data-pc-model-mode="realistic">Realista</button></div><label class="pc-model-room">Ver<select id="pcModelRoom"><option value="">Toda la planta</option></select></label><div class="pc-model-furnishing"><label>Modelo<select id="pcModelFurnishStyle">'+(window.LQDDPlanDesigner?.styles||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join('')+'</select></label><button type="button" class="primary-button" data-pc-model-furnish>Amueblar toda la planta</button><small id="pcModelFurnishStatus" class="field-help" role="status"></small></div>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('beforebegin','<button type="button" class="small-button pc-realistic-eye" data-pc-realistic-eye hidden aria-pressed="false">Vista humana · 1,58 m</button><small id="pcRealisticNotice" class="field-help" role="status"></small>');
  $('#pcModelCanvas',modelPanel).insertAdjacentHTML('afterend','<canvas id="pcRealisticCanvas" class="pc-realistic-canvas" hidden aria-label="Vista arquitectónica realista"></canvas><div id="pcEyeWalk" hidden><div class="pc-eye-walk-buttons" role="group" aria-label="Caminar por la estancia"><button type="button" class="small-button" data-pc-walk="left" aria-label="Caminar a la izquierda">←</button><button type="button" class="small-button" data-pc-walk="forward" aria-label="Avanzar">↑</button><button type="button" class="small-button" data-pc-walk="back" aria-label="Retroceder">↓</button><button type="button" class="small-button" data-pc-walk="right" aria-label="Caminar a la derecha">→</button></div><small id="pcEyeWalkStatus" class="field-help" role="status"></small></div>');
- $('#pcEyeWalk',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish"><option value="matte">Pintura mate</option><option value="wood">Madera</option><option value="stone">Piedra</option><option value="tile">Azulejo</option></select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
+ $('#pcEyeWalk',modelPanel).insertAdjacentHTML('afterend','<section id="pcRealisticEdit" hidden aria-label="Edición de interiorismo"><div class="pc-real-edit-top"><button type="button" class="primary-button" data-pc-real-edit="add" aria-pressed="false">+ Mueble</button><button type="button" class="small-button" data-pc-real-edit="paint" aria-pressed="false">Pared</button><button type="button" class="small-button" data-pc-real-edit="floor" aria-pressed="false">Suelo</button><button type="button" class="small-button" data-pc-real-edit="undo" aria-label="Deshacer último cambio">Deshacer</button><button type="button" class="small-button" data-pc-real-edit="camera" aria-expanded="false">Vista +</button><button type="button" class="small-button" data-pc-real-edit="cancel" aria-label="Deseleccionar" title="Deseleccionar" hidden>×</button></div><label id="pcRealisticCatalogWrap" hidden>Catálogo de interiorismo<select id="pcRealisticCatalog">'+realisticCatalogOptions()+'</select></label><div id="pcRealisticActions" hidden><strong id="pcRealisticSelected"></strong><div class="pc-real-edit-actions"><button type="button" class="small-button" data-pc-real-edit="move" aria-pressed="false">Mover</button><button type="button" class="small-button" data-pc-real-edit="left" aria-label="Girar 15 grados a la izquierda">↶ 15°</button><button type="button" class="small-button" data-pc-real-edit="right" aria-label="Girar 15 grados a la derecha">↷ 15°</button><button type="button" class="small-button" data-pc-real-edit="delete">Eliminar</button></div></div><div id="pcRealisticWallActions" hidden><div class="pc-wall-palette" role="group" aria-label="Paleta de colores">'+wallPaletteHTML()+'</div><div class="pc-real-edit-wall"><label>Color libre<input type="color" id="pcWallPaint" value="#f3eee6"></label><label>HEX<input type="text" id="pcWallHex" value="#f3eee6" maxlength="7" spellcheck="false"></label><label>Acabado<select id="pcWallFinish">'+wallFinishOptions()+'</select></label><button type="button" class="small-button" data-pc-real-edit="wall-apply">Aplicar</button></div></div><div id="pcRealisticFloorActions" hidden><label>Pavimento de la estancia<select id="pcFloorFinish3D">'+floorFinishOptions('oak')+'</select></label><small class="field-help">Elige un acabado y toca el suelo.</small></div><small id="pcRealisticEditStatus" class="field-help" role="status"></small></section>');
  const more=panel('more'),handled=new Set();
  const place=(selector,parent=more)=>{const el=initial.find(n=>n.matches(selector));if(el){parent.append(el);handled.add(el)}return el};
  place('.plan-creator-actions');
@@ -3878,11 +3991,12 @@ function render({preserveTool=false}={}){
 function onChange(e){
  const id=e.target.id;
  if(['pcWallPaint','pcWallHex','pcWallFinish'].includes(id)&&realisticEdit==='paint'){
-  const color=id==='pcWallHex'?e.target.value.trim():$('#pcWallPaint',root).value;
+  const color=id==='pcWallHex'?e.target.value.trim():id==='pcWallFinish'?(wallMaterials[e.target.value]?.[1]||$('#pcWallPaint',root).value):$('#pcWallPaint',root).value;
   const hex=color.startsWith('#')?color:'#'+color;if(!/^#[0-9a-f]{6}$/i.test(hex)){realisticEditMessage='Introduce un color HEX de seis caracteres.';return realisticEditControls()}
   setWallBrush(hex);return applyWallBrush();
  }
  if(['pcLintelRef','pcLintelSupport','pcLintelLength'].includes(id)){updateLintelFields(id==='pcLintelRef');return}
+ if(id==='pcFloorFinish3D'){realisticEditMessage='Toca el suelo que quieras cambiar.';return realisticEditControls()}
  if(id==='pcRealisticCatalog'){realisticEditMessage='';realisticEditControls();return}
   if(id==='pcModelRoom'){realisticSelected='';realisticWall='';realisticEdit='';realisticEditMessage='';stopEyeWalk();if(modelMode!=='realistic')realisticEye=false;const notice=$('#pcModelFurnishStatus',root);if(notice)notice.textContent='';modelRoomKey=e.target.value;modelView={zoom:1,x:0,y:0};refreshModelControls();drawModel();return}
  if(id==='pcModelFurnishStyle'){modelFurnishStyle=e.target.value;return}
