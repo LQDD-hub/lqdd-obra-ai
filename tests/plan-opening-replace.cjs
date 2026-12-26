@@ -4,7 +4,7 @@ const ctx={console,document:{addEventListener(){}},addEventListener(){},Mutation
 ctx.window=ctx;vm.createContext(ctx);
 vm.runInContext(source.replace(/\}\)\(\);\s*$/,`window.test={
 init:plan=>{current=plan;scale=65;undoStack=[];selected=null;root=null;renderScanReview=()=>{};updatePiecePreview=()=>{};selectElement=(kind,id)=>{selected={kind,id}};status=()=>{}},
-editOpeningAt,planPieceMeasurements,convertedOpening,bindControlZoom,openingGapFit,openingPhysicalFit,commitOpeningGap,
+editOpeningAt,planPieceMeasurements,convertedOpening,bindControlZoom,openingGapFit,openingPhysicalFit,commitOpeningGap,rasterJambGap,explicitJambFit,
 state:()=>({undo:undoStack.slice(),selected,scale,controlZoom,panX,panY})};})();`),ctx);
 const api=ctx.test;
 const plan={id:'fixture',walls:[{id:'h',x1:0,y1:0,x2:5,y2:0,height:2.5},{id:'v',x1:5,y1:0,x2:5,y2:4,height:2.5}],elements:[],
@@ -50,3 +50,18 @@ const split={walls:[{id:'one',x1:0,y1:0,x2:2,y2:0,height:2.5},{id:'two',x1:2.9,y
 const physical=api.openingPhysicalFit(split,split.openings[0],{x:2.45,y:0},.3);assert(physical&&physical.wall);assert(Math.abs(physical.next.width-.9)<1e-8);
 const originalWalls=JSON.stringify(split.walls);api.commitOpeningGap(split,split.openings[0],physical);assert.equal(split.walls.length,3);assert.equal(JSON.stringify(split.walls.slice(0,2)),originalWalls);assert.equal(split.openings[0].wallId,physical.wall.id);assert.equal(split.openings.length,1);
 console.log('PASS existing opening moves into a true gap between unchanged wall segments.');
+
+// A real opening can be bridged by thin black window strokes in a raster.
+// Detect the ends of the dark wall mass, even without any scan-review gap.
+for(const vertical of [false,true]){
+ const pw=800,ph=800,ref={width:8,height:8},pixels=new Uint8ClampedArray(pw*ph*4).fill(255);
+ for(let y=392;y<=407;y++)for(let x=50;x<750;x++)if(x<360||x>=440||y===399||y===402){const i=((vertical?x:y)*pw+(vertical?y:x))*4;pixels[i]=pixels[i+1]=pixels[i+2]=20;}
+ const w={id:'w',x1:vertical?0:-3.5,y1:vertical?-3.5:0,x2:vertical?0:3.5,y2:vertical?3.5:0,thickness:.15,height:2.5};
+ const gap=api.rasterJambGap({x:0,y:0},w,pixels,pw,ph,ref);
+ assert(gap&&Math.abs(gap.width-.8)<.06);
+ const o={id:'window',type:'window',wallId:'w',t:.5,width:1.2,height:1.2,sill:.9},p={walls:[w],openings:[o]};
+ const fit=api.explicitJambFit(p,o,w,{x:gap.x1,y:gap.y1},{x:gap.x2,y:gap.y2});
+ assert(fit&&Math.abs(fit.next.width-.8)<.06);assert.equal(fit.next.id,'window');
+ assert(api.explicitJambFit(p,o,w,vertical?{x:0,y:-.3}:{x:-.3,y:0},vertical?{x:0,y:.3}:{x:.3,y:0}));
+}
+console.log('PASS original raster jambs and two-point manual fitting on both axes');

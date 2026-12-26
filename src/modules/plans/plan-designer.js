@@ -36,18 +36,21 @@ function recognize(plan,rooms){const ranked=[...rooms].sort((a,b)=>b.area-a.area
  const typedName=labelType(named),pdfType=labelType(pdf?.text),evidence=typedName||pdfType|| (items.some(t=>['toilet','shower','rectangularShower','bath','basin','vanity'].includes(t))?'bathroom':items.some(t=>['hob','fridge','counter','sink'].includes(t))?'kitchen':items.some(t=>['bed','singleBed'].includes(t))?'bedroom':items.includes('sofa')?'living':null);
  const b=bounds(r.points),narrow=Math.min(b.right-b.left,b.bottom-b.top)<1.55;
  const ambiguous=!pdf&&(plan.sourceRoomLabels||[]).some(l=>(l.pdfArea>0||labelType(l.text))&&inside(l,r.points));
- const mixed=typedName==='livingKitchen'||pdfType==='livingKitchen';
- const type=mixed&&(!saved||['living','kitchen','dining','livingKitchen'].includes(saved))?'livingKitchen':saved&&kinds[saved]?saved:evidence|| (pdf||ambiguous?'other':narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
- return {...r,type,name:(named&&!/^Estancia \d+$/i.test(named)?named:'')||pdf?.text||kinds[type][0],source:saved&&saved===type?'Confirmado':typedName?'Nombre de estancia':pdf?'Texto del PDF / anotación':evidence?'Mobiliario existente':'Sugerencia por forma y superficie',confirmed:!!(saved||evidence||pdf),index:i};
+ const override=plan.roomUseOverrides?.[r.key];
+ // Positioned PDF names outrank stale automatically stored uses/names. A
+ // deliberate manual edit remains authoritative. Never guess bedrooms in
+ // unlabelled imported rooms if evidence is ambiguous.
+ const type=kinds[override]?override:(pdfType==='livingKitchen'||!pdfType&&typedName==='livingKitchen')?'livingKitchen':pdfType||(ambiguous?'other':null)||typedName||(saved&&kinds[saved]?saved:null)||evidence|| (pdf||ambiguous||plan.background?'other':narrow?'hall':r.area>=15&&ranked[0]===r?'living':r.area<2.8?'storage':r.area<=6?'bathroom':r.area>=7?'bedroom':'other');
+ return {...r,type,name:(pdfType&&pdfType===type&&!override?pdf.text:'')||(named&&!/^Estancia \d+$/i.test(named)&&(!typedName||typedName===type)?named:'')||pdf?.text||kinds[type][0],source:saved&&saved===type?'Confirmado':typedName?'Nombre de estancia':pdf?'Texto del PDF / anotación':evidence?'Mobiliario existente':'Sugerencia por forma y superficie',confirmed:!!(saved||evidence||pdf),index:i};
  });const bedrooms=proposals.filter(r=>r.type==='bedroom'),used=new Set(bedrooms.map(r=>/^dormitorio\s+(\d+)$/i.exec(r.name)?.[1]).filter(Boolean).map(Number));let counter=1;for(const r of bedrooms){if(!/^dormitorio$/i.test(r.name))continue;while(used.has(counter))counter++;r.name='Dormitorio '+counter;used.add(counter++)}return proposals}
 const planName=(plan,r)=>plan.roomNames?.[r.key];
 const recipes={
  livingKitchen:{comfort:['sofa','tv','fridge','sink','hob','counter','coffeeTable','table','chair','chair','plant'],space:['sofa','tv','fridge','sink','hob','counter','coffeeTable'],storage:['sofa','tv','fridge','sink','hob','counter','counter','coffeeTable','table','chair','chair'],family:['sofa','tv','fridge','sink','hob','counter','table','chair','chair','coffeeTable','chair','chair','plant']},
- living:{comfort:['sofa','tv','coffeeTable','armchair','plant'],space:['sofa','tv','coffeeTable'],storage:['sofa','tv','coffeeTable','wardrobe','plant'],family:['sofa','tv','coffeeTable','armchair','armchair','plant']},
+ living:{comfort:['sofa','tv','coffeeTable','armchair','plant'],space:['sofa','tv','coffeeTable'],storage:['sofa','tv','coffeeTable','armchair','plant'],family:['sofa','tv','coffeeTable','armchair','armchair','plant']},
  bedroom:{comfort:['bed','wardrobe','table','chair'],space:['bed','wardrobe'],storage:['bed','wardrobe','wardrobe'],family:['bed','wardrobe','table','chair','plant']},
  kitchen:{comfort:['fridge','sink','counter','hob','counter'],space:['fridge','sink','counter','hob'],storage:['fridge','sink','counter','hob','counter','washer'],family:['fridge','sink','counter','hob','counter','table','chair','chair']},
  bathroom:{comfort:['toilet','shower','vanity'],space:['toilet','shower','basin'],storage:['toilet','shower','vanity','wardrobe'],family:['toilet','rectangularShower','vanity','bidet']},
- dining:{comfort:['table','chair','chair','chair','chair'],space:['roundTable','chair','chair','chair'],storage:['table','chair','chair','chair','chair','wardrobe'],family:['table','chair','chair','chair','chair','chair','chair']},
+ dining:{comfort:['table','chair','chair','chair','chair'],space:['roundTable','chair','chair','chair'],storage:['table','chair','chair','chair','chair','plant'],family:['table','chair','chair','chair','chair','chair','chair']},
  laundry:{comfort:['washer','sink','counter'],space:['washer','sink'],storage:['washer','sink','counter','wardrobe'],family:['washer','sink','counter','wardrobe']},
  storage:{comfort:['wardrobe','wardrobe'],space:['wardrobe'],storage:['wardrobe','wardrobe','wardrobe'],family:['wardrobe','wardrobe','table']},
  office:{comfort:['table','chair','wardrobe'],space:['table','chair'],storage:['table','chair','wardrobe','wardrobe'],family:['table','chair','wardrobe','plant']},
@@ -99,6 +102,7 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
     const direction=frontOf(cand),back={x:cand.x-direction.x*cand.depth/2,y:cand.y-direction.y*cand.depth/2};
     const backGap=Math.min(...room.points.map((a,i)=>dist(back,a,room.points[(i+1)%room.points.length])));
     // Appliances and base cabinets belong against a wall, not as floating islands.
+    if(type==='wardrobe'&&backGap>.28)continue;
     if(kitchenPiece&&['kitchen','livingKitchen','laundry'].includes(room.type)){
      if(backGap>.31||!inside({x:back.x+direction.x*.12,y:back.y+direction.y*.12},room.points))continue;
     }
@@ -116,7 +120,7 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
     }
     let front=null;
     // Keep an explicit access zone in front of furniture that needs it.
-    if(['wardrobe','toilet','basin','fridge','counter','sink','hob','shower','rectangularShower','vanity','bidet','bed','singleBed','sofa'].includes(type)){const a=cand.angle*Math.PI/180;front={...cand,x:cand.x-Math.sin(a)*(cand.depth/2+.26),y:cand.y+Math.cos(a)*(cand.depth/2+.26),depth:.5,width:Math.min(cand.width,.75)};if(!polygonFits(front,room.points)||localWalls.some(z=>overlaps(front,z))||placed.some(z=>overlaps(front,z))||localExisting.some(z=>overlaps(front,z)))continue}
+    if(['wardrobe','toilet','basin','fridge','counter','sink','hob','shower','rectangularShower','vanity','bidet','bed','singleBed','sofa'].includes(type)){const a=cand.angle*Math.PI/180;front={...cand,x:cand.x-Math.sin(a)*(cand.depth/2+(type==='wardrobe'?.36:.26)),y:cand.y+Math.cos(a)*(cand.depth/2+(type==='wardrobe'?.36:.26)),depth:type==='wardrobe'?.70:.5,width:Math.min(cand.width,type==='wardrobe'?1.1:.75)};if(!polygonFits(front,room.points)||localWalls.some(z=>overlaps(front,z))||placed.some(z=>overlaps(front,z))||localExisting.some(z=>overlaps(front,z)))continue}
     const dx=(cand.x-b.left)/Math.max(.1,b.right-b.left),dy=(cand.y-b.top)/Math.max(.1,b.bottom-b.top),edge=Math.min(...room.points.map((a,i)=>dist(cand,a,room.points[(i+1)%room.points.length])));
     let cost=needWall?(cand.wall?0:1.6)+edge*.6:Math.hypot(dx-.5,dy-.5)*1.3;
     const relation=relationshipCost(cand,[...inRoom,...placed]);if(!Number.isFinite(relation))continue;cost+=relation+zoningCost+(kitchenPiece?backGap*4:0);
@@ -166,6 +170,14 @@ function makeProposal(plan,rooms,catalog,profile){const existing=(plan.elements|
   chosen=placeRoom([...recipe]);
   if(type==='living'&&['sofa','tv'].some(t=>chosen.missing.some(o=>o.type===t))){const alt=placeRoom([...recipe],1,true);const score=r=>r.placed.length+10*r.placed.filter(o=>['sofa','tv'].includes(o.type)).length;if(score(alt)>score(chosen))chosen=alt}
  }
+ // Hang one picture in suitable furnished rooms. Only use free wall
+ // sections after the functional layout is finished; skip if no wall is free.
+ if(catalog.picture&&['living','livingKitchen','bedroom','dining','office'].includes(type)&&chosen.placed.length&&!inRoom.some(o=>o.type==='picture')){
+  const d=catalog.picture,art={type:'picture',width:d[2],depth:d[3],height:d[4],name:'',designerGenerated:true,designerRoom:room.key};
+  const candidates=candidatePositions(room,art,profile,0).filter(o=>o.wall&&polygonFits(o,room.points)&&!obstacles.some(z=>overlaps(o,z,.02))&&!chosen.placed.some(z=>overlaps(o,z,.02)));
+  const valid=candidates.filter(o=>{const f=frontOf(o),back={x:o.x-f.x*o.depth/2,y:o.y-f.y*o.depth/2};return Math.min(...room.points.map((a,i)=>dist(back,a,room.points[(i+1)%room.points.length])))<=.21});
+  if(valid.length){const q=valid.sort((a,b)=>Math.hypot(a.x-(b.left+b.right)/2,a.y-(b.top+b.bottom)/2)-Math.hypot(b.x-(b.left+b.right)/2,b.y-(b.top+b.bottom)/2))[0];delete q.wall;chosen.placed.push(q)}
+ }
  if(chosen.placed.length)count[room.key]=(count[room.key]||0)+chosen.placed.length;
  furniture.push(...chosen.placed);unplaced.push(...chosen.missing);
  }
@@ -177,12 +189,12 @@ function generate(plan,rooms,catalog){return styles.map(s=>makeProposal(plan,roo
 function furnish(plan,rooms,catalog,styleId,roomKey=''){
  const profile=styles.find(s=>s.id===styleId);if(!profile)return null;
  const chosen=rooms.filter(r=>(!roomKey||r.key===roomKey)&&r.type!=='other'&&r.type!=='hall');
- const keys=new Set(chosen.map(r=>r.key));
- const belongs=o=>chosen.some(r=>inside(o,r.points))||keys.has(o.designerRoom)&&!rooms.some(r=>!keys.has(r.key)&&inside(o,r.points));
+ const scoped=rooms.filter(r=>!roomKey||r.key===roomKey),keys=new Set(scoped.map(r=>r.key));
+ const belongs=o=>scoped.some(r=>inside(o,r.points))||keys.has(o.designerRoom)&&!rooms.some(r=>!keys.has(r.key)&&inside(o,r.points));
  const kept=(plan.elements||[]).filter(o=>!o.designerGenerated||!belongs(o));
  const proposal=makeProposal({...plan,elements:kept.map(o=>({...o,designerGenerated:false}))},chosen,catalog,profile);
  // If a new layout cannot fit any item, retain that room's previous arrangement.
- for(const o of plan.elements||[])if(o.designerGenerated&&belongs(o)&&!kept.includes(o)&&!chosen.some(r=>proposal.count[r.key]&&(inside(o,r.points)||r.key===o.designerRoom)))kept.push(o);
+ for(const o of plan.elements||[])if(o.designerGenerated&&belongs(o)&&!kept.includes(o)&&!chosen.some(r=>proposal.count[r.key]&&(inside(o,r.points)||r.key===o.designerRoom))&&chosen.some(r=>(inside(o,r.points)||r.key===o.designerRoom)&&(recipes[r.type]?.[profile.id]||[]).includes(o.type)))kept.push(o);
  return {...proposal,kept,skippedRooms:rooms.filter(r=>(!roomKey||r.key===roomKey)&&r.type==='other')};
 }
 const api={kinds,styles,labelType,inside,roomLabelAt,identify:recognize,generate,furnish,overlaps,polygonFits,openingBoxes,getCorners};

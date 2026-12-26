@@ -92,3 +92,18 @@ assert(compactSofa&&compactTV);assert(facing(compactSofa,compactTV)>=.68&&facing
 for(const t of ['fridge','sink','hob','counter'])assert(compactLayout.items.some(o=>o.type===t),t);
 assert(compactLayout.items.every(o=>D.openingBoxes(compactPlan).every(z=>!D.overlaps(o,z,.02))));
 console.log('PASS compact living/kitchen with paired sofa/TV and basic appliances.');
+
+// Old automatically saved bedroom use must not overrule an original Salón label.
+const stale={...plan,roomUses:{l:'bedroom'},roomNames:{l:'Dormitorio 9'},sourceRoomLabels:labels};
+const correct=D.identify(stale,rooms.map(({type,name,...r})=>r));
+assert.equal(correct[0].type,'living');assert.equal(correct[0].name,'Salón comedor');
+for(const style of D.styles){
+ const result=D.furnish(stale,correct,catalog,style.id);
+ const living=result.items.filter(o=>o.designerRoom==='l');
+ assert(!living.some(o=>['wardrobe','bed','singleBed'].includes(o.type)));
+ assert(living.some(o=>o.type==='sofa')&&living.some(o=>o.type==='tv'));
+ assert(result.items.some(o=>o.designerRoom==='d'&&['bed','singleBed'].includes(o.type)));
+}
+assert.equal(D.identify({...stale,roomUseOverrides:{l:'office'}},rooms)[0].type,'office');
+assert(compactLayout.items.some(o=>o.type==='picture')||proposals.some(p=>p.items.some(o=>o.type==='picture')));
+console.log('PASS original room identification overrides stale auto use; no bedroom furniture in living room and optional artwork.');

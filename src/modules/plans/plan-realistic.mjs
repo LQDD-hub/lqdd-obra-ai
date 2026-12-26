@@ -155,25 +155,29 @@ function build(state,data,key){
  Object.assign(state.sun.shadow.camera,{left:-s,right:s,top:s,bottom:-s,near:.1,far:s*5});state.sun.shadow.camera.updateProjectionMatrix();state.sun.shadow.needsUpdate=true;
 }
 function eyePosition(data,b,yaw){
- const direction={x:Math.sin(yaw),y:Math.cos(yaw)};
  const rooms=[...data.rooms].sort((a,c)=>(c.area||0)-(a.area||0));
- const occupied=p=>data.objects.some(o=>{
-  if(o.height<.16)return false;
-  const a=radians(o.angle||0),dx=p.x-o.x,dy=p.y-o.y;
-  return Math.abs(dx*Math.cos(a)+dy*Math.sin(a))<o.width/2+.18&&Math.abs(-dx*Math.sin(a)+dy*Math.cos(a))<o.depth/2+.18;
- });
+ const objects=data.objects.filter(o=>o.height>.16&&!['picture','mirror'].includes(o.type)).map(o=>({...o,cs:Math.cos(radians(o.angle||0)),sn:Math.sin(radians(o.angle||0))}));
+ const distObject=(p,o)=>{const dx=p.x-o.x,dy=p.y-o.y;return Math.hypot(Math.max(0,Math.abs(dx*o.cs+dy*o.sn)-o.width/2),Math.max(0,Math.abs(-dx*o.sn+dy*o.cs)-o.depth/2))};
+ const doors=(data.panels||[]).filter(p=>p.kind==='door'&&p.z1>1.55);
+ const tall=objects.filter(o=>o.height>=1.38);
  for(const r of rooms){
   const pts=r.points;if(pts.length<3||r.height&&r.height<1.65)continue;
   const left=Math.min(...pts.map(p=>p.x)),right=Math.max(...pts.map(p=>p.x)),top=Math.min(...pts.map(p=>p.y)),bottom=Math.max(...pts.map(p=>p.y)),width=right-left,depth=bottom-top;
-  const clearance=p=>Math.min(...pts.map((a,i)=>distanceToSegment(p,a,pts[(i+1)%pts.length]))),candidates=[],step=Math.max(.15,Math.max(width,depth)/36);
-  for(let y=top+step/2;y<bottom;y+=step)for(let x=left+step/2;x<right;x+=step){const p={x,y};if(inside(p,pts)&&clearance(p)>.23&&!occupied(p))candidates.push(p)}
-  if(!candidates.length)continue;
-  const projection=p=>(p.x-b.x)*direction.x+(p.y-b.y)*direction.y;
-  candidates.sort((a,c)=>projection(c)-projection(a));
-  for(const eye of candidates.slice(0,12)){
-   const targets=candidates.filter(p=>Math.hypot(p.x-eye.x,p.y-eye.y)>.48&&[.25,.5,.75].every(t=>inside({x:eye.x+(p.x-eye.x)*t,y:eye.y+(p.y-eye.y)*t},pts))).sort((a,c)=>projection(a)-projection(c));
-   if(targets.length)return {eye,target:targets[0],roomName:r.name||'Estancia',yaw,heading:Math.atan2(targets[0].x-eye.x,targets[0].y-eye.y)};
+  const boundary=p=>Math.min(...pts.map((a,i)=>distanceToSegment(p,a,pts[(i+1)%pts.length])));
+  const clearance=p=>Math.min(boundary(p),...objects.map(o=>distObject(p,o)),...doors.map(d=>distanceToSegment(p,d.a,d.b)));
+  const candidates=[],step=Math.max(.16,Math.max(width,depth)/28);
+  for(let y=top+step/2;y<bottom;y+=step)for(let x=left+step/2;x<right;x+=step){const p={x,y};if(!inside(p,pts))continue;const free=clearance(p);if(free>=.36)candidates.push({p,free})}
+  candidates.sort((a,b)=>b.free-a.free);
+  const shortlist=[],cells=new Set();for(const q of candidates){const k=[Math.round(q.p.x/.45),Math.round(q.p.y/.45)].join(':');if(cells.has(k))continue;cells.add(k);shortlist.push(q);if(shortlist.length>=36)break}
+  const ray=(p,angle)=>{for(let d=.12;d<=5.4;d+=.12){const q={x:p.x+Math.sin(angle)*d,y:p.y+Math.cos(angle)*d};if(!inside(q,pts)||boundary(q)<.075||tall.some(o=>distObject(q,o)<.045)||doors.some(o=>distanceToSegment(q,o.a,o.b)<.045))return d}return 5.4};
+  let best=null,score=-Infinity;
+  for(const {p,free} of shortlist)for(let i=0;i<24;i++){
+   const h=i*Math.PI/12,distances=[-.4,-.2,0,.2,.4].map(d=>ray(p,h+d)),centre=distances[2],min=Math.min(...distances),avg=distances.reduce((a,b)=>a+b,0)/5;
+   if(centre<1.15||min<.65)continue;
+   const cost=Math.min(free,1.3)*2+avg*.65+min*1.35+centre*.15;
+   if(cost>score){score=cost;best={eye:p,target:{x:p.x+Math.sin(h)*centre,y:p.y+Math.cos(h)*centre},roomName:r.name||'Estancia',yaw,heading:h}}
   }
+  if(best)return best;
  }
  return null;
 }
