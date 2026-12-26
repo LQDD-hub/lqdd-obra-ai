@@ -149,13 +149,13 @@
 #planCreatorMount #pcModelPanel.pc-human-tour.pc-human-camera-open:has(#pcRealisticWallActions:not([hidden]),#pcRealisticFloorActions:not([hidden])) #pcRealisticCanvas{height:clamp(160px,calc(100dvh - 475px),650px);min-height:160px}
 @media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticCanvas{height:clamp(170px,48dvh,250px);min-height:170px}}
 
-/* The joystick floats over one corner of the room without shrinking the view.
+/* The joystick floats at the bottom centre of the room without shrinking the view.
    Only the round control intercepts touches; the rest of the canvas stays usable. */
 #planCreatorMount #pcRealisticStage{position:relative;width:100%;min-width:0;order:0}
 #planCreatorMount #pcRealisticStage:has(#pcRealisticCanvas[hidden]){display:none!important}
-#planCreatorMount #pcEyeWalk{position:absolute;inset:auto 10px 10px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:0;pointer-events:none;z-index:2}
+#planCreatorMount #pcEyeWalk{position:absolute;inset:auto 10px 10px 10px;display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:0;pointer-events:none;z-index:2}
 #planCreatorMount .pc-joystick-wrap{display:grid;justify-items:center;gap:2px;flex:none}
-#planCreatorMount #pcEyeJoystick{position:relative;display:block;width:104px;height:104px;min-width:104px;min-height:104px;padding:0;border:2px solid rgba(255,255,255,.72);border-radius:50%;background:rgba(10,25,40,.64);box-shadow:0 2px 8px #0005,inset 0 0 0 1px #ffffff18;touch-action:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;color:#fff;overflow:visible}
+#planCreatorMount #pcEyeJoystick{position:relative;display:block;width:78px;height:78px;min-width:78px;min-height:78px;padding:0;border:2px solid rgba(255,255,255,.72);border-radius:50%;background:rgba(10,25,40,.64);box-shadow:0 2px 8px #0005,inset 0 0 0 1px #ffffff18;touch-action:none;user-select:none;-webkit-touch-callout:none;pointer-events:auto;color:#fff;overflow:visible}
 #planCreatorMount #pcEyeJoystick:focus-visible{outline:3px solid #ffc96c;outline-offset:3px}
 #planCreatorMount .pc-joystick-knob{position:absolute;display:block;width:44%;height:44%;left:calc(50% + var(--joy-x,0%));top:calc(50% + var(--joy-y,0%));transform:translate(-50%,-50%);border:2px solid #ffe3a2;border-radius:50%;background:#dbab55;box-shadow:0 2px 6px #0007;pointer-events:none}
 #planCreatorMount .pc-joystick-active .pc-joystick-knob{background:#ffcb78}
@@ -165,9 +165,9 @@
 #planCreatorMount .pc-joy-left{left:6px;top:50%;transform:translateY(-50%)}
 #planCreatorMount .pc-joy-right{right:6px;top:50%;transform:translateY(-50%)}
 #planCreatorMount #pcEyeJoystickLabel,#planCreatorMount #pcEyeWalkStatus:not(:empty){font-size:11px;line-height:1.2;color:#fff;background:#142b40c9;border-radius:5px;padding:3px 6px}
-#planCreatorMount #pcEyeWalkStatus{max-width:45%;text-align:right}
+#planCreatorMount #pcEyeWalkStatus{position:absolute;right:0;bottom:0;max-width:calc((100% - 78px)/2 - 8px);text-align:right}
 #planCreatorMount #pcModelPanel.pc-human-tour #pcRealisticStage{flex:none}
-@media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcEyeJoystick{width:84px;height:84px;min-width:84px;min-height:84px}}
+@media(max-height:500px) and (orientation:landscape){#planCreatorMount #pcEyeJoystick{width:66px;height:66px;min-width:66px;min-height:66px}}
 
 #planCreatorMount #pcRealisticActions .pc-real-edit-size{display:grid;grid-template-columns:1fr minmax(0,1.3fr) 1fr;gap:4px;align-items:center}
 #planCreatorMount #pcRealisticActions .pc-real-edit-size button{min-width:0;min-height:42px;padding:3px 2px;font-size:clamp(10px,2.9vw,13px);white-space:nowrap}
