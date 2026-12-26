@@ -154,6 +154,39 @@ function build(state,data,key){
  const s=state.b.size;state.sun.position.set(-s*.75,s*1.35,-s*.55);state.sun.target.position.set(0,0,0);state.fill.position.set(s*.8,s*.85,s*.65);
  Object.assign(state.sun.shadow.camera,{left:-s,right:s,top:s,bottom:-s,near:.1,far:s*5});state.sun.shadow.camera.updateProjectionMatrix();state.sun.shadow.needsUpdate=true;
 }
+const WALK_RADIUS=.23;
+const solidObject=o=>o.height>.12&&!['picture','mirror'].includes(o.type);
+function objectDistance(p,o){
+ const t=radians(o.angle||0),cs=Math.cos(t),sn=Math.sin(t),dx=p.x-o.x,dy=p.y-o.y;
+ return Math.hypot(Math.max(0,Math.abs(dx*cs+dy*sn)-o.width/2),Math.max(0,Math.abs(-dx*sn+dy*cs)-o.depth/2));
+}
+function walkClear(data,p){
+ const rooms=data.rooms.filter(r=>r.points.length>=3&&(!r.height||r.height>=1.82));
+ const room=rooms.find(r=>inside(p,r.points));if(!room)return null;
+ // The footprint may straddle adjoining rooms, but not the outside of the plan.
+ for(let i=0;i<8;i++){const t=i*Math.PI/4,q={x:p.x+WALK_RADIUS*Math.cos(t),y:p.y+WALK_RADIUS*Math.sin(t)};if(!rooms.some(r=>inside(q,r.points)))return null}
+ if(data.boxes.some(w=>w.z0<1.82&&w.z1>.02&&distanceToSegment(p,w.a,w.b)<WALK_RADIUS+(w.thickness||.15)/2))return null;
+ if((data.panels||[]).some(w=>w.z0<1.82&&w.z1>.02&&distanceToSegment(p,w.a,w.b)<WALK_RADIUS+.025))return null;
+ if(data.objects.some(o=>solidObject(o)&&objectDistance(p,o)<WALK_RADIUS))return null;
+ return room;
+}
+// Advance in small metric steps to prevent tunnelling through walls, furniture or door leaves.
+export function walkEye(state,view,forward,strafe,meters=.30){
+ const anchor=state.eyeAnchor;
+ if(!anchor||!view.eye||![forward,strafe,meters].every(Number.isFinite)||meters<=0)return {moved:false,blocked:true};
+ const length=Math.hypot(forward,strafe);if(!length)return {moved:false,blocked:false};
+ const heading=anchor.heading+radians(view.yaw||0)-anchor.yaw;
+ const dx=(Math.sin(heading)*forward-Math.cos(heading)*strafe)/length,dy=(Math.cos(heading)*forward+Math.sin(heading)*strafe)/length;
+ const count=Math.ceil(Math.min(meters,1)/.045),step=Math.min(meters,1)/count;
+ let moved=false;
+ for(let i=0;i<count;i++){
+  const p={x:anchor.eye.x+dx*step,y:anchor.eye.y+dy*step},room=walkClear(state.data,p);
+  if(!room)return {moved,blocked:true};
+  anchor.eye=p;anchor.roomName=room.name||'Estancia';moved=true;
+ }
+ return {moved,blocked:false};
+}
+export function walk(canvas,view,forward,strafe,meters){const state=states.get(canvas);return state?walkEye(state,view,forward,strafe,meters):{moved:false,blocked:true}}
 function eyePosition(data,b,yaw){
  const rooms=[...data.rooms].sort((a,c)=>(c.area||0)-(a.area||0));
  const objects=data.objects.filter(o=>o.height>.16&&!['picture','mirror'].includes(o.type)).map(o=>({...o,cs:Math.cos(radians(o.angle||0)),sn:Math.sin(radians(o.angle||0))}));
@@ -166,7 +199,7 @@ function eyePosition(data,b,yaw){
   const boundary=p=>Math.min(...pts.map((a,i)=>distanceToSegment(p,a,pts[(i+1)%pts.length])));
   const clearance=p=>Math.min(boundary(p),...objects.map(o=>distObject(p,o)),...doors.map(d=>distanceToSegment(p,d.a,d.b)));
   const candidates=[],step=Math.max(.16,Math.max(width,depth)/28);
-  for(let y=top+step/2;y<bottom;y+=step)for(let x=left+step/2;x<right;x+=step){const p={x,y};if(!inside(p,pts))continue;const free=clearance(p);if(free>=.36)candidates.push({p,free})}
+  for(let y=top+step/2;y<bottom;y+=step)for(let x=left+step/2;x<right;x+=step){const p={x,y};if(!inside(p,pts))continue;const free=clearance(p);if(free>=.36&&walkClear(data,p))candidates.push({p,free})}
   candidates.sort((a,b)=>b.free-a.free);
   const shortlist=[],cells=new Set();for(const q of candidates){const k=[Math.round(q.p.x/.45),Math.round(q.p.y/.45)].join(':');if(cells.has(k))continue;cells.add(k);shortlist.push(q);if(shortlist.length>=36)break}
   const ray=(p,angle)=>{for(let d=.12;d<=5.4;d+=.12){const q={x:p.x+Math.sin(angle)*d,y:p.y+Math.cos(angle)*d};if(!inside(q,pts)||boundary(q)<.075||tall.some(o=>distObject(q,o)<.045)||doors.some(o=>distanceToSegment(q,o.a,o.b)<.045))return d}return 5.4};

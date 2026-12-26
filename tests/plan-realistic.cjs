@@ -43,6 +43,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const a=safe.eyeAnchor;
  for(const o of blocked.objects){const d=a.eye.x-o.x,e=a.eye.y-o.y,t=o.angle*Math.PI/180;assert(Math.hypot(Math.max(0,Math.abs(d*Math.cos(t)+e*Math.sin(t))-o.width/2),Math.max(0,Math.abs(-d*Math.sin(t)+e*Math.cos(t))-o.depth/2))>=.35)}
  assert(Math.hypot(a.target.x-a.eye.x,a.target.y-a.eye.y)>=1.15);
+ // A two-room walkthrough passes the real doorway, not the solid wall.
+ const rect=(name,x1,x2)=>({name,height:2.5,points:[{x:x1,y:0},{x:x2,y:0},{x:x2,y:4},{x:x1,y:4}]});
+ const wall=(y1,y2,z0=0)=>({a:{x:4,y:y1},b:{x:4,y:y2},z0,z1:2.5,thickness:.15});
+ const tourData={rooms:[rect('Salón',0,4),rect('Pasillo',4,8)],boxes:[wall(0,1.5),wall(2.5,4),wall(1.5,2.5,2.1)],panels:[],objects:[{type:'wardrobe',x:6.5,y:2,width:1,depth:1,height:2,angle:0,faces:[]}]};
+ const tour=renderer.createSceneGraph(tourData),v={eye:true,yaw:0,pitch:52,zoom:1};
+ const place=(x,y)=>{tour.eyeAnchor={eye:{x,y},heading:Math.PI/2,yaw:0,pitch:52,roomName:'Salón'}};
+ place(3.5,2);assert(renderer.walkEye(tour,v,1,0,1).moved);assert.equal(tour.eyeAnchor.roomName,'Pasillo');
+ renderer.updateView(tour,v,390,480);assert.equal(tour.camera.position.y,1.58);
+ assert(renderer.walkEye(tour,v,1,0,1).moved);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<=5.78);
+ place(3.5,.75);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<4);
+ place(.5,2);assert(renderer.walkEye(tour,v,-1,0,1).blocked);assert(tour.eyeAnchor.eye.x>=.22);
+ place(2,2);assert(renderer.walkEye(tour,v,0,1,.3).moved);assert(tour.eyeAnchor.eye.y>2);
+ tourData.panels.push({kind:'door',a:{x:4,y:1.5},b:{x:4,y:2.5},z0:0,z1:2.1});
+ place(3.5,2);assert(renderer.walkEye(tour,v,1,0,1).blocked);assert(tour.eyeAnchor.eye.x<4);
  assert.equal(JSON.stringify(plan),before);
  console.log('PASS Three.js scene: read-only geometry, physical materials, mixed furniture, cutaway and eye-height camera.');
 })().catch(err=>{console.error(err);process.exit(1)});
